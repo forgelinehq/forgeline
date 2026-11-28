@@ -42,16 +42,25 @@ func (s *Server) workflowRunGraph(ctx context.Context, run WFRun) *RunViewGraph 
 	if !run.Graph {
 		return stageRunGraph(run, agentName)
 	}
+	g := s.graphOfRun(ctx, run)
+	if g == nil {
+		return nil
+	}
+	return graphRunGraph(run, *g, agentName)
+}
+
+// graphOfRun is the graph a run is running, or nil when it is gone.
+func (s *Server) graphOfRun(ctx context.Context, run WFRun) *WFGraph {
 	w, err := s.loadWorkflow(ctx, run.Workflow)
 	if err != nil {
 		return nil
 	}
 	v, ok := w.version(run.Version)
 	// A workflow deleted and made again has the same id and version numbers but another graph, so the hash decides.
-	if !ok || v.Graph == nil || v.Hash != run.Hash {
+	if !ok || v.Hash != run.Hash {
 		return nil
 	}
-	return graphRunGraph(run, *v.Graph, agentName)
+	return v.Graph
 }
 
 func graphRunGraph(run WFRun, g WFGraph, agentName func(string) string) *RunViewGraph {

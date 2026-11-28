@@ -41,7 +41,7 @@ someone when severity is high, a weekly review, a response to an alarm.
 1. A developer or administrator saves a workflow as version 1. Each save is a new version with its agent versions pinned.
 2. Something starts it (see below). Agents read what started it under `trigger`, as data.
 3. The run goes through its nodes (or stages). Agents work with the tools their run-as role may use.
-4. A question for a person waits at the top of the run until it is answered.
+4. A question for a person waits at the top of the run until it is answered. A run started from an [assistant card](assistant.md) can also be answered on that card.
 5. Anything an agent proposes goes to **Approvals**, and a different administrator approves it.
 
 ### Ways to start
