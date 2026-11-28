@@ -48,7 +48,7 @@ requirement). In a browser with the real `claude` (developer account) against `s
 
 ## Checked on the real endpoint (2026-10-30)
 
-Account `982740124073`, profile `default`, `ap-south-1`, through `uvx mcp-proxy-for-aws@1.6.0`. The
+The primary test account, profile `default`, `ap-south-1`, through `uvx mcp-proxy-for-aws@1.6.0`. The
 assistant (developer `dev`, real `claude`) filed proposal `WNn_CRYdFKCD`: describe cluster
 `forgeline-apply-test`, create it only if absent. A different administrator approved it and it applied.
 The sandbox reported `DescribeClusters` then `CreateCluster`, matching the two declared calls, and
