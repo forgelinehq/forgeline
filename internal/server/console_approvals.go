@@ -133,7 +133,8 @@ func (s *Server) askToApprove(ctx context.Context, p Principal, c lookupCall, sh
 		decided(id, "expired")
 		return errors.New("nobody approved " + c.Tool + " in time, so it did not run")
 	case <-ctx.Done():
-		return errors.New("the person left before approving " + c.Tool + ", so it did not run")
+		decided(id, "expired")
+		return errors.New("the run ended, or the person left, before approving " + c.Tool + ", so it did not run")
 	}
 }
 

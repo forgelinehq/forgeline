@@ -116,6 +116,8 @@ On 2026-11-27 (main at `487f373`) the settings page, its roles and the account l
 | It still asks under autopilot | It is one of the things autopilot never approves (see the table), or the sandbox is off and the command is the agent's own. |
 | The change is refused | The service is switched off or Look only under Connections → AWS, or a rule denies it. |
 | The card disappeared | No answer in five minutes is a no. |
+| "No answer, so it did not run" on a card you did not see in time | The run ended, or five minutes passed. Ask it to carry on. |
+| "the agent took too long" | With Claude Code or another agent, the assistant has 15 minutes of work for one message. Time waiting for your answers is not counted (up to an hour of it in all). Ask it to carry on, or use autopilot for a long job. |
 
 ## Related
 

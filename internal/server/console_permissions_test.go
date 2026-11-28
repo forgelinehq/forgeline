@@ -265,7 +265,9 @@ func TestApprovedChangesOnThePrimaryAccountWithTheMCPServerOn(t *testing.T) {
 		return lookupReply("call_aws", args)
 	}
 	read, change := "aws ecs list-clusters", "aws ecs update-service --cluster web --service api --desired-count 3"
-	offered := func(role authn.Role) bool { return strings.Contains(m.srv.lookupHelp(t.Context(), role), "- call_aws ") }
+	offered := func(role authn.Role) bool {
+		return strings.Contains(m.srv.lookupHelp(t.Context(), role), "- call_aws ")
+	}
 	refused := func(who string, c *browser, account, command string) {
 		t.Helper()
 		before := st.count("ecs ")

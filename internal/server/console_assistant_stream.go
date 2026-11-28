@@ -69,14 +69,26 @@ func argsPreview(c lookupCall) string {
 // sseStream writes AG-UI style events. One goroutine keeps the connection alive while the model is
 // thinking, so writes are serialised.
 type sseStream struct {
-	mu sync.Mutex
-	w  http.ResponseWriter
-	rc *http.ResponseController
+	mu     sync.Mutex
+	w      http.ResponseWriter
+	rc     *http.ResponseController
+	closed bool // the request is over: its writer must not be touched again
+}
+
+// close ends the stream. A tool still working when the run ends reports to nobody instead of writing to a finished
+// response, which crashes.
+func (e *sseStream) close() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.closed = true
 }
 
 func (e *sseStream) send(typ string, fields map[string]any) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.closed {
+		return
+	}
 	if fields == nil {
 		fields = map[string]any{}
 	}
@@ -90,6 +102,9 @@ func (e *sseStream) send(typ string, fields map[string]any) {
 func (e *sseStream) keepAlive() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.closed {
+		return
+	}
 	fmt.Fprint(e.w, ": keep-alive\n\n")
 	_ = e.rc.Flush()
 }
@@ -127,7 +142,7 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	defer func() { close(done); wg.Wait() }()
+	defer func() { close(done); wg.Wait(); out.close() }()
 
 	runID := randomID()
 	thread := "assistant"
@@ -231,6 +246,10 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	ctx := context.WithValue(context.WithValue(r.Context(), lookupSinkKey{}, sink), assistObserverKey{}, obs)
+	// What is asked of the person waits on the turn, and their thinking time is not the assistant's.
+	turn := newTurn(r.Context())
+	defer turn.end()
+	ctx = context.WithValue(ctx, turnKey{}, turn)
 	if ap != nil {
 		ctx = context.WithValue(ctx, autopilotKey{}, ap)
 	}
@@ -251,7 +270,8 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 	out.send("CUSTOM", map[string]any{"name": "forgeline.context", "value": map[string]any{"note": job.ctxNote, "role": string(job.p.Role), "given": truncate(given, 6<<10)}})
 	// A person is present on this stream, so a tool that needs approval can ask them, here, and wait.
 	ctx = context.WithValue(ctx, approverKey{}, approver(func(c lookupCall) error {
-		return s.askToApprove(r.Context(), job.p, c, func(id string, wait time.Duration) {
+		defer turn.waiting()()
+		return s.askToApprove(turn.ctx, job.p, c, func(id string, wait time.Duration) {
 			out.send("CUSTOM", map[string]any{"name": "forgeline.approval", "value": map[string]any{
 				"id": id, "tool": c.Tool, "args": argsPreview(c), "integration": integrationOfTool(c.Tool), "expiresInSeconds": int(wait.Seconds())}})
 		}, func(id, decision string) {
@@ -260,7 +280,8 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 	}))
 	// A person is present, so a change the assistant wants to make can be shown to them, here, and wait for their answer.
 	ctx = context.WithValue(ctx, permAskerKey{}, permAsker(func(req permRequest) (string, error) {
-		return s.askPermission(r.Context(), job.p, req, func(id string, wait time.Duration) {
+		defer turn.waiting()()
+		return s.askPermission(turn.ctx, job.p, req, func(id string, wait time.Duration) {
 			out.send("CUSTOM", map[string]any{"name": "forgeline.permission", "value": map[string]any{
 				"id": id, "tool": req.Tool, "command": cutShown(req.Command), "scope": req.Scope, "note": req.Note, "account": req.Account, "why": req.Why, "pattern": req.Pattern, "actions": req.Actions, "expiresInSeconds": int(wait.Seconds())}})
 		}, func(id, decision string) {
@@ -269,7 +290,8 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 	}))
 	// A person is present, so the assistant may stop and ask them a question, here, and wait (note 052).
 	ctx = context.WithValue(ctx, askerKey{}, asker(func(q string, options []string) (string, error) {
-		return s.askPerson(r.Context(), job.p, q, options, func(id string, wait time.Duration) {
+		defer turn.waiting()()
+		return s.askPerson(turn.ctx, job.p, q, options, func(id string, wait time.Duration) {
 			out.send("CUSTOM", map[string]any{"name": "forgeline.question", "value": map[string]any{"id": id, "question": q, "options": options, "expiresInSeconds": int(wait.Seconds())}})
 		}, func(id, answer string) {
 			out.send("CUSTOM", map[string]any{"name": "forgeline.question_answered", "value": map[string]any{"id": id, "answer": answer}})
@@ -291,6 +313,7 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 			s.auditReq(r, "assistant.lookup", "assistant", tool, ok)
 		})
 	}
+	turn.end() // nothing asked during the work can be answered now
 	s.auditReq(r, "assistant.chat", "assistant", fmt.Sprintf("%s, %d chars asked, %d lookups, %v", job.ctxNote, job.asked, len(lookups), err == nil), err == nil)
 	if err != nil {
 		if streaming {
