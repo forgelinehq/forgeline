@@ -131,6 +131,13 @@ eq('too many errors end it', (await follow([err(500)])).reads, 5);
 eq('a card taken off the page stops', (await follow([run], { goneAfter: 2 })).told, []);
 eq('the kinds', [...RUN_KINDS], ['run_pipeline', 'run_workflow', 'run_team']);
 for (const s of ['succeeded', 'failed', 'cancelled', 'waiting', 'running', 'unknown', 'surprise']) eq('words for ' + s, outcomeWords(s).length > 10, true);
+const ask = { status: 'waiting', ask: { may: true } };
+const withView = [];
+await followRun({ read: async () => ask, show: () => {}, settled: (s, v) => withView.push(s, v), alive: () => false, sleep: async () => {} });
+eq('a waiting run is reported with its view', withView, ['waiting', ask]);
+eq('my answer is asked for on the card', /card in this chat/.test(outcomeWords('waiting', true)), true);
+eq('someone else may have to answer', [/card in this chat/.test(outcomeWords('waiting', false)), /card in this chat/.test(outcomeWords('waiting'))], [false, false]);
+eq('only a waiting run has buttons', outcomeWords('failed', true), outcomeWords('failed'));
 if (failed) process.exit(1);
 `
 

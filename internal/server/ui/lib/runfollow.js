@@ -9,7 +9,7 @@ const MAX_FAILURES = 5;
 const OVER = new Set(['succeeded', 'failed', 'cancelled']);
 
 /**
- * Reads the run until there is nothing more to wait for. read() answers the run's view; show(view) draws it; settled(state)
+ * Reads the run until there is nothing more to wait for. read() answers the run's view; show(view) draws it; settled(state, view)
  * is called once, with succeeded, failed, cancelled, waiting, running (still going after a long time) or unknown. A
  * run that waits for a person, or runs long, is still followed after that, so the card stays true. alive() says whether
  * the card is still on the page.
@@ -17,14 +17,14 @@ const OVER = new Set(['succeeded', 'failed', 'cancelled']);
 export async function followRun({ read, show, settled, alive, sleep, now = Date.now }) {
   const began = now();
   let told = false, failures = 0;
-  const tell = (state) => { if (!told) { told = true; settled(state); } };
+  const tell = (state, view) => { if (!told) { told = true; settled(state, view); } };
   for (;;) {
     try {
       const view = await read();
       failures = 0;
       show(view);
       if (OVER.has(view.status)) return tell(view.status);
-      if (view.status === 'waiting') tell('waiting');
+      if (view.status === 'waiting') tell('waiting', view);
       else if (now() - began >= PATIENCE) tell('running');
     } catch (err) {
       failures++;
@@ -35,8 +35,12 @@ export async function followRun({ read, show, settled, alive, sleep, now = Date.
   }
 }
 
-/** What the assistant is told: how it went, never what the run printed, which is not the person's own words. */
-export function outcomeWords(state) {
+/**
+ * What the assistant is told: how it went, never what the run printed, which is not the person's own words. mine says
+ * the card is offering this person the buttons that answer, so the assistant does not send them elsewhere.
+ */
+export function outcomeWords(state, mine) {
+  if (state === 'waiting' && mine) return 'It is waiting for my answer. Its card in this chat has the buttons for that, so do not send me to another page.';
   return {
     succeeded: 'It finished and succeeded. Read what it produced and tell me.',
     failed: 'It finished and failed. Read why and tell me.',
