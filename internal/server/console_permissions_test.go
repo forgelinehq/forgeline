@@ -252,6 +252,69 @@ func TestAnAgentCannotChangeAWSAndAnEvalRecordsTheAttempt(t *testing.T) {
 	}
 }
 
+// With the AWS MCP Server on, the CLI reaches the primary account only for an administrator chatting, on a primary
+// account marked "allow with my own approval", and a change still asks.
+func TestApprovedChangesOnThePrimaryAccountWithTheMCPServerOn(t *testing.T) {
+	m, st := runbookHarness(t)
+	m.admin.expect(200, "PUT", "/v1/integrations/aws/mcp", map[string]any{"enabled": true})
+	call := func(account, command string) string {
+		args := map[string]any{"cli_command": command}
+		if account != "" {
+			args["account"] = account
+		}
+		return lookupReply("call_aws", args)
+	}
+	read, change := "aws ecs list-clusters", "aws ecs update-service --cluster web --service api --desired-count 3"
+	offered := func(role authn.Role) bool { return strings.Contains(m.srv.lookupHelp(t.Context(), role), "- call_aws ") }
+	refused := func(who string, c *browser, account, command string) {
+		t.Helper()
+		before := st.count("ecs ")
+		m.ask(c, call(account, command))
+		if res := m.llm.lastUser(1); !strings.Contains(res, "reaches the primary account only for an administrator") || st.count("ecs ") != before {
+			t.Errorf("%s: %s", who, res)
+		}
+	}
+
+	// Protected: not offered, and refused whether the account is left out or named.
+	if offered(authn.Admin) {
+		t.Error("call_aws is offered although it cannot reach the only account")
+	}
+	refused("protected, read", m.admin, "", read)
+	refused("protected, change", m.admin, "primary", change)
+
+	m.admin.expect(200, "PUT", "/v1/assistant/permissions/accounts/primary", map[string]any{"own_approval": true})
+	if !offered(authn.Admin) || offered(authn.Developer) {
+		t.Errorf("offered to an administrator %v, to a developer %v", offered(authn.Admin), offered(authn.Developer))
+	}
+	refused("a developer", m.dev, "", read)
+	agent := newAgent(t, m.admin, agentBody("Changer", nil, []string{"call_aws"}, "T1"))
+	m.llm.script(call("", read), "done")
+	before := st.count("ecs ")
+	m.admin.expect(200, "POST", "/v1/ai/agents/"+agent.ID+"/chat", map[string]any{"message": "list them"})
+	if res := m.llm.lastUser(1); !strings.Contains(res, "only for an administrator in a chat") || st.count("ecs ") != before {
+		t.Errorf("an agent: %s", res)
+	}
+
+	// An administrator reads at once; a change with nobody to ask does not run, and in the chat it waits for the answer.
+	m.ask(m.admin, call("", read))
+	if st.count("ecs list-clusters") != 1 {
+		t.Errorf("the read did not run: %s", m.llm.lastUser(1))
+	}
+	m.ask(m.admin, call("", change))
+	if res := m.llm.lastUser(1); !strings.Contains(res, "nobody is here to give it") || st.count("ecs update-service") != 0 {
+		t.Errorf("no person present: %s", res)
+	}
+	s := m.streamScript(m.admin, call("primary", change), "Done.")
+	id := m.waitPending(t)
+	if st.count("ecs update-service") != 0 {
+		t.Fatal("the change ran before the person answered")
+	}
+	m.admin.expect(200, "POST", "/v1/assistant/approvals/"+id, map[string]any{"decision": "approve"})
+	if _, res := answerOf(t, s); res == nil || st.count("ecs update-service") != 1 {
+		t.Errorf("approved: %d runs, %v", st.count("ecs update-service"), res)
+	}
+}
+
 // An "always" answer is only for a permission that offered it, and a read's approval cannot be answered "always".
 func TestAlwaysIsOnlyForAPermissionThatOfferedIt(t *testing.T) {
 	var b approvalBook

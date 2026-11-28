@@ -48,6 +48,10 @@ A change only happens when all of these are true:
   *protected* by default: a change to it is a proposal that a different administrator approves, as before);
 - the service is not switched off or set to Look only under Connections → AWS.
 
+With the [AWS MCP Server](connect-aws.md) on, the primary account is otherwise reached only through that server, whose
+scripts here only read. So marking the primary connection also lets an **administrator in the chat** use the AWS command
+line on it, for reads and for changes you approve. Developers, agents and background runs still cannot.
+
 ### Rules
 
 Rules let you decide ahead of time: allow, ask or deny a command pattern for yourself, or (administrators) for everyone.
