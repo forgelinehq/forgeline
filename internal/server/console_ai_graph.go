@@ -934,11 +934,36 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
+// whyNotAnswer is why this person may not answer the question of node n, or "" when they may.
+func whyNotAnswer(n WFNode, p Principal) string {
+	switch {
+	case len(n.Answerers) == 0 && p.Role != authn.Admin:
+		return "an administrator answers this question"
+	case len(n.Answerers) > 0 && !contains(n.Answerers, p.Name):
+		return "only " + strings.Join(n.Answerers, ", ") + " may answer this question"
+	}
+	return ""
+}
+
+// askedVisit is the number of the node's latest visit, the one waiting when the run waits at it: a loop asks the same
+// question again.
+func askedVisit(run WFRun, node string) int {
+	for i := len(run.Visits) - 1; i >= 0; i-- {
+		if run.Visits[i].Node == node {
+			return run.Visits[i].Visit
+		}
+	}
+	return 0
+}
+
 // handleAnswerWorkflow answers the question a graph run waits at. Any administrator may, unless the node names the
 // people who may; a node with choices takes only one of them.
 func (s *Server) handleAnswerWorkflow(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Answer string `json:"answer"`
+		// Node and Visit, when given, name the question the answer is for, so it cannot land on a later one.
+		Node  string `json:"node"`
+		Visit int    `json:"visit"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -960,6 +985,10 @@ func (s *Server) handleAnswerWorkflow(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusConflict, "this run is not waiting for an answer")
 		return
 	}
+	if req.Node != "" && (req.Node != run.Waiting || req.Visit != askedVisit(run, run.Waiting)) {
+		refuse(http.StatusConflict, "the run has moved on from that question; look at what it asks now")
+		return
+	}
 	wf, err := s.loadWorkflow(ctx, run.Workflow)
 	ver, ok := wf.version(run.Version)
 	if err != nil || !ok || ver.Graph == nil {
@@ -967,12 +996,8 @@ func (s *Server) handleAnswerWorkflow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, _ := ver.Graph.node(run.Waiting)
-	if len(n.Answerers) == 0 && p.Role != authn.Admin {
-		refuse(http.StatusForbidden, "an administrator answers this question")
-		return
-	}
-	if len(n.Answerers) > 0 && !contains(n.Answerers, p.Name) {
-		refuse(http.StatusForbidden, "only "+strings.Join(n.Answerers, ", ")+" may answer this question")
+	if why := whyNotAnswer(n, p); why != "" {
+		refuse(http.StatusForbidden, why)
 		return
 	}
 	answer := strings.TrimSpace(req.Answer)

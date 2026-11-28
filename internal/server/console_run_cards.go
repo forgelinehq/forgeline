@@ -106,6 +106,8 @@ type RunViewJSON struct {
 	Link   string `json:"link"`
 	// Graph is a workflow run drawn as nodes and wires.
 	Graph *RunViewGraph `json:"graph,omitempty"`
+	// Ask is what a waiting workflow run asks a person, so the card can take the answer.
+	Ask *RunViewAsk `json:"ask,omitempty"`
 }
 
 // RunViewStep is one step, node visit or team member's task.
@@ -155,7 +157,7 @@ func (s *Server) handleActionRun(w http.ResponseWriter, r *http.Request) {
 	case actRunPipeline:
 		v, err = s.pipelineRunView(ctx, runIDOf(a))
 	case actRunWorkflow:
-		v, err = s.workflowRunView(ctx, runIDOf(a))
+		v, err = s.workflowRunView(ctx, principalFrom(ctx), runIDOf(a))
 	case actRunTeam:
 		v, err = s.teamRunView(ctx, runIDOf(a))
 	default:
@@ -196,12 +198,12 @@ func (s *Server) pipelineRunView(ctx context.Context, id string) (RunViewJSON, e
 	return v, nil
 }
 
-func (s *Server) workflowRunView(ctx context.Context, id string) (RunViewJSON, error) {
+func (s *Server) workflowRunView(ctx context.Context, p Principal, id string) (RunViewJSON, error) {
 	run, err := s.loadRun(ctx, id)
 	if err != nil {
 		return RunViewJSON{}, err
 	}
-	v := RunViewJSON{Title: run.WorkflowName, Status: run.Status, Graph: s.workflowRunGraph(ctx, run)}
+	v := RunViewJSON{Title: run.WorkflowName, Status: run.Status, Graph: s.workflowRunGraph(ctx, run), Ask: s.workflowRunAsk(ctx, p, run)}
 	for _, st := range run.Stages {
 		v.Steps = append(v.Steps, RunViewStep{Name: st.Name, Status: st.Status})
 		if st.Status == wfWaiting {

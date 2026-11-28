@@ -106,6 +106,11 @@ A **workflow** run is drawn as a small graph, top to bottom: each node with how 
 and the steps in order under it. It shows names and statuses only; what a node was given and produced is on the run's own
 page. A graph workflow deleted while its run is on a card shows the list of steps only.
 
+When the run **waits for a person**, the card shows the question with a button for each choice (or a box for a free answer),
+or **Release this stage**. Only the people the run's page would let answer get the buttons: those the question names,
+otherwise an administrator; a stage is released by an administrator. The assistant cannot answer, with or without autopilot.
+An answer for a question the run has since left is refused.
+
 When one answer prepares several cards, they come **one at a time**: the next appears after you press Confirm or Dismiss
 on the one before, with a line saying how many there are. After the last one, your answers go back to the assistant as one
 message, so it carries on with the rest of what you asked.

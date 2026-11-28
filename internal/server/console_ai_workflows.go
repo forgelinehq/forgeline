@@ -8,7 +8,9 @@ import (
 	"github.com/forgelinehq/forgeline/internal/schedule"
 	"github.com/forgelinehq/forgeline/internal/trace"
 	"net/http"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -935,6 +937,12 @@ func (s *Server) handleReleaseGate(w http.ResponseWriter, r *http.Request) {
 	if run.Status != wfWaiting || run.Graph {
 		s.wf.mu.Unlock()
 		writeError(w, http.StatusConflict, "this run is not waiting at a stage gate (a graph run waits for an answer instead)")
+		return
+	}
+	// ?stage=N, when given, names the approval the release is for, so it cannot open a later one.
+	if want := r.URL.Query().Get("stage"); want != "" && want != strconv.Itoa(slices.IndexFunc(run.Stages, func(st WFStageRun) bool { return st.Status == wfWaiting })) {
+		s.wf.mu.Unlock()
+		writeError(w, http.StatusConflict, "the run has moved on from that stage; look at what it waits for now")
 		return
 	}
 	for i := range run.Stages {
