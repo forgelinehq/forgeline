@@ -6,6 +6,7 @@ Replaces the plan in note 015 for the managed server; `call_aws` (the AWS CLI ve
 ## What the real server does (probed 2026-10-30 against the managed endpoint, read-only)
 
 - Reached through AWS's signing proxy: `uvx mcp-proxy-for-aws@1.6.0 https://aws-mcp.us-east-1.api.aws/mcp --metadata AWS_REGION=<region>`, using the console's AWS profile. MCP over stdio, protocol `2025-06-18`.
+- Since 2026-11-28 Forgeline runs `uvx mcp-proxy-for-aws-cli@2.0.0` (AWS's command-line package, with pinned dependencies; Python 3.11 or later). Probed that day against the managed endpoint: the same eight tools, the same protocol, and one `sts GetCallerIdentity` through `run_script`.
 - **`aws___call_aws` is not offered** on this endpoint, although the migration guide lists it. The tools it did offer: `aws___run_script`, `aws___get_presigned_url`, `aws___get_tasks`, `aws___list_regions`, `aws___get_regional_availability`, `aws___read_documentation`, `aws___search_documentation`, `aws___retrieve_skill`.
 - `aws___run_script` takes Python (`code`) and calls AWS with `call_boto3(service_name=..., operation_name=..., params=...)`. It returns `return_value` and an `api_calls` list of what it called. A real `sts GetCallerIdentity` through it returned the account.
 - The proxy's `--read-only` flag hides every tool not marked read-only, including `run_script`, so it cannot be used for API calls at all. The read-only rule therefore lives in Forgeline.
