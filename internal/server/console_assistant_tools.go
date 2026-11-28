@@ -102,6 +102,14 @@ func assistantLookups() []lookupTool {
 	}
 }
 
+// cliOnPrimary says whether call_aws may reach the primary account although the AWS MCP Server is on. The server's
+// scripts only read, so a change an administrator approves themselves (note 052) needs the CLI: it is open to an
+// administrator chatting, on a primary account marked for that, and to nobody else. permitChange still asks about
+// every change.
+func (s *Server) cliOnPrimary(ctx context.Context, role authn.Role) bool {
+	return scopeFrom(ctx) == nil && role.AtLeast(authn.Admin) && s.ownApproval(ctx, primaryAccount)
+}
+
 // needsMCP marks the tools that exist only when the AWS MCP Server is turned on.
 func needsMCP(name string) bool {
 	return name == "aws_script" || name == "propose_aws_change" || strings.HasPrefix(name, "aws_") && name != "aws_summary" && name != "aws_accounts" && name != "aws_resources"
@@ -148,8 +156,8 @@ func (s *Server) lookupLines(ctx context.Context, role authn.Role) []helpLine {
 		if blocked(t.name) {
 			continue // blocked by the access policy: the model is not shown it, and cannot run it anyway
 		}
-		if needsMCP(t.name) && !mcpOn || t.name == "call_aws" && mcpOn && !s.hasAddedAccounts(ctx) {
-			continue // one way to reach the primary account at a time: the MCP server when it is on, the CLI otherwise
+		if needsMCP(t.name) && !mcpOn || t.name == "call_aws" && mcpOn && !s.hasAddedAccounts(ctx) && !s.cliOnPrimary(ctx, role) {
+			continue // with the MCP server on, the CLI is for added accounts, and for the primary only as cliOnPrimary says
 		}
 		if role.AtLeast(t.min) {
 			out = append(out, helpLine{t.name, t.help})
@@ -322,8 +330,8 @@ func (s *Server) runLookup(ctx context.Context, p Principal, c lookupCall) (stri
 				Account string `json:"account"`
 			}
 			_ = json.Unmarshal(c.Args, &a)
-			if a.Account == "" || a.Account == primaryAccount {
-				return "", errors.New("call_aws is off for the primary account while the AWS MCP Server is on; use aws_script, or pass the id of another account")
+			if (a.Account == "" || a.Account == primaryAccount) && !s.cliOnPrimary(ctx, p.Role) {
+				return "", errors.New("while the AWS MCP Server is on, call_aws reaches the primary account only for an administrator in a chat, when that account is marked \"allow with my own approval\"; use aws_script or propose_aws_change, or pass the id of another account")
 			}
 		}
 		if t.run == nil {
