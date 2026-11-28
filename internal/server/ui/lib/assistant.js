@@ -40,6 +40,8 @@ const loadPrefs = () => { try { return readPrefs(localStorage.getItem(PREF_KEY))
 const savePrefs = (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* storage may be blocked */ } };
 
 const DOCK_CLASS = 'fixed bottom-0 right-0 top-0 z-40 flex w-full flex-col overflow-hidden border-l border-slate-200 bg-white shadow-xl lg:top-14 lg:w-[var(--assistant-w)] dark:border-slate-700 dark:bg-slate-900';
+// The whole page under the top bar, with the conversation in a readable column and the scrollbar at the edge.
+const FULL_CLASS = 'fixed inset-0 z-40 flex flex-col overflow-hidden bg-white lg:left-64 lg:top-14 dark:bg-slate-900 [&>#assistant-thread]:px-[max(1rem,calc(50%-28rem))] [&>form]:px-[max(0.75rem,calc(50%-28rem))]';
 const FLOAT_CLASS = 'fixed z-40 flex resize flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl dark:border-slate-600 dark:bg-slate-900';
 
 let opener = null; // set by the button that owns the panel
@@ -276,7 +278,7 @@ function build(close, role) {
     const opened = new Set();
     const keptOpen = (name, forced) => ({ open: opened.has(name) || !!forced, ontoggle: (e) => { if (e.target.open) opened.add(name); else opened.delete(name); } });
     let waiting = !!settled, scrolled = [0, 0];
-    const tell = (state) => { if (!waiting) return; waiting = false; skip?.remove(); settled(outcomeWords(state)); };
+    const tell = (state, view) => { if (!waiting) return; waiting = false; skip?.remove(); settled(outcomeWords(state, view?.ask?.may)); };
     const skip = settled ? h('button', { type: 'button', class: 'btn-ghost btn-sm', 'data-run-skip': '', onclick: () => tell('running') }, 'Carry on without waiting') : null;
     mount(head, icon('play', 'size-4 shrink-0'), h('span', { class: 'min-w-0 flex-1 text-sm font-semibold' }, a.title || 'Run'));
     mount(box, head, body, asking, h('div', { class: 'flex flex-wrap items-center gap-2' }, h('a', { href: '#' + link, class: 'font-semibold underline', onclick: close }, 'Open the run'), skip));
@@ -599,6 +601,9 @@ function build(close, role) {
   } });
   const handle = h('div', { class: 'absolute inset-y-0 -left-1.5 z-10 hidden w-3 cursor-col-resize touch-none after:absolute after:inset-y-0 after:left-1 after:w-0.5 after:bg-transparent hover:after:bg-brand-500 focus-visible:after:bg-brand-500', id: 'assistant-resize',
     role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize the assistant. Use the left and right arrow keys.', tabindex: '0' });
+  // Full page lasts until the person goes back or opens another page: it is not remembered.
+  let full = false;
+  const fullBtn = h('button', { class: 'btn-ghost btn-sm hidden lg:inline-flex', type: 'button', id: 'assistant-full', onclick: () => { full = !full; layout(); fullBtn.focus(); } }); // focus inside, so Escape works
   const hdrBtn = (props, ic) => h('button', { class: 'btn-ghost btn-sm size-8 p-0', type: 'button', title: props['aria-label'], ...props }, icon(ic));
   const header = h('div', { class: 'flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800', id: 'assistant-header' },
     h('div', { class: 'flex min-w-0 items-center gap-2.5' },
@@ -608,17 +613,26 @@ function build(close, role) {
       h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'assistant-new', title: 'Start a new conversation', onclick: () => { history.length = 0; conversation = ''; apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); } }, icon('plus', 'size-3.5'), h('span', { class: 'hidden sm:inline' }, 'New')),
       hdrBtn({ id: 'assistant-history', 'aria-label': 'Your past conversations', onclick: showHistory }, 'history'),
       h('span', { class: 'mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700', 'aria-hidden': 'true' }),
-      wideBtn, modeBtn,
+      fullBtn, wideBtn, modeBtn,
       hdrBtn({ 'aria-label': 'Close the assistant', onclick: close }, 'x')));
   const panel = h('aside', { class: DOCK_CLASS, role: 'dialog', 'aria-label': 'Assistant', id: 'assistant-panel' }, handle, header, list, form);
-  panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  panel.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (full) { full = false; layout(); } else close(); });
+  // A link followed from the conversation has to show its page.
+  const leaveFull = () => { if (full) { full = false; layout(); } };
+  addEventListener('hashchange', leaveFull);
 
   /** Applies the saved mode and size, kept inside the window. Docked: a width the page makes room for. Floating: a window. */
   function layout() {
-    const vw = innerWidth, vh = innerHeight, docked = prefs.mode === 'dock';
-    panel.className = docked ? DOCK_CLASS : FLOAT_CLASS;
+    const vw = innerWidth, vh = innerHeight, docked = !full && prefs.mode === 'dock';
+    panel.className = full ? FULL_CLASS : docked ? DOCK_CLASS : FLOAT_CLASS;
     handle.classList.toggle('lg:block', docked);
-    if (docked) {
+    fullBtn.textContent = full ? 'Side panel' : 'Full page';
+    fullBtn.title = full ? 'Show the page beside the assistant again' : 'Give the assistant the whole page';
+    modeBtn.classList.toggle('hidden', full);
+    if (full) {
+      root.style.removeProperty('--assistant-w');
+      panel.style.left = panel.style.top = panel.style.width = panel.style.height = '';
+    } else if (docked) {
       prefs.dockW = dockWidth(prefs.dockW, vw);
       root.style.setProperty('--assistant-w', prefs.dockW + 'px');
       panel.style.left = panel.style.top = panel.style.width = panel.style.height = '';
@@ -635,7 +649,7 @@ function build(close, role) {
     wideBtn.setAttribute('aria-label', wide ? 'Make the assistant narrower' : 'Make the assistant wider'); wideBtn.title = wideBtn.getAttribute('aria-label');
     modeBtn.replaceChildren(icon(docked ? 'window' : 'dock'));
     modeBtn.setAttribute('aria-label', docked ? 'Float the assistant as a window' : 'Dock the assistant to the side'); modeBtn.title = modeBtn.getAttribute('aria-label');
-    header.classList.toggle('cursor-move', !docked);
+    header.classList.toggle('cursor-move', !docked && !full);
   }
 
   // Docked: drag the left edge, or use the arrow keys on it.
@@ -654,7 +668,7 @@ function build(close, role) {
 
   // Floating: drag by the header; the browser's own corner handle resizes, and the size is remembered.
   header.addEventListener('pointerdown', (e) => {
-    if (prefs.mode !== 'float' || e.target.closest('button')) return;
+    if (full || prefs.mode !== 'float' || e.target.closest('button')) return;
     header.setPointerCapture(e.pointerId);
     const start = { px: e.clientX, py: e.clientY, ...floatRect(prefs.float, innerWidth, innerHeight) };
     const move = (ev) => { prefs.float = { ...start, x: start.x + ev.clientX - start.px, y: start.y + ev.clientY - start.py }; layout(); };
@@ -662,7 +676,7 @@ function build(close, role) {
     header.addEventListener('pointermove', move); header.addEventListener('pointerup', up); header.addEventListener('pointercancel', up);
   });
   const sizeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
-    if (prefs.mode !== 'float') return;
+    if (full || prefs.mode !== 'float') return;
     const b = panel.getBoundingClientRect();
     if (Math.abs(b.width - prefs.float.w) > 1 || Math.abs(b.height - prefs.float.h) > 1) { prefs.float = { ...prefs.float, w: b.width, h: b.height }; savePrefs(prefs); }
   }) : null;
@@ -670,7 +684,7 @@ function build(close, role) {
   const onResize = () => layout();
   addEventListener('resize', onResize);
   panel.layout = layout;
-  panel.dispose = () => { removeEventListener('resize', onResize); removeEventListener('hashchange', refreshCtx); sizeWatch?.disconnect(); root.style.removeProperty('--assistant-w'); };
+  panel.dispose = () => { removeEventListener('resize', onResize); removeEventListener('hashchange', refreshCtx); removeEventListener('hashchange', leaveFull); sizeWatch?.disconnect(); root.style.removeProperty('--assistant-w'); };
 
   // Say so up front if it is not set up, instead of failing on the first question.
   // A question handed in from outside (Home's ask bar) waits for this check, and the welcome is drawn

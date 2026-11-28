@@ -50,7 +50,8 @@ real error and pointed out the planted line.
 ### Where it runs
 
 The panel docks at the side (drag its edge, or use the wide button) or floats as a window you can move and resize. It
-remembers your choice.
+remembers your choice. On a wide screen, **Full page** gives it the whole page below the top bar, for long answers, plans and
+run graphs; **Side panel**, Escape or opening another page brings the page back.
 
 ## Set it up
 

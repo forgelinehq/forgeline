@@ -8,7 +8,7 @@ import { openAssistant } from '../lib/assistant.js';
 import { setupCard } from './setup.js';
 
 export async function overviewPage() {
-  const el = h('div', { class: 'space-y-6' });
+  const el = h('div', { class: '@container space-y-6' });
   const dyn = h('div', {}); // redrawn every few seconds; the ask bar above it is not, so typing is never lost
   let spend = null; // { text, sub } once loaded: Cost Explorer bills each call, so only on request
   let timer = null;
@@ -89,7 +89,7 @@ export async function overviewPage() {
         canRun && h('a', { href: '#/pipelines/new', class: 'btn-secondary' }, icon('plus'), 'New pipeline')),
       pulseTiles(pl),
       inboxSection(inbox),
-      h('div', { class: 'grid gap-4 lg:grid-cols-2' }, startCard(), recentCard(recent)),
+      h('div', { class: 'grid gap-4 @3xl:grid-cols-2' }, startCard(), recentCard(recent)),
       platformStrip(rt),
       h('section', { class: 'mt-8' },
         h('div', { class: 'mb-3 flex flex-wrap items-baseline justify-between gap-2' },
@@ -138,7 +138,7 @@ export async function overviewPage() {
     if (sec && sec.scanned === false) tiles.push(tile('security', 'Security', '–', 'Guard has not scanned yet'));
     else if (sec) tiles.push(tile('security', 'Security', sec.serious ? sec.serious + ' serious' : 'All clear',
       (sec.serious ? (sec.open - sec.serious) + ' minor' : sec.open + ' minor findings') + (sec.last ? ' · scanned ' + relTime(sec.last) : ''), sec.serious ? 'bad' : 'ok'));
-    return h('div', { class: 'grid grid-cols-2 gap-4 lg:grid-cols-4' }, tiles);
+    return h('div', { class: 'grid grid-cols-2 gap-4 @3xl:grid-cols-4' }, tiles);
   }
 
   function startCard() {
