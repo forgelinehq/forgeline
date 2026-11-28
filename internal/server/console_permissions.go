@@ -217,7 +217,8 @@ func (s *Server) askPermission(ctx context.Context, p Principal, req permRequest
 		decided(id, "expired")
 		return decisionDenied, errors.New("nobody answered in time, so it did not run")
 	case <-ctx.Done():
-		return decisionDenied, errors.New("the person left before answering, so it did not run")
+		decided(id, "expired")
+		return decisionDenied, errors.New("the run ended before this was answered, so it did not run")
 	}
 }
 

@@ -27,10 +27,12 @@ import (
 // workspace of the person's own. The control plane stays Forgeline's: who may do what, the approvals, the secrets, the log.
 
 const (
-	assistEngine     = "claude-agent"
-	engineMaxSeconds = 900
-	engineMaxTurns   = 60
+	assistEngine   = "claude-agent"
+	engineMaxTurns = 60
 )
+
+// engineWall is how long the assistant may work on one message; waiting for the person is not counted (console_turn.go).
+var engineWall = 15 * time.Minute
 
 // An engine run is reachable by the program it started through a random token in the URL, only from the same machine, only
 // while the run lasts.
@@ -336,7 +338,7 @@ func (s *Server) askEngine(ctx context.Context, p Principal, conv, message, page
 		mcpCfg = []byte(engineMCPConfig(tok))
 		sysArg = "/run/forgeline/system-" + tok[:12] + ".md"
 	}
-	maxTurns, wall := engineMaxTurns, time.Duration(engineMaxSeconds)*time.Second
+	maxTurns, wall := engineMaxTurns, engineWall
 	if ap := liveAutopilot(ctx, p); ap != nil {
 		// Autopilot is not limited unless the person set a limit, so a long job is not cut off at the usual 60 turns and 15 minutes.
 		maxTurns, wall = 2000, 12*time.Hour
@@ -364,7 +366,7 @@ func (s *Server) askEngine(ctx context.Context, p Principal, conv, message, page
 	if st := s.loadAssistant(ctx); st.Model != "" {
 		args = append(args, "--model", st.Model)
 	}
-	cctx, cancel := context.WithTimeout(ctx, wall)
+	cctx, cancel := withWorkBudget(ctx, wall)
 	defer cancel()
 	var cmd *exec.Cmd
 	if inContainer {
@@ -414,7 +416,7 @@ func (s *Server) askEngine(ctx context.Context, p Principal, conv, message, page
 	}
 	switch {
 	case cctx.Err() != nil && ctx.Err() == nil:
-		return "", fmt.Errorf("the agent took too long (over %s)", wall.Round(time.Minute))
+		return "", fmt.Errorf("the agent took too long (over %s of work; time waiting for you is not counted)", wall.Round(time.Second))
 	case perr != nil:
 		return "", perr
 	case isErr:

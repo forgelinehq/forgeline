@@ -12,7 +12,7 @@ import (
 // Skipped where Node is not installed.
 const runStreamCases = `
 import { sseParser } from './sse.mjs';
-import { newRun, applyEvent, progressLabel } from './runstate.mjs';
+import { newRun, applyEvent, progressLabel, closeRun } from './runstate.mjs';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -107,6 +107,14 @@ eq('a note without an id is ignored', run([{ type: 'CUSTOM', name: 'forgeline.me
 eq('the conversation id comes from the start of the run', run([{ type: 'RUN_STARTED', threadId: 'c0ffee' }]).conversation, 'c0ffee');
 eq('the old fixed thread name is not a conversation', run([{ type: 'RUN_STARTED', threadId: 'assistant' }]).conversation, '');
 eq('a question without an id is ignored', run([{ type: 'CUSTOM', name: 'forgeline.approval', value: { tool: 'x' } }]).approvals, []);
+
+// However a run ends, what it was still asking can no longer be answered.
+const open_ = run([...call('c1', 'x'), ask, { type: 'CUSTOM', name: 'forgeline.question', value: { id: 'q1', question: 'Which?', options: [] } },
+  { type: 'CUSTOM', name: 'forgeline.permission', value: { id: 'p1', tool: 'call_aws', command: 'aws x y' } },
+  { type: 'CUSTOM', name: 'forgeline.permission', value: { id: 'p2', tool: 'call_aws', command: 'aws x z' } },
+  { type: 'CUSTOM', name: 'forgeline.permission_decided', value: { id: 'p2', decision: 'approve' } }]);
+closeRun(open_);
+eq('open cards expire, answered ones stay', [open_.approvals[0].state, open_.questions[0].state, open_.permissions.map(x => x.state)], ['expired', 'expired', ['expired', 'approve']]);
 
 if (failed) process.exit(1);
 console.log('ok');
