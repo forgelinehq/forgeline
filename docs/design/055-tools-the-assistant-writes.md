@@ -1,6 +1,6 @@
 # 055: Tools the assistant writes
 
-Status: proposed. Nothing here is built. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
+Status: accepted (2026-11-28). Nothing here is built yet. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
 (egress by host) and [note 054](054-developers-write-agents.md) (what a developer wrote).
 
 ## Why
@@ -58,9 +58,9 @@ test: arguments, and what the output must contain. A saved version is immutable 
 anything"). A developer's tool still needs an administrator. Approving still means seeing the script and the tests and
 granting each host and secret; the audit log records who asked and who approved, also when it is one person.
 
-## To decide
+Also decided that day, as proposed:
 
-| Question | Proposed |
+| Question | Decision |
 | --- | --- |
-| Network in the first version? | Yes, granted hosts only; without it most tools are pointless |
+| Network in the first version? | Yes, only the hosts an administrator grants |
 | Languages and packages? | Python's standard library only |
