@@ -6,6 +6,7 @@ Replaces the plan in note 015 for the managed server; `call_aws` (the AWS CLI ve
 ## What the real server does (probed 2026-10-30 against the managed endpoint, read-only)
 
 - Reached through AWS's signing proxy: `uvx mcp-proxy-for-aws@1.6.0 https://aws-mcp.us-east-1.api.aws/mcp --metadata AWS_REGION=<region>`, using the console's AWS profile. MCP over stdio, protocol `2025-06-18`.
+- Since 2026-11-28 Forgeline runs `uvx mcp-proxy-for-aws-cli@2.0.0` (AWS's command-line package, with pinned dependencies; Python 3.11 or later). Probed that day against the managed endpoint: the same eight tools, the same protocol, and one `sts GetCallerIdentity` through `run_script`.
 - **`aws___call_aws` is not offered** on this endpoint, although the migration guide lists it. The tools it did offer: `aws___run_script`, `aws___get_presigned_url`, `aws___get_tasks`, `aws___list_regions`, `aws___get_regional_availability`, `aws___read_documentation`, `aws___search_documentation`, `aws___retrieve_skill`.
 - `aws___run_script` takes Python (`code`) and calls AWS with `call_boto3(service_name=..., operation_name=..., params=...)`. It returns `return_value` and an `api_calls` list of what it called. A real `sts GetCallerIdentity` through it returned the account.
 - The proxy's `--read-only` flag hides every tool not marked read-only, including `run_script`, so it cannot be used for API calls at all. The read-only rule therefore lives in Forgeline.
@@ -43,11 +44,11 @@ cannot approve, wrong hash, own proposal, other administrator approves, exactly 
 reject, withdraw, expiry, connection change, extra sandbox call marked failed, one apply at a time).
 Rules were removed one at a time and a test failed each time (proposer rule, hash, extra-call checks
 for both paths, read guard, busy lock, expiry, target check, change rules, script role, script tool
-requirement). In a browser with the real `claude` (developer account) against `scripts/dev/fake-aws-mcp`: an administrator turned the server on, the developer asked the assistant to scale an ECS service, the assistant filed a proposal with a read-then-update script (one earlier attempt was refused by the script rules and the model corrected itself), a second administrator reviewed the exact script and approved it, and the proposal showed the calls the sandbox reported. The browser run found three bugs, all fixed: the Proposals page returned a function instead of an element, a stray `0` rendered under the page, and the model wrote `call_boto3` with the API's arguments as keywords instead of `params` (now refused with an explanation). While the MCP server is on, `call_aws` (CLI) is turned off so there is one path to AWS.
+requirement). In a browser with the real `claude` (developer account) against `scripts/dev/fake-aws-mcp`: an administrator turned the server on, the developer asked the assistant to scale an ECS service, the assistant filed a proposal with a read-then-update script (one earlier attempt was refused by the script rules and the model corrected itself), a second administrator reviewed the exact script and approved it, and the proposal showed the calls the sandbox reported. The browser run found three bugs, all fixed: the Proposals page returned a function instead of an element, a stray `0` rendered under the page, and the model wrote `call_boto3` with the API's arguments as keywords instead of `params` (now refused with an explanation). While the MCP server is on, `call_aws` (CLI) is turned off so there is one path to AWS. Changed on 2026-11-28 ([note 052](052-assistant-that-works-like-a-colleague.md)): the server's scripts only read, which left a primary account marked "allow with my own approval" with no way to make an approved change. There, and only there, an administrator in a chat may use `call_aws`; each change still asks.
 
 ## Checked on the real endpoint (2026-10-30)
 
-Account `982740124073`, profile `default`, `ap-south-1`, through `uvx mcp-proxy-for-aws@1.6.0`. The
+The primary test account, profile `default`, `ap-south-1`, through `uvx mcp-proxy-for-aws@1.6.0`. The
 assistant (developer `dev`, real `claude`) filed proposal `WNn_CRYdFKCD`: describe cluster
 `forgeline-apply-test`, create it only if absent. A different administrator approved it and it applied.
 The sandbox reported `DescribeClusters` then `CreateCluster`, matching the two declared calls, and

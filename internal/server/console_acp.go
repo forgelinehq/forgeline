@@ -230,10 +230,10 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 		argv = append(argv, "-e", "FORGELINE_MCP_PATH")
 		env = append(env, "FORGELINE_MCP_PATH=/mcp/engine/"+tok)
 		command = fmt.Sprintf("FORGELINE_MCP_SOCKET=/run/forgeline/engine.sock timeout %d /opt/forgeline/forgeline mcp --listen 127.0.0.1:%d >/dev/null 2>&1 & P=$!; trap 'kill $P 2>/dev/null' EXIT INT TERM; %s",
-			int(wall.Seconds())+60, port, strings.TrimPrefix(command, "exec "))
+			int((wall+maxPersonWait).Seconds())+60, port, strings.TrimPrefix(command, "exec "))
 	}
 	argv = append(argv, ctr, "sh", "-c", command)
-	cctx, cancel := context.WithTimeout(ctx, wall)
+	cctx, cancel := withWorkBudget(ctx, wall)
 	defer cancel()
 	cmd := s.engineCmd(cctx, "docker", argv...)
 	cmd.Env = env

@@ -101,7 +101,7 @@ PATH=/tmp/fake-az/bin:$PATH FORGELINE_TOKEN=a-long-dev-token-123 ./bin/forgeline
 
 ## `fake-aws-mcp`: a stand-in for the AWS MCP Server's signing proxy
 
-Speaks MCP over stdio like `uvx mcp-proxy-for-aws`, offers the same tool names, and answers
+Speaks MCP over stdio like `uvx mcp-proxy-for-aws-cli`, offers the same tool names, and answers
 `aws___run_script` for a few ECS, EC2 and STS calls (an ECS cluster `payments` with services `web`
 and `worker`). An `UpdateService` with `desiredCount` is remembered in `$FAKE_AWS_MCP_STATE`.
 Start the server with it in place of the real proxy (the real AWS CLI stand-in `fake-aws` is still

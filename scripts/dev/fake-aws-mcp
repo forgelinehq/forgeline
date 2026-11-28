@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# A stand-in for `uvx mcp-proxy-for-aws <endpoint>`: speaks MCP over stdio and answers aws___run_script
+# A stand-in for `uvx mcp-proxy-for-aws-cli <endpoint>`: speaks MCP over stdio and answers aws___run_script
 # for a few ECS and EC2 calls, remembering changes in $FAKE_AWS_MCP_STATE. See README.md.
 import json, os, re, sys
 

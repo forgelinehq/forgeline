@@ -139,7 +139,7 @@ Pending:
 - **Real AWS checks not yet done**: a dev box and the three newer environment templates (Lambda
   sandbox, event pipeline, workflow sandbox) have never been deployed to a real account. The dev-box
   request on the :8086 test console awaits a second administrator, because a proposer cannot approve.
-- **Owner action**: turn on MFA for the root user of account 982740124073 (the top Guard finding).
+- **Owner action**: turn on MFA for the root user of the account (a Guard finding).
 - **Not verified**: plugin egress on Docker Desktop, rootless Docker, IPv6-only hosts and a server
   inside a container; signed packages against a public https repository; the Kubernetes read side
   against a real cluster; plugin images pulled by digest from a real registry; MCP proposals against

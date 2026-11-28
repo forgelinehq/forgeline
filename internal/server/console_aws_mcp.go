@@ -21,13 +21,13 @@ import (
 )
 
 // The AWS MCP Server is AWS's managed MCP endpoint. Forgeline reaches it through AWS's signing
-// proxy (mcp-proxy-for-aws, started as a child process with the console's AWS credentials) and
+// proxy (mcp-proxy-for-aws-cli, which pins its dependencies; started as a child process with the console's AWS credentials) and
 // uses it for two things: read-only lookups for the assistant, and applying a change that a person
 // approved. The model never calls it directly: every script is read by checkScript first.
 const (
 	idAWSMCP          = "aws-mcp"
 	kindAIProposal    = "aiproposal"
-	defaultMCPProxy   = "uvx mcp-proxy-for-aws@1.6.0"
+	defaultMCPProxy   = "uvx mcp-proxy-for-aws-cli@2.0.0"
 	defaultMCPAddress = "https://aws-mcp.us-east-1.api.aws/mcp"
 	mcpStartTimeout   = 90 * time.Second
 	mcpScriptTimeout  = 120 * time.Second

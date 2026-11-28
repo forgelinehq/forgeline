@@ -74,3 +74,8 @@ export function progressLabel(run) {
   if (open.length) return 'Looking up ' + open[open.length - 1].name + '…';
   return run.steps.length ? 'Writing the answer…' : 'Thinking…';
 }
+
+/** The run is over, however it ended: what it was still asking can no longer be answered. */
+export function closeRun(run) {
+  for (const x of [...run.questions, ...run.permissions, ...run.approvals]) if (x.state === 'waiting') x.state = 'expired';
+}

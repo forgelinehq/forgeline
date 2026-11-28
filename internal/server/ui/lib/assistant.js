@@ -5,7 +5,7 @@ import { get, post, del, atLeast, streamPost } from './api.js';
 import { currentPath, navigate } from './router.js';
 import { pageContext as contextOf } from './pagectx.js';
 import { renderReply } from './mdview.js';
-import { newRun, applyEvent, progressLabel } from './runstate.js';
+import { newRun, applyEvent, progressLabel, closeRun } from './runstate.js';
 import { dockWidth, wideDockWidth, floatRect, readPrefs } from './panelgeom.js';
 import { stepLabel, stepsSummary, permissionWording, planItems, permissionChoices } from './steplabel.js';
 import { newQueue, queueView, decide, takeReply } from './cardqueue.js';
@@ -489,6 +489,7 @@ function build(close, role) {
       if (e && e.name === 'AbortError') run.status = 'stopped';
       else { run.status = 'error'; run.error = e.message; if (apOn && /autopilot/i.test(e.message)) { apOn = false; apAllowed = false; drawAutopilot(); } }
     }
+    closeRun(run);
     draw();
     if (run.conversation) conversation = run.conversation;
     if (run.status === 'finished') history.push({ role: 'user', content: q }, { role: 'assistant', content: run.text });

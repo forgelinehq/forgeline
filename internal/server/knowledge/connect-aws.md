@@ -19,7 +19,7 @@ blueprints.
 | | |
 | --- | --- |
 | Where in the console | **Operations → Infrastructure → AWS account → Connect** (**Change connection** once connected) |
-| Needs | An AWS account with IAM Identity Center (for the sign-in), or an AWS CLI profile on the server |
+| Needs | An AWS account with IAM Identity Center (for the sign-in), or an AWS CLI profile on the server. For the AWS MCP Server, also `uv` on the server: `uvx` runs AWS's proxy (`mcp-proxy-for-aws-cli`), which needs Python 3.11 or later |
 | Design | [Note 009](../design/009-aws-signin.md) |
 
 ## Who can do what

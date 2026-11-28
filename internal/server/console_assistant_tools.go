@@ -72,7 +72,7 @@ func assistantLookups() []lookupTool {
 		{runRunbookTool, `{"runbook":"id; leave out to list the runbooks","params":{"NAME":"value"},"reason":"why, for a fix"} run a reviewed runbook on servers through SSM: a check (it only reads, such as a disk report) runs now and returns each instance's output; a fix (such as Docker cleanup) is filed for a different administrator to approve, and nothing runs until then. You choose a runbook and its parameters; you cannot run your own commands`, authn.Developer, (*Server).lookupRunRunbook},
 		{"inspector_findings", `{"account":"optional account id","severity":"optional: critical|high|medium|low","limit":"optional, up to 80"} the ACTIVE Amazon Inspector findings (software vulnerabilities and network reachability), worst first, with counts by severity and resource type, the CVE, package, fixed version, resource, whether a fix and an exploit exist, and the EPSS score`, authn.Viewer, (*Server).lookupInspectorFindings},
 		{"aws_summary", `{"account":"optional account id from aws_accounts"} the AWS account summary: stacks and instances`, authn.Viewer, (*Server).lookupAWS},
-		{"call_aws", `{"cli_command":"aws ecs list-clusters --region ap-south-1","account":"optional account id from aws_accounts"} one AWS CLI call. A read (describe-, list-, get-; no secrets, credentials, data or logs) runs at once; prefer aws_resources, guard_findings and inspector_findings, which summarise, and use this when they do not answer. Any other operation is a change: it shows the person the exact command and waits for their answer, and only an administrator can make one, only on an account marked "allow with my own approval", and never in a background run; on any other account propose it with propose_aws_change. Say what you are about to change and why before you ask`, authn.Developer, (*Server).lookupCallAWS},
+		{"call_aws", `{"cli_command":"aws ecs list-clusters --region ap-south-1","account":"optional account id from aws_accounts"} one AWS CLI call. A read (describe-, list-, get-; no secrets, credentials, data or logs) runs at once; prefer aws_resources, guard_findings and inspector_findings, which summarise, and use this when they do not answer. Any other operation is a change: it shows the person the exact command and waits for their answer, and only an administrator can make one, only on an account marked "allow with my own approval", and never in a background run; on any other account propose it with propose_aws_change. Say what you are about to change and why before you ask. Name a queue with --queue-url and its https address. A function's code cannot be given to lambda commands: create the function with cloudformation create-stack and an inline template that holds the source in Code.ZipFile`, authn.Developer, (*Server).lookupCallAWS},
 		{"aws_script", `{"code":"r = await call_boto3(service_name='ecs', operation_name='ListClusters', region_name='ap-south-1', params={})\nresult = r\nresult","account":"optional account id from aws_accounts"} read-only AWS API calls through the AWS MCP Server; every call_boto3 must name its service and operation in quotes, and only Describe, List and Get operations run. Administrators only`, authn.Admin, (*Server).lookupAWSScript},
 		{"propose_aws_change", `{"title":"...","reason":"why, for the approver","account":"optional account id from aws_accounts; only accounts an administrator allowed changes for","code":"r = await call_boto3(service_name='ecs', operation_name='UpdateService', region_name='ap-south-1', params={'cluster':'payments','service':'web','desiredCount':2})\nresult = r\nresult"} files a change proposal; nothing runs until a different administrator approves it. Cannot delete, terminate, or touch iam, organizations, sts, kms, secrets, ssm or logging`, authn.Developer, (*Server).lookupProposeChange},
 		{"aws_search_documentation", `{"search_phrase":"...","limit":5} search AWS documentation`, authn.Developer, nil},
@@ -100,6 +100,14 @@ func assistantLookups() []lookupTool {
 		{prepareTool, `{"action":"save_pipeline|run_pipeline|save_skill|save_agent|save_workflow|run_workflow|run_team|save_memory|install_engine|turn_on_sandbox|allow_aws_changes","title":"short label","yaml":"for save_pipeline: the whole pipeline file","description":"optional","pipeline":"for run_pipeline: the saved pipeline id","workflow":"for run_workflow: the workflow id","team":"for run_team: the team id","goal":"for run_team: what the team should do","harness":"for install_engine: antigravity, copilot or codex","account":"for allow_aws_changes: the AWS account id (primary for the main connection)","spec":"for save_skill {\"name\",\"description\",\"body\": numbered steps in Markdown}; for save_agent {\"name\",\"description\",\"instructions\": Markdown,\"tools\": tool names,\"skills\": [{\"id\",\"n\":0}],\"tier\":\"T0\" reads only or \"T1\" may propose}; for save_memory {\"path\":\"/memories/me/x.md\",\"content\":\"short Markdown\",\"valid_until\":\"optional date\"}; for save_workflow {\"name\",\"description\",\"stages\": [{\"name\",\"gate\":false,\"steps\": [{\"agent\": agent id,\"task\"}]}],\"every_minutes\":0,\"run_as\":\"viewer|developer\"}"} prepare something to do inside Forgeline. NOTHING happens: the person gets a card showing the exact effects and presses Confirm. Use it when they ask you to create a pipeline, start a run (a pipeline, a workflow or a team: after you build a workflow or a team, prepare run_workflow or run_team so they can start it with one press; the card then follows the run and you are told when it finishes, so do not wait or poll for it), or write a skill, agent or workflow (check list_agents first, give an agent the fewest tools it needs, prefer T0, and create the agents before a workflow that uses them. An agent or workflow cannot read your own memory files or your sandbox. It can read the organisation's shared notes, read only, if you give it the org_memory tool: otherwise put what it needs into its instructions or a skill). After a task that taught you something worth keeping (what a name means, how an environment is laid out, a procedure that worked), offer it with save_memory so the person can keep it: it is only written when they press Confirm, so use it for anything learned from data the person did not type. When the person wants to use an agent program (Copilot, Codex, Antigravity) that is not installed in the sandbox, prepare install_engine (administrators): it installs the latest version after they confirm, and says how to make it work. Not for cloud changes (use propose_aws_change)`, authn.Developer, (*Server).lookupPrepareAction},
 		{"search_audit", `{"actor":"optional","action":"optional prefix, e.g. cloud.","limit":"optional, up to 50"} audit entries (administrators only)`, authn.Admin, (*Server).lookupAudit},
 	}
+}
+
+// cliOnPrimary says whether call_aws may reach the primary account although the AWS MCP Server is on. The server's
+// scripts only read, so a change an administrator approves themselves (note 052) needs the CLI: it is open to an
+// administrator chatting, on a primary account marked for that, and to nobody else. permitChange still asks about
+// every change.
+func (s *Server) cliOnPrimary(ctx context.Context, role authn.Role) bool {
+	return scopeFrom(ctx) == nil && role.AtLeast(authn.Admin) && s.ownApproval(ctx, primaryAccount)
 }
 
 // needsMCP marks the tools that exist only when the AWS MCP Server is turned on.
@@ -148,8 +156,8 @@ func (s *Server) lookupLines(ctx context.Context, role authn.Role) []helpLine {
 		if blocked(t.name) {
 			continue // blocked by the access policy: the model is not shown it, and cannot run it anyway
 		}
-		if needsMCP(t.name) && !mcpOn || t.name == "call_aws" && mcpOn && !s.hasAddedAccounts(ctx) {
-			continue // one way to reach the primary account at a time: the MCP server when it is on, the CLI otherwise
+		if needsMCP(t.name) && !mcpOn || t.name == "call_aws" && mcpOn && !s.hasAddedAccounts(ctx) && !s.cliOnPrimary(ctx, role) {
+			continue // with the MCP server on, the CLI is for added accounts, and for the primary only as cliOnPrimary says
 		}
 		if role.AtLeast(t.min) {
 			out = append(out, helpLine{t.name, t.help})
@@ -322,8 +330,8 @@ func (s *Server) runLookup(ctx context.Context, p Principal, c lookupCall) (stri
 				Account string `json:"account"`
 			}
 			_ = json.Unmarshal(c.Args, &a)
-			if a.Account == "" || a.Account == primaryAccount {
-				return "", errors.New("call_aws is off for the primary account while the AWS MCP Server is on; use aws_script, or pass the id of another account")
+			if (a.Account == "" || a.Account == primaryAccount) && !s.cliOnPrimary(ctx, p.Role) {
+				return "", errors.New("while the AWS MCP Server is on, call_aws reaches the primary account only for an administrator in a chat, when that account is marked \"allow with my own approval\"; use aws_script or propose_aws_change, or pass the id of another account")
 			}
 		}
 		if t.run == nil {
