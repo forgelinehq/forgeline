@@ -20,7 +20,7 @@ test: arguments, and what the output must contain. A saved version is immutable 
 | --- | --- | --- |
 | Write | The assistant for a developer, or the developer | A card saves a **draft**. It shows the script, the tests and everything it asks for |
 | Test | Forgeline | Every test runs in the same container the tool will run in, with **no network and no secrets**. The results are stored with the version's hash. A version with a failing test cannot be sent for approval |
-| Approve | An administrator who did not ask for it | Reads the script, the tests and their results, and grants each host and secret separately. The approval names the hash |
+| Approve | An administrator, who may be the one who asked for it | Reads the script, the tests and their results, and grants each host and secret separately. The approval names the hash |
 | Run | Whoever may use it | Only an approved hash runs, with only what was granted |
 | Change | Anyone who may write | A new version, new tests, a new approval. The approved version keeps running until then |
 
@@ -52,10 +52,15 @@ test: arguments, and what the output must contain. A saved version is immutable 
 2. Approval and running: grants, the lookup, agents using it, audit, off switch.
 3. The assistant offering to write a tool when a lookup is missing.
 
+## Decided
+
+2026-11-28, by the maintainer: an administrator may approve a tool they asked for ("an admin should be able to do
+anything"). A developer's tool still needs an administrator. Approving still means seeing the script and the tests and
+granting each host and secret; the audit log records who asked and who approved, also when it is one person.
+
 ## To decide
 
 | Question | Proposed |
 | --- | --- |
-| May an administrator approve a tool they asked for? | No: a different administrator, as for cloud proposals. With one administrator, nothing can be approved |
 | Network in the first version? | Yes, granted hosts only; without it most tools are pointless |
 | Languages and packages? | Python's standard library only |
