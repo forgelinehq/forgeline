@@ -11,25 +11,30 @@ assistant be able to fill such a gap itself.
 
 ## What a tool is
 
-One Python script with a name, a description, an argument schema, the network hosts and secrets it asks for, and at least one
-test: arguments, and what the output must contain. A saved version is immutable and has a sha256 over all of it.
+A program in **any language**, with the libraries it needs: one or a few source files, a base image, the dependencies with
+exact versions, the command that runs it, a name, a description, an argument schema, the network hosts and secrets it asks
+for, and at least one test (arguments, and what the output must contain). A saved version is immutable and has a sha256
+over all of it.
 
 ## The path of a version
 
 | Step | Who | What happens |
 | --- | --- | --- |
 | Write | The assistant for a developer, or the developer | A card saves a **draft**. It shows the script, the tests and everything it asks for |
-| Test | Forgeline | Every test runs in the same container the tool will run in, with **no network and no secrets**. The results are stored with the version's hash. A version with a failing test cannot be sent for approval |
-| Approve | An administrator, who may be the one who asked for it | Reads the script, the tests and their results, and grants each host and secret separately. The approval names the hash |
-| Run | Whoever may use it | Only an approved hash runs, with only what was granted |
+| Build | Forgeline | Installs the dependencies once into an image of the version's own (see below) and records the image's id with the hash |
+| Test | Forgeline | Every test runs in that image, as the tool will run, with **no network and no secrets**. The results are stored with the version's hash. A version with a failing test cannot be sent for approval |
+| Approve | An administrator, who may be the one who asked for it | Reads the source, the dependencies, the base image, the tests and their results, and grants each host and secret separately. The approval names the hash |
+| Run | Whoever may use it | Only the image built and tested for an approved hash runs, with only what was granted. Nothing is installed at run time |
 | Change | Anyone who may write | A new version, new tests, a new approval. The approved version keeps running until then |
 
 ## Decisions
 
 | Decision | Choice |
 | --- | --- |
-| Where it runs | A new container per call, with the plugin flags of note 018: read-only root, no capabilities, non-root, no volumes, no host mounts, no Docker socket, limits on memory, processes and time. The script and the arguments go in on standard input |
-| Image | One Python image chosen by Forgeline and pinned by digest. A tool cannot name an image or install packages; the standard library only, in the first version |
+| Where it runs | A new container per call, with the plugin flags of note 018: read-only root, no capabilities, non-root, no volumes, no host mounts, no Docker socket, limits on memory, processes and time. The arguments go in on standard input, the output comes back on standard output |
+| Language | Any: a version names its base image. Forgeline offers current Python, Node, Go and Debian images; another image may be named. Every base image is pinned by digest before the build |
+| Libraries | Listed with exact versions in the language's own file (requirements.txt, package-lock.json, go.mod and go.sum, or a list of system packages) |
+| Build | A container of its own from the base image, with no secrets, no volumes and the same limits (more memory and time). Its only network is the egress proxy, to the package registries an administrator allows (PyPI, npm, the Go module proxy, Debian by default). The result is saved as an image; a new build is a new image and needs a new approval |
 | Network | None unless granted, and then only the granted hosts through the egress proxy |
 | Secrets | Only the granted ones, as environment variables for that call. Never shown to the assistant; redacted from output |
 | Reach into Forgeline | None. A tool cannot call Forgeline's API, file a proposal, answer a run or call another tool |
@@ -42,13 +47,16 @@ test: arguments, and what the output must contain. A saved version is immutable 
 
 - **A tool with a granted host can change things there.** "Read only" cannot be enforced on a script that may send requests. The
   administrator who grants a host and a secret is trusting that script with both; the approval screen says so.
+- **Libraries are other people's code.** Installing runs their install scripts, and the tool then runs them. The build has no
+  secrets and reaches only registries, and exact versions make a change visible, but nobody reads a library's source here.
+  Granting a host and a secret trusts every library with both.
 - **Tests prove little.** They run without network, so they check the logic against inputs in the arguments, not the real service.
   The approval rests on reading the script.
-- **A reviewer can miss something.** Scripts are capped in size so they can be read.
+- **A reviewer can miss something.** Source files are capped in size so they can be read.
 
 ## Slices
 
-1. Drafts and tests: save, version, hash, run tests in the container, show results.
+1. Drafts, builds and tests: save, version, hash, build the image, run the tests in it, show results.
 2. Approval and running: grants, the lookup, agents using it, audit, off switch.
 3. The assistant offering to write a tool when a lookup is missing.
 
@@ -63,4 +71,4 @@ Also decided that day, as proposed:
 | Question | Decision |
 | --- | --- |
 | Network in the first version? | Yes, only the hosts an administrator grants |
-| Languages and packages? | Python's standard library only |
+| Languages and packages? | Any language, with the libraries it needs (the maintainer changed the proposed "standard library only") |
