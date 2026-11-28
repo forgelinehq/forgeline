@@ -96,6 +96,29 @@ func TestADeveloperDeletesOnlyWhatTheyCreated(t *testing.T) {
 	m.dev.expect(403, "DELETE", "/v1/ai/team-schedules/"+sid, nil)
 	dana.expect(204, "DELETE", "/v1/ai/team-schedules/"+sid, nil)
 
+	// Editing and turning off somebody else's thing is any developer's, an administrator's thing included; only deleting
+	// is the creator's. What an administrator turned off stays theirs to turn on.
+	adminFlow := newWorkflow(t, m.admin, wfBody("Admins", []WFStage{{Steps: []WFStep{step(worker.ID, "look")}}}))
+	for _, c := range []struct {
+		path, edit string
+		turned     int
+	}{
+		{"/v1/ai/agents/" + newAgent(t, m.admin, agentBody("Admin agent", nil, nil, "T0")).ID, "agent", 200},
+		{"/v1/ai/workflows/" + adminFlow.ID, "workflow", 200},
+	} {
+		body := agentBody("Admin agent", nil, nil, "T0")
+		body["instructions"] = "A developer's words."
+		if c.edit == "workflow" {
+			body = wfBody("Admins", []WFStage{{Steps: []WFStep{step(worker.ID, "look again")}}})
+		}
+		m.dev.expect(201, "POST", c.path+"/versions", body)
+		m.dev.expect(c.turned, "POST", c.path+"/disable", nil)
+		m.dev.expect(c.turned, "POST", c.path+"/enable", nil)
+		m.dev.expect(403, "DELETE", c.path, nil)
+		m.admin.expect(c.turned, "POST", c.path+"/disable", nil)
+		m.dev.expect(403, "POST", c.path+"/enable", nil)
+	}
+
 	// A team holding somebody else's schedule is not its creator's to delete: the schedule would go with it.
 	sid = id(m.admin.expect(201, "POST", "/v1/ai/teams/"+tm+"/schedules", sched))
 	if out := string(dana.expect(403, "DELETE", "/v1/ai/teams/"+tm, nil)); !strings.Contains(out, "schedule made by someone else") {
