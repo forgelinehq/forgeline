@@ -136,6 +136,7 @@ const withView = [];
 await followRun({ read: async () => ask, show: () => {}, settled: (s, v) => withView.push(s, v), alive: () => false, sleep: async () => {} });
 eq('a waiting run is reported with its view', withView, ['waiting', ask]);
 eq('my answer is asked for on the card', /card in this chat/.test(outcomeWords('waiting', true)), true);
+eq('and a typed reply is not one', /message here does not answer/.test(outcomeWords('waiting', true)), true);
 eq('someone else may have to answer', [/card in this chat/.test(outcomeWords('waiting', false)), /card in this chat/.test(outcomeWords('waiting'))], [false, false]);
 eq('only a waiting run has buttons', outcomeWords('failed', true), outcomeWords('failed'));
 if (failed) process.exit(1);
