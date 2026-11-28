@@ -40,7 +40,7 @@ export async function followRun({ read, show, settled, alive, sleep, now = Date.
  * the card is offering this person the buttons that answer, so the assistant does not send them elsewhere.
  */
 export function outcomeWords(state, mine) {
-  if (state === 'waiting' && mine) return 'It is waiting for my answer. Its card in this chat has the buttons for that, so do not send me to another page.';
+  if (state === 'waiting' && mine) return 'It is waiting for my answer, which only the buttons on its card in this chat give: a message here does not answer it, so do not ask me to reply or send me to another page.';
   return {
     succeeded: 'It finished and succeeded. Read what it produced and tell me.',
     failed: 'It finished and failed. Read why and tell me.',
