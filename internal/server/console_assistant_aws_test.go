@@ -59,6 +59,73 @@ func TestParseAWSCommandAllowsReadsAndRefusesEverythingElse(t *testing.T) {
 	}
 }
 
+// A queue is named by its address: --queue-url may hold one of SQS's own, and nothing else may hold any address.
+func TestOnlyAQueuesOwnAddressMayBeGiven(t *testing.T) {
+	url := "https://sqs.ap-south-1.amazonaws.com/123456789012/orders"
+	for _, in := range []string{
+		"aws sqs get-queue-attributes --queue-url " + url + " --attribute-names All",
+		"aws sqs delete-queue --queue-url=" + url,
+		"aws sqs send-message --queue-url https://sqs.us-gov-west-1.amazonaws.com/123456789012/orders.fifo --message-body hello",
+	} {
+		if _, _, _, err := parseAWSCall(in); err != nil {
+			t.Errorf("%q was refused: %v", in, err)
+		}
+	}
+	for _, other := range []string{
+		"http://sqs.ap-south-1.amazonaws.com/123456789012/orders", "https://evil.example.com/123456789012/orders",
+		"https://sqs.ap-south-1.amazonaws.com.evil.example.com/123456789012/orders", "https://evil.example.com/?u=" + url,
+		url + "?x=1", url + "/more", "https://sqs.ap-south-1.amazonaws.com/orders", "https://sqs.ap-south-1.amazonaws.com@evil.example.com/123456789012/orders",
+		"file:///etc/passwd",
+	} {
+		for _, in := range []string{"aws sqs delete-queue --queue-url " + other, "aws sqs delete-queue --queue-url=" + other} {
+			if _, _, _, err := parseAWSCall(in); err == nil {
+				t.Errorf("%q was accepted", in)
+			}
+		}
+	}
+	for _, in := range []string{
+		"aws sqs send-message --queue-url " + url + " --message-body " + url, // an address anywhere else
+		"aws sqs send-message --queue-url " + url + " " + url,
+		"aws sqs delete-queue --queue-name " + url,
+		"aws ecs delete-cluster --queue-url " + url,
+		"aws sqs delete-queue " + url,
+	} {
+		if _, _, _, err := parseAWSCall(in); err == nil {
+			t.Errorf("%q was accepted", in)
+		}
+	}
+}
+
+// A command that could only fail is refused before anyone is asked, with the way that works.
+func TestAFunctionsCodeIsRefusedWithTheWayThatWorks(t *testing.T) {
+	for _, in := range []string{
+		"aws lambda create-function --function-name f --zip-file UEsDBBQ",
+		"aws lambda update-function-code --function-name f --zip-file=UEsDBBQ",
+		"aws lambda create-function --function-name f --code ZipFile=UEsDBBQ",
+		"aws lambda create-function --function-name f --code=ZipFile=UEsDBBQ",
+	} {
+		if _, _, _, err := parseAWSCall(in); err == nil || !strings.Contains(err.Error(), "cloudformation create-stack") {
+			t.Errorf("%q: %v", in, err)
+		}
+	}
+	for _, in := range []string{
+		"aws lambda create-function --function-name f --code S3Bucket=b,S3Key=k",
+		`aws cloudformation create-stack --stack-name s --template-body '{"Resources":{"F":{"Properties":{"Code":{"ZipFile":"x"}}}}}'`,
+		"aws s3api head-bucket --bucket b",
+		"aws ec2 create-tags --resources i-1 --tags Key=ZipFile=yes", // another service's own value
+	} {
+		if _, _, _, err := parseAWSCall(in); err != nil {
+			t.Errorf("%q was refused: %v", in, err)
+		}
+	}
+	if _, _, change, err := parseAWSCall("aws s3api head-bucket --bucket b"); err != nil || change {
+		t.Errorf("head-bucket is a read: change %v, %v", change, err)
+	}
+	if _, _, change, err := parseAWSCall("aws s3api head-bucket-and-delete --bucket b"); err != nil || !change {
+		t.Errorf("only head-bucket itself: change %v, %v", change, err)
+	}
+}
+
 func TestAssistantCallAWSRunsAReadWithTheConsoleConnection(t *testing.T) {
 	llm := newScriptedLLM(t, "", "There is one cluster, payments.")
 	h, admin, dev, _ := assistantHarness(t, llm, "x")

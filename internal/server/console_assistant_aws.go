@@ -21,8 +21,14 @@ const (
 	awsCallTime   = 30 * time.Second
 )
 
-// awsReadOp is the only shape of operation allowed: describe-*, list-* and get-*.
-var awsReadOp = regexp.MustCompile(`^(describe|list|get)-[a-z0-9-]+$`)
+// awsReadOp is what reads: describe-*, list-* and get-*, and head-bucket, which only says whether a bucket is there.
+var awsReadOp = regexp.MustCompile(`^((describe|list|get)-[a-z0-9-]+|head-bucket)$`)
+
+// awsQueueURL is a queue's address. SQS takes a queue only by this, so --queue-url may hold one although no other option
+// value may hold an address. It can name nothing but a queue of SQS itself.
+var awsQueueURL = regexp.MustCompile(`^https://sqs\.[a-z]{2}(-[a-z]+)+-[0-9]\.amazonaws\.com/[0-9]{12}/[A-Za-z0-9_-]{1,80}(\.fifo)?$`)
+
+const noInlineCode = "a function's code cannot be given to this command: the AWS command line reads it from a file, which is not allowed. Create the function with cloudformation create-stack and an inline --template-body whose AWS::Lambda::Function has its source in Code.ZipFile, so the person can read it"
 
 // awsNeverOp names operations that read secrets, credentials, tokens, code, data or logs even
 // though they look like reads. Matched against "service operation".
@@ -141,6 +147,10 @@ func parseAWSChecked(cmd string, allowChange bool) (args []string, region string
 	for i := 0; i < len(rest); i++ {
 		t := rest[i]
 		name, value, hasValue := strings.Cut(t, "=")
+		// Refused here, before anyone is asked to approve a command that cannot work.
+		if service == "lambda" && (name == "--zip-file" || strings.Contains(t, "ZipFile=")) {
+			return nil, "", errors.New(noInlineCode)
+		}
 		if strings.HasPrefix(name, "--") {
 			if awsBlockedFlag[name] {
 				return nil, "", fmt.Errorf("the option %s is not allowed", name)
@@ -159,18 +169,22 @@ func parseAWSChecked(cmd string, allowChange bool) (args []string, region string
 				region = value
 				continue
 			}
-			if hasValue && badAWSValue(value) {
+			if hasValue && badAWSValue(value) && !queueValue(service, name, value) {
 				return nil, "", errors.New("option values cannot read local files or fetch addresses")
 			}
 			out = append(out, t)
 			continue
 		}
-		if badAWSValue(t) {
+		if badAWSValue(t) && !queueValue(service, out[len(out)-1], t) {
 			return nil, "", errors.New("option values cannot read local files or fetch addresses")
 		}
 		out = append(out, t)
 	}
 	return out, region, nil
+}
+
+func queueValue(service, option, value string) bool {
+	return service == "sqs" && option == "--queue-url" && awsQueueURL.MatchString(value)
 }
 
 func badAWSValue(v string) bool {
@@ -202,13 +216,13 @@ func (s *Server) lookupCallAWS(ctx context.Context, raw json.RawMessage) (string
 	if !st.Enabled {
 		return "", errors.New("AWS is not connected to this Forgeline server")
 	}
-	if change {
-		if err := s.permitChange(ctx, a.Account, args); err != nil {
-			return "", err
-		}
-	}
 	if region != "" {
 		st.Region = region
+	}
+	if change {
+		if err := s.permitChange(ctx, a.Account, args, st.Region); err != nil {
+			return "", err
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, awsCallTime)
 	defer cancel()
@@ -271,14 +285,16 @@ func isCLIChange(c lookupCall) bool {
 
 // permitChange decides whether the assistant may make this change as the person who is chatting (design note 052).
 // Everything it refuses here is said plainly, so the person can fix the cause or use the proposal route.
-func (s *Server) permitChange(ctx context.Context, account string, args []string) error {
+func (s *Server) permitChange(ctx context.Context, account string, args []string, region string) error {
 	p := principalFrom(ctx)
 	command := "aws " + strings.Join(args, " ")
+	// Rules are about the command; the person, and the log, are also told where it runs.
+	shown := command + " --region " + region
 	if account == "" {
 		account = primaryAccount
 	}
 	refuse := func(msg string) error {
-		_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, "refused: "+truncate(command, 300)+": "+msg, false)
+		_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, "refused: "+truncate(shown, 300)+": "+msg, false)
 		return errors.New(msg)
 	}
 	switch {
@@ -298,17 +314,17 @@ func (s *Server) permitChange(ctx context.Context, account string, args []string
 	case permDeny:
 		return refuse(dec.Why)
 	case permAllow:
-		_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, "allowed by rule: "+truncate(command, 300), true)
+		_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, "allowed by rule: "+truncate(shown, 300), true)
 		return nil
 	}
-	if awsChangeEligible(dec, command) && s.autopilotApproves(ctx, p, gateRequest{Kind: gateAWSChange, Tool: "call_aws", Detail: command, Account: account}) {
+	if awsChangeEligible(dec, command) && s.autopilotApproves(ctx, p, gateRequest{Kind: gateAWSChange, Tool: "call_aws", Detail: shown, Account: account}) {
 		return nil
 	}
 	ask := permAskerFrom(ctx)
 	if ask == nil {
 		return refuse("this change needs the person's approval and nobody is here to give it; ask in the chat, or propose it")
 	}
-	choice, err := ask(permRequest{Tool: "call_aws", Command: command, Account: account, Why: dec.Why, Pattern: alwaysPattern(command), Note: true})
+	choice, err := ask(permRequest{Tool: "call_aws", Command: shown, Account: account, Why: dec.Why, Pattern: alwaysPattern(command), Note: true})
 	if err != nil || choice == decisionDenied {
 		msg := "you said no, so it did not run"
 		if err != nil {
@@ -323,7 +339,7 @@ func (s *Server) permitChange(ctx context.Context, account string, args []string
 			}
 		}
 	}
-	_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, map[string]string{decisionOnce: "approved once", decisionAlways: "approved, and always allowed for this kind"}[choice]+": "+truncate(command, 300), true)
+	_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, map[string]string{decisionOnce: "approved once", decisionAlways: "approved, and always allowed for this kind"}[choice]+": "+truncate(shown, 300), true)
 	return nil
 }
 
