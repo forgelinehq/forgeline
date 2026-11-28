@@ -48,6 +48,9 @@ A change only happens when all of these are true:
   *protected* by default: a change to it is a proposal that a different administrator approves, as before);
 - the service is not switched off or set to Look only under Connections → AWS.
 
+The card shows the command and the region it runs in. An address is refused in a command, except a queue's own SQS
+address after `--queue-url`.
+
 With the [AWS MCP Server](connect-aws.md) on, the primary account is otherwise reached only through that server, whose
 scripts here only read. So marking the primary connection also lets an **administrator in the chat** use the AWS command
 line on it, for reads and for changes you approve. Developers, agents and background runs still cannot.
@@ -115,6 +118,7 @@ On 2026-11-27 (main at `487f373`) the settings page, its roles and the account l
 | The change becomes a proposal, not a card | The account is protected, not marked **allow with my own approval**. |
 | It still asks under autopilot | It is one of the things autopilot never approves (see the table), or the sandbox is off and the command is the agent's own. |
 | The change is refused | The service is switched off or Look only under Connections → AWS, or a rule denies it. |
+| It says a function's code cannot be given | The AWS command line reads code from a file, which the assistant may not do. It creates the function with CloudFormation and the source written in the template, which you read on the card. |
 | The card disappeared | No answer in five minutes is a no. |
 | "No answer, so it did not run" on a card you did not see in time | The run ended, or five minutes passed. Ask it to carry on. |
 | "the agent took too long" | With Claude Code or another agent, the assistant has 15 minutes of work for one message. Time waiting for your answers is not counted (up to an hour of it in all). Ask it to carry on, or use autopilot for a long job. |

@@ -119,7 +119,7 @@ func TestAChangeAsksThePersonAndRunsOnlyAfterTheyApprove(t *testing.T) {
 	m.admin.expect(200, "POST", "/v1/assistant/approvals/"+id, map[string]any{"decision": "approve"})
 	events, res := answerOf(t, s1)
 	card := eventsNamed(events, "forgeline.permission")
-	if len(card) != 1 || !strings.Contains(card[0]["command"].(string), "aws ecs update-service --cluster web --service api --desired-count 3") || card[0]["pattern"] != "aws ecs update-service *" || card[0]["account"] != "primary" {
+	if len(card) != 1 || !strings.Contains(card[0]["command"].(string), "aws ecs update-service --cluster web --service api --desired-count 3") || card[0]["pattern"] != "aws ecs update-service *" || card[0]["account"] != "primary" || !strings.HasSuffix(card[0]["command"].(string), " --region ap-south-1") {
 		t.Errorf("card: %v", card)
 	}
 	if st.count("ecs update-service") != 1 || res == nil || strings.Contains(res["content"].(string), "lookup failed") {
@@ -314,6 +314,22 @@ func TestApprovedChangesOnThePrimaryAccountWithTheMCPServerOn(t *testing.T) {
 	m.admin.expect(200, "POST", "/v1/assistant/approvals/"+id, map[string]any{"decision": "approve"})
 	if _, res := answerOf(t, s); res == nil || st.count("ecs update-service") != 1 {
 		t.Errorf("approved: %d runs, %v", st.count("ecs update-service"), res)
+	}
+}
+
+// The card says where a change runs: the region asked for, or else the account's.
+func TestTheCardNamesTheRegion(t *testing.T) {
+	m, st := runbookHarness(t)
+	m.admin.expect(200, "PUT", "/v1/assistant/permissions/accounts/primary", map[string]any{"own_approval": true})
+	s := m.streamScript(m.admin, lookupReply("call_aws", map[string]any{"cli_command": "aws ecs update-service --region eu-west-1 --cluster web"}), "Done.")
+	m.admin.expect(200, "POST", "/v1/assistant/approvals/"+m.waitPending(t), map[string]any{"decision": "approve"})
+	events, _ := answerOf(t, s)
+	card := eventsNamed(events, "forgeline.permission")
+	if len(card) != 1 || card[0]["command"] != "aws ecs update-service --cluster web --region eu-west-1" || st.count("ecs update-service") != 1 {
+		t.Errorf("card %v, %d runs", card, st.count("ecs update-service"))
+	}
+	if aud := string(m.admin.expect(200, "GET", "/v1/audit?action=assistant.cli.change", nil)); !strings.Contains(aud, "approved once: aws ecs update-service --cluster web --region eu-west-1") {
+		t.Errorf("the log does not say where: %s", aud)
 	}
 }
 
