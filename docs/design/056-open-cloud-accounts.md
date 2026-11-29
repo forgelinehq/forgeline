@@ -1,7 +1,7 @@
 # 056: Open cloud accounts: create freely, tell the administrators, stop at destruction
 
-Status: **proposed 2026-11-29.** The maintainer chose the four main points; the points under "To confirm" are proposals.
-Nothing is built. It changes a rule of note 006 and of CLAUDE.md for accounts an administrator opens.
+Status: **accepted 2026-11-29**, including the three recommendations under "Also decided". Nothing is built yet. It
+changes a rule of note 006 and of CLAUDE.md for accounts an administrator opens.
 
 ## What the maintainer asked for
 
@@ -59,17 +59,16 @@ run.
 **What is not captured:** anything done in the AWS console, by another tool or by a pipeline's own credentials.
 Capturing those needs CloudTrail, which is a later note.
 
-## To confirm
+## Also decided
 
-These are proposed, because the four decisions do not settle them.
+1. **Permission changes** (`iam`, `organizations`, `account`, identity services) stay a proposal for developers: someone
+   who may create roles and policies can give themselves full control of the account. Administrators run them, and they
+   are "worth knowing".
+2. **Where nobody is present** (agents, workflows, schedules), nothing changes the cloud directly, as now. "People with
+   access" are people.
+3. **Turning off audit logging** (CloudTrail, Config) is destructive and for administrators only: typed name and alert.
 
-1. **Permission changes by granted developers** (`iam`, `organizations`, `account`, identity services): a developer
-   who may create roles and policies can give themselves full control of the account. Proposed: these stay a proposal
-   for developers; administrators run them, and they are in "worth knowing".
-2. **Where nobody is present** (agents, workflows, schedules): proposed, they change nothing directly, as now. "People
-   with access" are people.
-3. **Turning off audit logging** (CloudTrail, Config) is destructive: typed name and alert, for administrators only.
-4. Blueprints and runbooks keep their own approval, unchanged, in the first version.
+Blueprints and runbooks keep their own approval, unchanged, in the first version.
 
 ## Order of work
 
