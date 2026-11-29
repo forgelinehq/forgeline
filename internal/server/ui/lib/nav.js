@@ -20,6 +20,7 @@ export const SPACES = [
     { path: '/team', label: 'Teams', icon: 'team', min: 'developer', also: ['/teams/'] },
     { path: '/traces', label: 'Runs and traces', icon: 'trace', min: 'developer' },
     { path: '/evals', label: 'Evals', icon: 'eval', min: 'developer', also: ['/eval-runs/'] },
+    { path: '/tools', label: 'Tools', icon: 'tool', min: 'developer' },
     { path: '/library', label: 'Library', icon: 'library', min: 'developer', also: ['/marketplace'] },
     { path: '/ai-use', label: 'Usage and budgets', icon: 'usage', min: 'developer' },
   ] },

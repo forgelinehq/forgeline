@@ -1,7 +1,8 @@
 # 055: Tools the assistant writes
 
 Status: accepted (2026-11-28). Built so far: the build and run engine (`internal/plugin/tool.go`) and the API that saves, builds and tests a tool
-(`/v1/ai/custom-tools`, see the [API reference](../api/reference.md)). No console page yet, and nothing can use a tool. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
+(`/v1/ai/custom-tools`, see the [API reference](../api/reference.md)), with the console page **Agents → Tools**
+([guide](../guides/tools.md)). That is slice 1. Nothing can use a tool yet. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
 (egress by host) and [note 054](054-developers-write-agents.md) (what a developer wrote).
 
 ## Why

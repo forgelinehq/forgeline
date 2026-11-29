@@ -44,6 +44,7 @@ import { alarmIntakePage } from './pages/alarm_intake.js';
 import { stepCapabilitiesPage } from './pages/step_capabilities.js';
 import { assistantPermissionsPage } from './pages/assistant_permissions.js';
 import { evalsPage, suitePage, evalRunPage } from './pages/evals.js';
+import { toolsPage, toolPage } from './pages/tools.js';
 import { providersPage } from './pages/providers.js';
 import { buildRulesPage } from './pages/build_rules.js';
 import { watchMapPage } from './pages/watch_map.js';
@@ -277,6 +278,8 @@ async function boot() {
     route('/pushes/:id', guard('developer', pushPage));
     route('/traces', guard('developer', tracesPage));
     route('/traces/:id', guard('developer', tracesPage));
+    route('/tools', guard('developer', toolsPage));
+    route('/tools/:id', guard('developer', toolPage));
     route('/evals', guard('developer', evalsPage));
     route('/evals/:id', guard('developer', suitePage));
     route('/eval-runs/:id', guard('developer', evalRunPage));
