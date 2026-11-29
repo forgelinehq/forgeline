@@ -138,12 +138,12 @@ func awsCallServices(c lookupCall) (switches []string, ok bool) {
 		return []string{awsSwitchForAPI(args[0])}, true
 	case "aws_script", toolProposeAWS:
 		var a struct {
-			Code string `json:"code"`
+			Calls []awsCall `json:"calls"`
 		}
 		if json.Unmarshal(c.Args, &a) != nil {
 			return nil, false
 		}
-		calls, err := checkScript(a.Code, c.Tool == toolProposeAWS)
+		calls, err := checkCalls(a.Calls, c.Tool == toolProposeAWS)
 		if err != nil {
 			return nil, false // the tool refuses it itself, with the script rule's reason
 		}

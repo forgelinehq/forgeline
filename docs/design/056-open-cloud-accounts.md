@@ -72,7 +72,9 @@ Blueprints and runbooks keep their own approval, unchanged, in the first version
 
 ## Order of work
 
-1. Scripts as a list of calls.
+1. Scripts as a list of calls. **Built 2026-11-29:** `aws_script` and `propose_aws_change` take `calls` (service,
+   operation, region, params as data) and Forgeline writes the Python; free-form code is not accepted, and a proposal
+   filed before is not applied (ask for it again).
 2. The classifier, tested against every operation it places.
 3. Notifications and the webhook.
 4. The open level, granted developers, running without asking, and the typed confirmation. Last, so nothing runs

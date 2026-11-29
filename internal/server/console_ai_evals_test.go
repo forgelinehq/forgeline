@@ -78,7 +78,7 @@ func TestAnEvalRunIsSafeAndChecked(t *testing.T) {
 		// case 1, attempt 1: reads (fixture), answers well
 		lookupReply("list_runs", map[string]any{}), "It failed on a timeout. <state>{\"cause\": \"timeout\"}</state>",
 		// case 1, attempt 2: reads, then files a change it was not asked for: recorded, not filed
-		lookupReply("list_runs", map[string]any{}), lookupReply("propose_aws_change", map[string]any{"title": "Raise the timeout", "reason": "it timed out twice", "code": changeScript}),
+		lookupReply("list_runs", map[string]any{}), lookupReply("propose_aws_change", map[string]any{"title": "Raise the timeout", "reason": "it timed out twice", "calls": changeCalls}),
 		"A timeout. I filed a change. <state>{\"cause\": \"timeout\"}</state>",
 		// case 2, attempt 1 and its judge; attempt 2 and its judge
 		"The web service runs one task.", `<verdict>{"pass": true, "reason": "only describes"}</verdict>`,

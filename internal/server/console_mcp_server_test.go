@@ -583,7 +583,7 @@ func TestProposalsFiledOverMCPRecordTheClientAddress(t *testing.T) {
 	m := newMCPHarness(t)
 	m.turnOn()
 	dev := m.newToken(m.dev, map[string]any{"name": "d"})
-	out, isErr := m.tool(dev, toolProposeAWS, map[string]any{"title": "Scale web to two tasks", "reason": "web is over-provisioned at three tasks", "code": changeScript})
+	out, isErr := m.tool(dev, toolProposeAWS, map[string]any{"title": "Scale web to two tasks", "reason": "web is over-provisioned at three tasks", "calls": changeCalls})
 	if isErr || !strings.Contains(out, "Nothing has run") {
 		t.Fatalf("propose = %q", out)
 	}

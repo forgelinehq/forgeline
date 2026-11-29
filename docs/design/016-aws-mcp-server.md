@@ -1,5 +1,9 @@
 # 016 The AWS MCP Server: read lookups and approved changes
 
+**Changed 2026-11-29 ([note 056](056-open-cloud-accounts.md), step 1):** the model no longer writes the script. It lists
+the calls and Forgeline writes the Python, so what is checked is what runs. Where this note says a script is read, read
+that instead.
+
 Status: **built** 2026-10-30. Pictures: [40](../console/40-mcp-settings.png), [41](../console/41-proposals-list.png), [42](../console/42-proposal-review.png), [43](../console/43-proposal-applied.png).
 Replaces the plan in note 015 for the managed server; `call_aws` (the AWS CLI version) stays as the fallback when the MCP server is off.
 

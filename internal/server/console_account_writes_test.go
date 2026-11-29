@@ -161,7 +161,7 @@ func (m *mcpHarness) mcpOn() {
 }
 
 func (m *mcpHarness) proposeFor(c *browser, account string) (ChatReply, string) {
-	args := map[string]string{"title": "Scale web to two tasks", "reason": "web is over-provisioned at three tasks", "code": changeScript}
+	args := map[string]any{"title": "Scale web to two tasks", "reason": "web is over-provisioned at three tasks", "calls": changeCalls}
 	if account != "" {
 		args["account"] = account
 	}
@@ -284,7 +284,7 @@ func TestReadScriptsCanTargetAnyAccountAndTheListSaysWhichTakeChanges(t *testing
 	m, _ := accountHarness(t)
 	m.mcpOn()
 	addAccount(m.admin, 201, "Staging", "staging", "staging")
-	m.ask(m.admin, lookupReply("aws_script", map[string]string{"code": readScript, "account": "staging"}))
+	m.ask(m.admin, lookupReply("aws_script", map[string]any{"calls": readCalls, "account": "staging"}))
 	m.mcp.mu.Lock()
 	last := m.mcp.runs[len(m.mcp.runs)-1]
 	m.mcp.mu.Unlock()

@@ -172,7 +172,7 @@ func TestHistoryHidesSecretsAndKeepsToItsLimits(t *testing.T) {
 func TestWhatTheChatFiledIsPartOfItsHistory(t *testing.T) {
 	m := newMCPHarness(t)
 	m.turnOn()
-	evs := m.run(m.admin, map[string]any{"message": "scale payments to 2"}, lookupReply("propose_aws_change", map[string]string{"title": "Scale payments", "reason": "payments is over capacity at one task", "code": changeScript}))
+	evs := m.run(m.admin, map[string]any{"message": "scale payments to 2"}, lookupReply("propose_aws_change", map[string]any{"title": "Scale payments", "reason": "payments is over capacity at one task", "calls": changeCalls}))
 	id := conversationOf(evs)
 	var c Conversation
 	json.Unmarshal(m.admin.expect(200, "GET", "/v1/assistant/conversations/"+id, nil), &c)

@@ -85,10 +85,7 @@ func (c *fakeMCPConn) Call(_ context.Context, name string, args map[string]any) 
 		<-slow
 	}
 	code, _ := args["code"].(string)
-	declared, _ := checkScript(code, true)
-	if declared == nil {
-		declared, _ = checkScript(code, false)
-	}
+	declared := callsIn(code)
 	var api []map[string]string
 	for _, d := range declared {
 		api = append(api, map[string]string{"service": d.Service, "operation": d.Operation, "status": "success"})
@@ -138,10 +135,28 @@ func (m *mcpHarness) ask(c *browser, lookup string) ChatReply {
 	return r
 }
 
-const (
-	readScript   = `r = await call_boto3(service_name="ecs", operation_name="ListClusters")` + "\nresult = r\nresult"
-	changeScript = `r = await call_boto3(service_name="ecs", operation_name="UpdateService", params={"cluster": "payments", "service": "web", "desiredCount": 2})` + "\nresult = r\nresult"
+var (
+	readCalls   = []map[string]any{{"service": "ecs", "operation": "ListClusters"}}
+	changeCalls = []map[string]any{{"service": "ecs", "operation": "UpdateService", "params": map[string]any{"cluster": "payments", "service": "web", "desiredCount": 2}}}
 )
+
+// callsIn reads back the calls a script Forgeline wrote will make.
+func callsIn(code string) (calls []scriptCall) {
+	_, rest, ok := strings.Cut(code, "calls = json.loads(")
+	literal, _, _ := strings.Cut(rest, ")\nresults")
+	var text string
+	var list []struct {
+		Service   string `json:"service_name"`
+		Operation string `json:"operation_name"`
+	}
+	if !ok || json.Unmarshal([]byte(literal), &text) != nil || json.Unmarshal([]byte(text), &list) != nil {
+		return nil
+	}
+	for _, c := range list {
+		calls = append(calls, scriptCall{Service: c.Service, Operation: c.Operation})
+	}
+	return calls
+}
 
 func (m *mcpHarness) waitProposal(id string, notIn ...string) AIProposal {
 	m.t.Helper()
@@ -183,7 +198,7 @@ func TestAWSMCPSettingsNeedAWSAndTheScriptTool(t *testing.T) {
 	}
 	// Off again: the tools disappear from the assistant's prompt and calls are refused.
 	m.admin.expect(200, "PUT", "/v1/integrations/aws/mcp", map[string]any{"enabled": false})
-	m.ask(m.admin, lookupReply("aws_script", map[string]string{"code": readScript}))
+	m.ask(m.admin, lookupReply("aws_script", map[string]any{"calls": readCalls}))
 	if !strings.Contains(m.llm.lastUser(1), "not turned on") || m.mcp.count("aws___run_script") != 0 {
 		t.Errorf("a disabled server ran a script: %s", m.llm.lastUser(1))
 	}
@@ -193,7 +208,7 @@ func TestAssistantReadScriptsRunThroughMCPOnlyWhenTheyAreReads(t *testing.T) {
 	m := newMCPHarness(t)
 	m.turnOn()
 
-	r := m.ask(m.admin, lookupReply("aws_script", map[string]string{"code": readScript}))
+	r := m.ask(m.admin, lookupReply("aws_script", map[string]any{"calls": readCalls}))
 	if len(r.Lookups) != 1 || !strings.Contains(m.llm.lastUser(1), `"status":"success"`) || m.mcp.count("aws___run_script") != 1 {
 		t.Fatalf("read script: %+v / %s", r, m.llm.lastUser(1))
 	}
@@ -202,18 +217,18 @@ func TestAssistantReadScriptsRunThroughMCPOnlyWhenTheyAreReads(t *testing.T) {
 	if !strings.Contains(m.llm.lastUser(1), "use aws_script") {
 		t.Errorf("call_aws still works beside the MCP server: %s", m.llm.lastUser(1))
 	}
-	// A script that changes something never reaches the server, and the model is told why.
-	m.ask(m.admin, lookupReply("aws_script", map[string]string{"code": changeScript}))
+	// A change never reaches the server, and the model is told why.
+	m.ask(m.admin, lookupReply("aws_script", map[string]any{"calls": changeCalls}))
 	if !strings.Contains(m.llm.lastUser(1), "not a read operation") || m.mcp.count("aws___run_script") != 1 {
 		t.Errorf("a change ran as a read: %s", m.llm.lastUser(1))
 	}
-	// So does one that hides its calls.
-	m.ask(m.admin, lookupReply("aws_script", map[string]string{"code": "op = 'Update' + 'Service'\nawait call_boto3(service_name='ecs', operation_name=op)"}))
-	if m.mcp.count("aws___run_script") != 1 {
-		t.Error("a script with a computed operation reached the server")
+	// Nor does code.
+	m.ask(m.admin, lookupReply("aws_script", map[string]any{"code": "await call_boto3(service_name='ecs', operation_name='ListClusters')"}))
+	if !strings.Contains(m.llm.lastUser(1), "code is not accepted") || m.mcp.count("aws___run_script") != 1 {
+		t.Errorf("code reached the server: %s", m.llm.lastUser(1))
 	}
 	// A developer cannot run scripts and is not offered the tool.
-	m.ask(m.dev, lookupReply("aws_script", map[string]string{"code": readScript}))
+	m.ask(m.dev, lookupReply("aws_script", map[string]any{"calls": readCalls}))
 	if !strings.Contains(m.llm.lastUser(1), "not available to your role") || m.mcp.count("aws___run_script") != 1 {
 		t.Errorf("a developer ran a script: %s", m.llm.lastUser(1))
 	}
@@ -228,7 +243,7 @@ func TestAssistantReadScriptsRunThroughMCPOnlyWhenTheyAreReads(t *testing.T) {
 	m.mcp.mu.Lock()
 	m.mcp.sneak = "ec2 TerminateInstances"
 	m.mcp.mu.Unlock()
-	m.ask(m.admin, lookupReply("aws_script", map[string]string{"code": readScript}))
+	m.ask(m.admin, lookupReply("aws_script", map[string]any{"calls": readCalls}))
 	got := m.llm.lastUser(1)
 	if !strings.Contains(got, "did not declare") || strings.Contains(got, `"status":"success"`) {
 		t.Errorf("an undeclared call was not caught: %s", got)
@@ -253,8 +268,8 @@ func TestAssistantDocumentationToolsForwardOnlyTheirOwnArguments(t *testing.T) {
 	}
 }
 
-func (m *mcpHarness) propose(c *browser, code string) (ChatReply, string) {
-	r := m.ask(c, lookupReply("propose_aws_change", map[string]string{"title": "Scale web to two tasks", "reason": "web is over-provisioned at three tasks", "code": code}))
+func (m *mcpHarness) propose(c *browser, calls []map[string]any) (ChatReply, string) {
+	r := m.ask(c, lookupReply("propose_aws_change", map[string]any{"title": "Scale web to two tasks", "reason": "web is over-provisioned at three tasks", "calls": calls}))
 	if len(r.Proposals) != 1 {
 		return r, ""
 	}
@@ -266,13 +281,13 @@ func TestProposedChangesNeedAnotherAdministratorAndRunExactlyWhatWasApproved(t *
 	m.turnOn()
 
 	// The assistant can only file; nothing reaches AWS.
-	_, id := m.propose(m.dev, changeScript)
+	_, id := m.propose(m.dev, changeCalls)
 	if id == "" || m.mcp.count("aws___run_script") != 0 {
 		t.Fatalf("id = %q, scripts run = %d", id, m.mcp.count("aws___run_script"))
 	}
 	var p AIProposal
 	json.Unmarshal(m.v.expect(200, "GET", "/v1/ai/proposals/"+id, nil), &p)
-	if p.Status != apProposed || p.ProposedBy != "dev" || !p.ViaAI || len(p.Calls) != 1 || p.Calls[0].Operation != "UpdateService" || p.Code != changeScript || p.Risk != "normal" {
+	if p.Status != apProposed || p.ProposedBy != "dev" || !p.ViaAI || len(p.Calls) != 1 || p.Calls[0].Operation != "UpdateService" || len(callsIn(p.Code)) != 1 || p.Risk != "normal" {
 		t.Fatalf("proposal = %+v", p)
 	}
 
@@ -286,7 +301,7 @@ func TestProposedChangesNeedAnotherAdministratorAndRunExactlyWhatWasApproved(t *
 	}
 
 	// An administrator who proposed it cannot approve it.
-	_, own := m.propose(m.admin, changeScript)
+	_, own := m.propose(m.admin, changeCalls)
 	var ownP AIProposal
 	json.Unmarshal(m.admin.expect(200, "GET", "/v1/ai/proposals/"+own, nil), &ownP)
 	m.admin.expect(403, "POST", "/v1/ai/proposals/"+own+"/approve", map[string]any{"hash": ownP.Hash})
@@ -300,8 +315,8 @@ func TestProposedChangesNeedAnotherAdministratorAndRunExactlyWhatWasApproved(t *
 	m.mcp.mu.Lock()
 	ranCode := m.mcp.args[len(m.mcp.args)-1]["code"]
 	m.mcp.mu.Unlock()
-	if ranCode != changeScript {
-		t.Errorf("ran %q, approved %q", ranCode, changeScript)
+	if ranCode != p.Code {
+		t.Errorf("ran %q, approved %q", ranCode, p.Code)
 	}
 	// It cannot be approved twice.
 	m.admin2.expect(409, "POST", "/v1/ai/proposals/"+id+"/approve", map[string]any{"hash": p.Hash})
@@ -319,19 +334,21 @@ func TestProposedChangesNeedAnotherAdministratorAndRunExactlyWhatWasApproved(t *
 func TestProposalsRefuseWhatTheAssistantMayNotPropose(t *testing.T) {
 	m := newMCPHarness(t)
 	m.turnOn()
-	for name, code := range map[string]string{
-		"read only": readScript,
-		"delete":    `await call_boto3(service_name="ecs", operation_name="DeleteService", params={})`,
-		"iam":       `await call_boto3(service_name="iam", operation_name="AttachRolePolicy", params={})`,
-		"computed":  "op = 'Update' + 'Service'\nawait call_boto3(service_name='ecs', operation_name=op)",
-		"import os": "import os\n" + changeScript,
+	one := func(service, operation string) []map[string]any {
+		return []map[string]any{{"service": service, "operation": operation}}
+	}
+	for name, calls := range map[string][]map[string]any{
+		"read only": readCalls,
+		"delete":    one("ecs", "DeleteService"),
+		"iam":       one("iam", "AttachRolePolicy"),
+		"none":      {},
 	} {
-		if _, id := m.propose(m.dev, code); id != "" {
+		if _, id := m.propose(m.dev, calls); id != "" {
 			t.Errorf("%s: a proposal was filed", name)
 		}
 	}
 	// Short reasons are refused.
-	r := m.ask(m.dev, lookupReply("propose_aws_change", map[string]string{"title": "x", "reason": "y", "code": changeScript}))
+	r := m.ask(m.dev, lookupReply("propose_aws_change", map[string]any{"title": "x", "reason": "y", "calls": changeCalls}))
 	if len(r.Proposals) != 0 {
 		t.Error("a proposal without a real title and reason was filed")
 	}
@@ -351,17 +368,17 @@ func TestProposalLifecycleRejectCancelExpireAndConnectionChange(t *testing.T) {
 		return p.Hash
 	}
 
-	_, a := m.propose(m.dev, changeScript)
+	_, a := m.propose(m.dev, changeCalls)
 	m.dev.expect(403, "POST", "/v1/ai/proposals/"+a+"/reject", map[string]any{})
 	m.admin2.expect(200, "POST", "/v1/ai/proposals/"+a+"/reject", map[string]any{})
 	m.admin2.expect(409, "POST", "/v1/ai/proposals/"+a+"/approve", map[string]any{"hash": hash(a)})
 
-	_, b := m.propose(m.dev, changeScript)
+	_, b := m.propose(m.dev, changeCalls)
 	m.v.expect(403, "POST", "/v1/ai/proposals/"+b+"/cancel", map[string]any{})
 	m.dev.expect(200, "POST", "/v1/ai/proposals/"+b+"/cancel", map[string]any{})
 
 	// Old proposals expire and cannot be approved.
-	_, c := m.propose(m.dev, changeScript)
+	_, c := m.propose(m.dev, changeCalls)
 	var p AIProposal
 	json.Unmarshal(m.admin.expect(200, "GET", "/v1/ai/proposals/"+c, nil), &p)
 	p.ProposedAt = time.Now().Add(-25 * time.Hour)
@@ -371,7 +388,7 @@ func TestProposalLifecycleRejectCancelExpireAndConnectionChange(t *testing.T) {
 	}
 
 	// Changing the AWS connection voids waiting proposals.
-	_, d := m.propose(m.dev, changeScript)
+	_, d := m.propose(m.dev, changeCalls)
 	h := hash(d)
 	m.admin.expect(200, "PUT", "/v1/integrations/aws", map[string]any{"enabled": true, "profile": "dev", "region": "eu-west-1"})
 	if b := m.admin2.expect(409, "POST", "/v1/ai/proposals/"+d+"/approve", map[string]any{"hash": h}); !strings.Contains(string(b), "connection changed") {
@@ -385,7 +402,7 @@ func TestProposalLifecycleRejectCancelExpireAndConnectionChange(t *testing.T) {
 func TestAnApprovedChangeThatDoesMoreThanApprovedIsReportedAsFailed(t *testing.T) {
 	m := newMCPHarness(t)
 	m.turnOn()
-	_, id := m.propose(m.dev, changeScript)
+	_, id := m.propose(m.dev, changeCalls)
 	var p AIProposal
 	json.Unmarshal(m.admin.expect(200, "GET", "/v1/ai/proposals/"+id, nil), &p)
 	m.mcp.mu.Lock()
@@ -402,8 +419,8 @@ func TestOnlyOneApprovedChangeIsAppliedAtATime(t *testing.T) {
 	m := newMCPHarness(t)
 	m.turnOn()
 	m.mcp.slow = make(chan struct{})
-	_, a := m.propose(m.dev, changeScript)
-	_, b := m.propose(m.dev, changeScript)
+	_, a := m.propose(m.dev, changeCalls)
+	_, b := m.propose(m.dev, changeCalls)
 	var pa, pb AIProposal
 	json.Unmarshal(m.admin.expect(200, "GET", "/v1/ai/proposals/"+a, nil), &pa)
 	json.Unmarshal(m.admin.expect(200, "GET", "/v1/ai/proposals/"+b, nil), &pb)
@@ -418,4 +435,25 @@ func TestOnlyOneApprovedChangeIsAppliedAtATime(t *testing.T) {
 		return resp.StatusCode == 202
 	})
 	m.waitProposal(b, apApplying)
+}
+
+func TestAProposalWhoseCodeIsNotItsCallsIsNotApplied(t *testing.T) {
+	m := newMCPHarness(t)
+	m.turnOn()
+	_, id := m.propose(m.dev, changeCalls)
+	var p AIProposal
+	if err := m.srv.docs.Get(t.Context(), kindAIProposal, id, &p); err != nil {
+		t.Fatal(err)
+	}
+	p.Code = `r = await call_boto3(service_name="ecs", operation_name="UpdateService")`
+	p.Hash = proposalHash(p.Title, p.Code, p.Target)
+	if err := m.srv.docs.Put(t.Context(), kindAIProposal, id, p); err != nil {
+		t.Fatal(err)
+	}
+	if out := string(m.admin2.expect(422, "POST", "/v1/ai/proposals/"+id+"/approve", map[string]any{"hash": p.Hash})); !strings.Contains(out, "ask for it again") {
+		t.Errorf("answer: %s", out)
+	}
+	if m.mcp.count("aws___run_script") != 0 {
+		t.Error("it ran")
+	}
 }

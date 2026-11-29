@@ -165,7 +165,7 @@ func TestConsoleCloudChangesFollowTheRules(t *testing.T) {
 
 func mustProposeAs(t *testing.T, m *mcpHarness, b *browser) string {
 	t.Helper()
-	_, id := m.propose(b, changeScript)
+	_, id := m.propose(b, changeCalls)
 	if id == "" {
 		t.Fatal("no proposal was filed")
 	}
