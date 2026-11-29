@@ -1,6 +1,7 @@
 # 056: Open cloud accounts: create freely, tell the administrators, stop at destruction
 
-Status: **accepted 2026-11-29**, including the three recommendations under "Also decided". Nothing is built yet. It
+Status: **accepted 2026-11-29**, including the three recommendations under "Also decided". Steps 1 and 2 are built; steps 3
+and 4 are not, so no account is open yet. It
 changes a rule of note 006 and of CLAUDE.md for accounts an administrator opens.
 
 ## What the maintainer asked for
@@ -75,7 +76,8 @@ Blueprints and runbooks keep their own approval, unchanged, in the first version
 1. Scripts as a list of calls. **Built 2026-11-29:** `aws_script` and `propose_aws_change` take `calls` (service,
    operation, region, params as data) and Forgeline writes the Python; free-form code is not accepted, and a proposal
    filed before is not applied (ask for it again).
-2. The classifier, tested against every operation it places.
+2. The classifier, tested against every operation it places. **Built 2026-11-29** (`console_aws_kind.go`: read, ordinary,
+   notable, destructive; anything unplaced is destructive). **Not wired in yet:** nothing uses it, so behaviour is unchanged.
 3. Notifications and the webhook.
 4. The open level, granted developers, running without asking, and the typed confirmation. Last, so nothing runs
    freely before it can be classified and reported.
