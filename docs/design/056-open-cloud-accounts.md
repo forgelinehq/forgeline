@@ -1,0 +1,85 @@
+# 056: Open cloud accounts: create freely, tell the administrators, stop at destruction
+
+Status: **accepted 2026-11-29**, including the three recommendations under "Also decided". Nothing is built yet. It
+changes a rule of note 006 and of CLAUDE.md for accounts an administrator opens.
+
+## What the maintainer asked for
+
+A person who has access to create something in AWS should not be blocked: it should work naturally. Administrators
+should be told when they need to know, where Forgeline can capture it, and destructive activity should raise an alert
+or be stopped.
+
+## Decided
+
+| Question | Decision |
+| --- | --- |
+| Who may create and change directly | Administrators, and the developers an administrator grants, account by account |
+| An ordinary create or change | Runs without asking, and is in the audit log |
+| A destructive change | The person confirms by typing the resource's name; administrators are alerted. No second person |
+| Where administrators are told | A list in the console, and a chat webhook (Slack or Teams) |
+
+## Accounts
+
+Each account has one of three levels, set by an administrator. **Protected** stays the default.
+
+| Level | Who changes it | How |
+| --- | --- | --- |
+| Protected | Anyone proposes | A different administrator approves (note 006), as now |
+| Own approval | Administrators | Each command asks (note 052), as now |
+| **Open** (new) | Administrators and granted developers | This note |
+
+An open account changes nothing about the credential: what the AWS role allows is still the outer limit, and an
+administrator should give an open account a role that allows only what its people may do.
+
+## Three kinds of change
+
+Forgeline reads each command before it runs and puts it in one kind. The server decides, never the model.
+
+| Kind | What is in it | What happens |
+| --- | --- | --- |
+| Ordinary | Operations known to create, tag, start or adjust | Runs |
+| Worth knowing | Permissions and policies, anything opened to the internet, resources that cost much | Runs, and administrators are told |
+| Destructive | Delete, terminate, remove, purge, disable or stop a protection or a log, empty data, a stack update that can replace or remove | Waits for the typed name, then runs; administrators are alerted |
+
+**Anything Forgeline cannot place is treated as destructive.** A command that names several resources asks for each
+name, or for the count where there are many. Autopilot runs ordinary and worth-knowing changes; it never answers for
+the typed name.
+
+Only single commands (`call_aws`) can change an open account, because one command can be read reliably. Free-form
+scripts become a list of calls that Forgeline can read the same way, and are held to the same three kinds.
+
+## Telling administrators
+
+A **Notifications** list in the console: who, what exactly, which account and region, the kind, whether it succeeded,
+and when. Unread ones show on Home. An administrator may add a chat webhook; the address is kept in the vault and a
+message holds no secret and no command output. A message that cannot be delivered is shown as undelivered, never
+silently dropped. Alerts for a destructive change are written **before** the command runs; if that fails, it does not
+run.
+
+**What is not captured:** anything done in the AWS console, by another tool or by a pipeline's own credentials.
+Capturing those needs CloudTrail, which is a later note.
+
+## Also decided
+
+1. **Permission changes** (`iam`, `organizations`, `account`, identity services) stay a proposal for developers: someone
+   who may create roles and policies can give themselves full control of the account. Administrators run them, and they
+   are "worth knowing".
+2. **Where nobody is present** (agents, workflows, schedules), nothing changes the cloud directly, as now. "People with
+   access" are people.
+3. **Turning off audit logging** (CloudTrail, Config) is destructive and for administrators only: typed name and alert.
+
+Blueprints and runbooks keep their own approval, unchanged, in the first version.
+
+## Order of work
+
+1. Scripts as a list of calls.
+2. The classifier, tested against every operation it places.
+3. Notifications and the webhook.
+4. The open level, granted developers, running without asking, and the typed confirmation. Last, so nothing runs
+   freely before it can be classified and reported.
+
+## What this gives up
+
+On an open account, one person can create and, with a typed name, destroy, without anyone else agreeing. The
+protection is the choice of which accounts are open, the role behind them, the typed name, and administrators hearing
+about it. Production accounts should stay protected.
