@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/forgelinehq/forgeline/internal/authn"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -205,5 +207,51 @@ func TestAssistantCallAWSRunsAReadWithTheConsoleConnection(t *testing.T) {
 	// The audit log records the command that was run.
 	if a := string(admin.expect(200, "GET", "/v1/audit", nil)); !strings.Contains(a, "call_aws: aws ecs list-clusters --region eu-west-1") {
 		t.Errorf("command not audited: %s", a)
+	}
+}
+
+func TestAShortenedOptionAndAFileWordAreRefused(t *testing.T) {
+	dir := t.TempDir()
+	for _, in := range []string{
+		"aws ecs list-clusters --prof other", "aws ecs list-clusters --pro=other", "aws ecs list-clusters --endpoint-u x",
+		"aws ecs list-clusters --cli-input-j x", "aws ecs list-clusters --reg eu-west-1", "aws ecs list-clusters --no-verify",
+		"aws apigateway get-sdk --rest-api-id a --stage-name s --sdk-type t " + dir + "/key",
+		"aws apigateway get-sdk --rest-api-id a ../key", "aws apigateway get-sdk --rest-api-id a x/../../key",
+		"aws apigateway get-sdk --rest-api-id a ~/key",
+	} {
+		if args, _, _, err := parseAWSCall(in); err == nil {
+			t.Errorf("%s was accepted: %v", in, args)
+		}
+	}
+	for _, in := range []string{
+		"aws logs describe-log-streams --log-group-name /aws/lambda/forgeline-no-such-folder",
+		"aws iam list-users --path-prefix=/",
+		"aws ec2 describe-instances --instance-ids i-1 i-2 --no-paginate",
+		"aws ecs list-clusters --region eu-west-1",
+	} {
+		if _, _, _, err := parseAWSCall(in); err != nil {
+			t.Errorf("%s: %v", in, err)
+		}
+	}
+}
+
+func TestTheAWSCommandRunsInADirectoryOfItsOwn(t *testing.T) {
+	bin := t.TempDir()
+	// A stand-in for the command line that says where it runs, and writes a file there.
+	if err := os.WriteFile(filepath.Join(bin, "aws"), []byte("#!/bin/sh\npwd\necho x > made-here\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, errText, err := execRunner(t.Context(), "aws", "x")
+	if err != nil {
+		t.Fatal(err, errText)
+	}
+	dir := strings.TrimSpace(string(out))
+	here, _ := os.Getwd()
+	if dir == here || !strings.Contains(dir, "forgeline-aws-") {
+		t.Errorf("ran in %s", dir)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("%s was left behind", dir)
 	}
 }

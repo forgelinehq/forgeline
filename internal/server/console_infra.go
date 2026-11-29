@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -54,6 +55,16 @@ func execRunner(ctx context.Context, name string, args ...string) ([]byte, strin
 	cmd.Env = append(cmd.Environ(), "AWS_PAGER=", "AWS_RETRY_MODE=standard", "AWS_MAX_ATTEMPTS=2")
 	if extra, ok := ctx.Value(extraEnvKey{}).([]string); ok {
 		cmd.Env = mergeEnv(cmd.Env, extra)
+	}
+	// The AWS command line can write files where it is run, so it is run in a directory that holds nothing and is
+	// removed afterwards.
+	if name == "aws" {
+		dir, err := os.MkdirTemp("", "forgeline-aws-")
+		if err != nil {
+			return nil, "", err
+		}
+		defer os.RemoveAll(dir)
+		cmd.Dir = dir
 	}
 	var out, errb limitedBuffer
 	out.max, errb.max = maxCmdOutput, 1<<16

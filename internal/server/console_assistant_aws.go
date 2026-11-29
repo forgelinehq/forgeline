@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -152,6 +156,10 @@ func parseAWSChecked(cmd string, allowChange bool) (args []string, region string
 			return nil, "", errors.New(noInlineCode)
 		}
 		if strings.HasPrefix(name, "--") {
+			// The command line also takes the start of an option's name for the whole of it.
+			if full := shortFor(name); full != "" {
+				return nil, "", fmt.Errorf("the option %s is not allowed: it can mean %s", name, full)
+			}
 			if awsBlockedFlag[name] {
 				return nil, "", fmt.Errorf("the option %s is not allowed", name)
 			}
@@ -178,9 +186,39 @@ func parseAWSChecked(cmd string, allowChange bool) (args []string, region string
 		if badAWSValue(t) && !queueValue(service, out[len(out)-1], t) {
 			return nil, "", errors.New("option values cannot read local files or fetch addresses")
 		}
+		if mayNameFile(t) {
+			return nil, "", fmt.Errorf("%q could be read as a file on this server; write it as --option=value", t)
+		}
 		out = append(out, t)
 	}
 	return out, region, nil
+}
+
+// shortFor is the refused option, or --region (which must be written in full so the card shows it), that name is the
+// start of; or nothing.
+func shortFor(name string) string {
+	if name != "--region" && strings.HasPrefix("--region", name) {
+		return "--region"
+	}
+	for full := range awsBlockedFlag {
+		if name != full && strings.HasPrefix(full, name) {
+			return full
+		}
+	}
+	return ""
+}
+
+// mayNameFile says whether a word that stands alone could name a file here. Some operations take the name of a file to
+// write as such a word. A word joined to its option (--option=value) is never read that way.
+func mayNameFile(word string) bool {
+	if strings.HasPrefix(word, "~") || slices.Contains(strings.Split(filepath.ToSlash(word), "/"), "..") {
+		return true
+	}
+	if !filepath.IsAbs(word) {
+		return false // the command runs in an empty directory of its own
+	}
+	_, err := os.Stat(filepath.Dir(filepath.Clean(word)))
+	return !errors.Is(err, fs.ErrNotExist)
 }
 
 func queueValue(service, option, value string) bool {

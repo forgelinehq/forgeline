@@ -50,6 +50,10 @@ func (s *Server) lookupForgelineAPI(ctx context.Context, raw json.RawMessage) (s
 	if i := strings.IndexByte(bare, '?'); i >= 0 {
 		bare = bare[:i]
 	}
+	// The router decodes a path before matching it, so it is accepted only as it will be read.
+	if strings.Contains(bare, "%") {
+		return "", errors.New("write the path as it is, without percent-encoding")
+	}
 	if forgelineNever.MatchString(bare) {
 		return "", fmt.Errorf("%s is not something the assistant may call: it decides who may do what, approves, applies or starts work. Use the console, or a card or proposal where one exists. To read what a run did, use GET /v1/ai/workflow-runs/{id} or /v1/ai/team-runs/{id}, or the tool get_run for a pipeline run. To start a run, use prepare_action (run_pipeline, run_workflow or run_team)", bare)
 	}
