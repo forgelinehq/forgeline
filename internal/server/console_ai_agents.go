@@ -542,7 +542,7 @@ func (s *Server) resolveAgent(ctx context.Context, req agentRequest) (AgentVersi
 			return AgentVersion{}, "model: " + msg
 		}
 	}
-	if err := validTools(req.Tools, req.Tier, append(s.pluginToolNames(ctx), s.extMCPToolNames(ctx)...)...); err != nil {
+	if err := validTools(req.Tools, req.Tier, append(append(s.pluginToolNames(ctx), s.extMCPToolNames(ctx)...), s.customToolNames(ctx)...)...); err != nil {
 		return AgentVersion{}, err.Error()
 	}
 	if msg := adminOnlyTools(req.Tools, principalFrom(ctx).Role); msg != "" {
@@ -975,6 +975,9 @@ func (s *Server) handleListAITools(w http.ResponseWriter, r *http.Request) {
 			x.Needs = "mcp"
 		}
 		out = append(out, x)
+	}
+	for _, t := range s.usableTools(r.Context()) {
+		out = append(out, tool{Name: t.name, Help: t.help(), Min: string(authn.Developer), Needs: "tools"})
 	}
 	for _, t := range s.pluginTools(r.Context()) {
 		out = append(out, tool{Name: t.name, Help: t.help, Min: string(authn.Developer), Needs: "plugins", Plugin: t.pkg, Tool: t.tool})

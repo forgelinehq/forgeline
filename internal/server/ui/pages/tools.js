@@ -5,7 +5,7 @@ import { session } from '../app.js';
 import { definitionOf, formOf, starter, lines } from '../lib/tooldef.js';
 
 // Written tools (design note 055): source in any language with its libraries, built into an image and tested with no
-// network and no secrets. Nothing can use a tool yet.
+// network and no secrets. Once an administrator approves a tested version, the assistant and agents can call it.
 
 const STATUS = { building: ['pill-wait', 'Building'], passed: ['pill-ok', 'Tests passed'], failed: ['pill-bad', 'Tests failed'] };
 const statusPill = (s) => { const [cls, text] = STATUS[s] || ['pill-idle', 'Not tested']; return h('span', { class: cls, 'data-tool-status': s || 'none' }, text); };
@@ -19,15 +19,15 @@ export async function toolsPage() {
     let r;
     try { r = await get('/v1/ai/custom-tools'); } catch (e) { return mount(el, errorBox(e.message)); }
     const set = async (body, said) => { try { await put('/v1/ai/custom-tools/settings', body); toast(said, 'ok'); load(); } catch (e) { toast(e.message, 'error'); } };
-    mount(el, pageHeader('Tools', 'Small programs that fill a gap in what the assistant can do, in any language with the libraries they need. A tool is built and its tests run in a container with no network and no secrets. Nothing can use a tool yet.',
+    mount(el, pageHeader('Tools', 'Small programs that fill a gap in what the assistant can do, in any language with the libraries they need. A tool is built and its tests run in a container with no network and no secrets. The assistant and agents can call it once an administrator approves it.',
       admin && r.enabled && h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'tool-registries', onclick: () => registries(r.registries, set) }, 'Registries'),
       admin && r.enabled && h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'tools-off', onclick: () => set({ enabled: false, registries: r.registries }, 'Tools are off') }, 'Turn off'),
       r.enabled && h('button', { class: 'btn-primary', type: 'button', id: 'new-tool', onclick: () => toolForm(null, r.bases) }, icon('plus', 'size-4'), 'New tool')),
     !r.enabled && h('div', { class: 'mb-4' }, notice('info', 'Tools are off. Building one runs an install command and downloads its libraries, in containers on this server. ',
       admin ? h('button', { class: 'btn-primary btn-sm ml-2', type: 'button', id: 'tools-on', onclick: () => set({ enabled: true, registries: r.registries }, 'Tools are on') }, 'Turn on tools') : 'An administrator turns them on.')),
-    r.tools.length ? h('div', { class: 'card overflow-x-auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Tool', 'What it does', 'Image', 'Version', 'Last check'].map(x => h('th', {}, x)))),
+    r.tools.length ? h('div', { class: 'card overflow-x-auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Tool', 'What it does', 'Image', 'Version', 'Last check', 'Approved'].map(x => h('th', {}, x)))),
       h('tbody', {}, r.tools.map(t => h('tr', { class: 'row-link', tabindex: '0', 'data-custom-tool': t.id, onclick: () => navigate('/tools/' + t.id), onkeydown: (e) => { if (e.key === 'Enter') navigate('/tools/' + t.id); } },
-        h('td', { class: 'font-medium' }, t.name), h('td', { class: 'muted max-w-lg truncate text-sm' }, t.description), h('td', { class: 'font-mono text-xs' }, t.base), h('td', { class: 'text-sm' }, 'v' + t.current), h('td', {}, statusPill(t.status)))))))
+        h('td', { class: 'font-medium' }, t.name), h('td', { class: 'muted max-w-lg truncate text-sm' }, t.description), h('td', { class: 'font-mono text-xs' }, t.base), h('td', { class: 'text-sm' }, 'v' + t.current), h('td', {}, statusPill(t.status)), h('td', { class: 'text-sm' }, t.approved ? h('span', { class: 'pill-ok' }, 'v' + t.approved) : h('span', { class: 'muted' }, 'no')))))))
       : emptyState('tool', 'No tools yet', r.enabled ? 'Write one: its code, the libraries it needs and at least one test.' : ''));
   }
   mount(el, spinner());
@@ -121,6 +121,7 @@ export async function toolPage({ params }) {
         try { await del('/v1/ai/custom-tools/' + tool.id); toast('Deleted', 'ok'); navigate('/tools'); } catch (e) { toast(e.message, 'error'); }
       } }, icon('trash', 'size-3.5'), 'Delete')),
     h('div', { class: 'space-y-4' },
+      approvalCard(v),
       h('section', { class: 'card card-pad space-y-3', id: 'tool-check' }, h('div', { class: 'flex flex-wrap items-center gap-2' }, h('h2', { class: 'h-section' }, 'Version ' + v.n + ': build and tests'), statusPill(c?.status),
         c && h('span', { class: 'muted text-xs' }, 'by ' + c.by + ', ' + relTime(c.at))),
       !c && h('p', { class: 'muted text-sm' }, 'Not built yet.'),
@@ -148,6 +149,46 @@ export async function toolPage({ params }) {
           statusPill(x.check?.status), h('span', { class: 'muted text-xs' }, x.by + ', ' + relTime(x.at) + (x.note ? ': ' + x.note : ''))))))));
     clearTimeout(timer);
     if (tool.versions.some(x => x.check?.status === 'building')) timer = setTimeout(() => { if (document.body.contains(el)) load(false); }, 3000);
+  }
+  /** Which version may be called, what it was granted, and for an administrator the buttons that change that. */
+  function approvalCard(v) {
+    const admin = atLeast(session.role, 'admin'), a = tool.approval;
+    const ready = v.check?.status === 'passed' && !(a && a.version === v.n && a.image === v.check.image);
+    return h('section', { class: 'card card-pad space-y-2', id: 'tool-approval' },
+      h('div', { class: 'flex flex-wrap items-center gap-2' }, h('h2', { class: 'h-section' }, 'Approval'),
+        a ? h('span', { class: 'pill-ok' }, 'v' + a.version + ' approved') : h('span', { class: 'pill-idle' }, 'Not approved'),
+        a && h('span', { class: 'muted text-xs' }, 'by ' + a.by + ', ' + relTime(a.at))),
+      a ? h('p', { class: 'text-sm' }, 'The assistant and agents call it as ', h('code', { class: 'text-xs' }, 'tool_' + tool.id.replace(/-/g, '_')), '. Network: ', a.hosts?.length ? a.hosts.join(', ') : 'none', '. Secrets: ', a.secrets?.length ? a.secrets.join(', ') : 'none', '.',
+        (a.hosts?.length || a.secrets?.length) ? (a.unattended ? ' Agents may call it without asking.' : ' A person is asked before it runs.') : '')
+        : h('p', { class: 'muted text-sm' }, 'Nothing can call this tool.'),
+      admin && h('div', { class: 'flex flex-wrap gap-2' },
+        ready && h('button', { class: 'btn-primary btn-sm', type: 'button', id: 'tool-approve', onclick: () => approve(v) }, icon('check', 'size-3.5'), 'Approve v' + v.n),
+        a && h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'tool-withdraw', onclick: async () => {
+          try { await del('/v1/ai/custom-tools/' + tool.id + '/approval'); toast('Withdrawn', 'ok'); load(false); } catch (e) { toast(e.message, 'error'); }
+        } }, 'Withdraw')));
+  }
+  function approve(v) {
+    const d = v.definition;
+    modal('Approve ' + tool.name + ' v' + v.n, (close) => {
+      const pick = (kind, names) => names.map(n => { const box = h('input', { type: 'checkbox', 'data-grant': kind, value: n }); return h('label', { class: 'flex items-center gap-2 text-sm' }, box, h('code', { class: 'text-xs' }, n)); });
+      const unattended = h('input', { type: 'checkbox', id: 'tool-unattended' });
+      const problem = h('div', {});
+      const chosen = (form, kind) => [...form.querySelectorAll(`input[data-grant="${kind}"]`)].filter(x => x.checked).map(x => x.value);
+      return h('div', { class: 'space-y-4' },
+        notice('warn', 'Read the source, the libraries and the tests first. A host or secret you tick is given to the program and to every library it installed: it can change things there, not only read.'),
+        d.hosts?.length ? h('div', { class: 'space-y-1' }, h('div', { class: 'label' }, 'Network it may reach'), pick('host', d.hosts)) : h('p', { class: 'muted text-sm' }, 'It asks for no network.'),
+        d.secrets?.length ? h('div', { class: 'space-y-1' }, h('div', { class: 'label' }, 'Secrets it is given'), pick('secret', d.secrets)) : h('p', { class: 'muted text-sm' }, 'It asks for no secrets.'),
+        (d.hosts?.length || d.secrets?.length) ? h('label', { class: 'flex items-start gap-2 text-sm' }, unattended, h('span', {}, 'Agents may call it without a person. Otherwise it runs only in a chat, after the person says yes.')) : null,
+        problem,
+        h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'),
+          h('button', { class: 'btn-primary', type: 'button', id: 'tool-approve-go', onclick: async (e) => {
+            const form = e.target.closest('form');
+            try {
+              await post('/v1/ai/custom-tools/' + tool.id + '/approval', { version: v.n, hash: v.hash, image: v.check.image, hosts: chosen(form, 'host'), secrets: chosen(form, 'secret'), unattended: unattended.checked });
+              close(); toast('Approved', 'ok'); load(false);
+            } catch (err) { mount(problem, errorBox(err.message)); }
+          } }, 'Approve')));
+    }, { wide: true });
   }
   mount(el, spinner());
   await load(true);

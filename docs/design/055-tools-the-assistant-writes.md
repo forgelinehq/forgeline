@@ -2,7 +2,8 @@
 
 Status: accepted (2026-11-28). Built so far: the build and run engine (`internal/plugin/tool.go`) and the API that saves, builds and tests a tool
 (`/v1/ai/custom-tools`, see the [API reference](../api/reference.md)), with the console page **Agents → Tools**
-([guide](../guides/tools.md)). That is slice 1. Nothing can use a tool yet. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
+([guide](../guides/tools.md)). That is slice 1. Slice 2 is built: approval with grants, the lookup `tool_<id>`, agents using
+it, withdrawal, the audit log. Not built: slice 3. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
 (egress by host) and [note 054](054-developers-write-agents.md) (what a developer wrote).
 
 ## Why
@@ -83,3 +84,10 @@ registry: the build reaches that host and no other, the tool runs as nobody with
 saved image keeps no proxy credential. Checked with Docker 29.3 on Linux. Not limited yet: the size of a built image.
 The API's rules are in `console_custom_tools_test.go`; on 2026-11-29 one tool was also saved, built, tested and removed
 through the API of a local server with a real Docker.
+
+Added while building slice 2:
+
+- A tool granted a host or a secret is asked about in a chat. Without a person it runs only if the approval says so. A
+  tool that gets a secret is asked about under autopilot too, as handing a secret to a command is.
+- No cloud control plane (AWS, Azure, Google) can be granted. A program with cloud keys would change the cloud without
+  the approval of the exact change that note 006 requires.

@@ -123,6 +123,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/ai/custom-tools", s.requireRole(authn.Developer, s.handleCreateCustomTool))
 	mux.Handle("POST /v1/ai/custom-tools/{id}/versions", s.requireRole(authn.Developer, s.handleCustomToolVersion))
 	mux.Handle("POST /v1/ai/custom-tools/{id}/versions/{n}/test", s.requireRole(authn.Developer, s.handleTestCustomTool))
+	mux.Handle("POST /v1/ai/custom-tools/{id}/approval", s.requireRole(authn.Admin, s.handleApproveCustomTool))
+	mux.Handle("DELETE /v1/ai/custom-tools/{id}/approval", s.requireRole(authn.Admin, s.handleWithdrawCustomTool))
 	mux.Handle("DELETE /v1/ai/custom-tools/{id}", s.requireRole(authn.Developer, s.handleDeleteCustomTool))
 	mux.Handle("GET /v1/ai/skills", s.requireRole(authn.Developer, s.handleListSkills))
 	mux.Handle("GET /v1/ai/skills/{id}", s.requireRole(authn.Developer, s.handleGetSkill))

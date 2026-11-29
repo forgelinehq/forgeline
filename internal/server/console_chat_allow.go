@@ -102,6 +102,13 @@ func (c *chatAllowances) add(key, rule string) {
 }
 
 // covers says whether something the person allowed earlier in this chat covers this call.
+// has says whether this chat allowed exactly this rule.
+func (c *chatAllowances) has(key, rule string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return key != "" && c.rules[key][rule]
+}
+
 func (c *chatAllowances) covers(key, tool string, in map[string]any) bool {
 	rule, _ := chatRule(tool, in)
 	if key == "" || rule == "" {
