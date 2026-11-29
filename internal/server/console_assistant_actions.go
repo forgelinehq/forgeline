@@ -214,7 +214,11 @@ func (s *Server) lookupPrepareAction(ctx context.Context, raw json.RawMessage) (
 	if sink, ok := ctx.Value(lookupSinkKey{}).(*lookupSink); ok {
 		sink.actions = append(sink.actions, act)
 	}
-	return "Prepared. NOTHING has happened yet: the person sees a card with the exact effects and must press Confirm. Tell them what you prepared and that it waits for them.", nil
+	said := "Prepared. NOTHING has happened yet: the person sees a card with the exact effects and must press Confirm. Tell them what you prepared and that it waits for them."
+	if act.Kind == actSaveTool {
+		said += " Confirm saves the tool and builds and tests it by itself: there is nothing else to press for that. You are told how the tests went, and the name to call it by once approved."
+	}
+	return said, nil
 }
 
 // pipelineEffects says in plain words what a pipeline file can do, so the card does not rely on the model's summary.
