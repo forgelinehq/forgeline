@@ -243,7 +243,7 @@ func TestWorkflowUnattendedRunsAreCappedBelowAdministrator(t *testing.T) {
 	stored.Versions[len(stored.Versions)-1].RunAs = "viewer"
 	m.srv.docs.Put(context.Background(), kindWorkflow, w.ID, stored)
 	m.turnOn()
-	m.llm.script(lookupReply("propose_aws_change", map[string]any{"title": "x", "reason": "y", "code": changeScript}), "done")
+	m.llm.script(lookupReply("propose_aws_change", map[string]any{"title": "x", "reason": "y", "calls": changeCalls}), "done")
 	run := m.waitRun(m.startWF(m.admin, w.ID, 202).ID, wfSucceeded, wfFailed) // an administrator starts it, it still runs as viewer
 	if run.RunAs != "viewer" || len(run.Proposals) != 0 {
 		t.Fatalf("run = %+v", run)
@@ -254,7 +254,7 @@ func TestWorkflowUnattendedRunsAreCappedBelowAdministrator(t *testing.T) {
 	// The same agent as developer can file one; it is still only a proposal.
 	body2 := wfBody("As developer", []WFStage{{Steps: []WFStep{step(a.ID, "change something")}}})
 	w2 := newWorkflow(t, m.admin, body2)
-	m.llm.script(lookupReply("propose_aws_change", map[string]any{"title": "Scale web service", "reason": "the web service is under load", "code": changeScript}), "filed")
+	m.llm.script(lookupReply("propose_aws_change", map[string]any{"title": "Scale web service", "reason": "the web service is under load", "calls": changeCalls}), "filed")
 	run = m.waitRun(m.startWF(m.dev, w2.ID, 202).ID, wfSucceeded, wfFailed)
 	if run.Status != wfSucceeded || len(run.Proposals) != 1 {
 		t.Fatalf("developer run = %+v", run)

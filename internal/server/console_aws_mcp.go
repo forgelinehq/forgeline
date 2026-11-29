@@ -242,13 +242,13 @@ func sameCalls(declared, ran []scriptCall) (extra string, ok bool) {
 
 func (s *Server) lookupAWSScript(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a struct {
-		Code    string `json:"code"`
-		Account string `json:"account"`
+		Calls   []awsCall `json:"calls"`
+		Account string    `json:"account"`
 	}
 	if err := decodeArgs(raw, &a); err != nil {
-		return "", err
+		return "", errors.New(callsExample)
 	}
-	declared, err := checkScript(a.Code, false)
+	declared, code, err := callsScript(a.Calls, false)
 	if err != nil {
 		return "", err
 	}
@@ -256,7 +256,7 @@ func (s *Server) lookupAWSScript(ctx context.Context, raw json.RawMessage) (stri
 	if err != nil {
 		return "", err
 	}
-	res, err := s.callAWSMCPFor(ctx, st, scriptToolName, map[string]any{"code": a.Code})
+	res, err := s.callAWSMCPFor(ctx, st, scriptToolName, map[string]any{"code": code})
 	if err != nil {
 		return "", err
 	}
@@ -390,10 +390,11 @@ func (s *Server) loadProposal(ctx context.Context, id string) (AIProposal, error
 // lookupProposeChange is the assistant's only way to ask for a change: it files a proposal.
 func (s *Server) lookupProposeChange(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a struct {
-		Title, Reason, Code, Account string
+		Title, Reason, Account string
+		Calls                  []awsCall
 	}
 	if err := decodeArgs(raw, &a); err != nil {
-		return "", err
+		return "", errors.New(callsExample)
 	}
 	a.Title, a.Reason = strings.TrimSpace(a.Title), strings.TrimSpace(a.Reason)
 	if len(a.Title) < 5 || len(a.Title) > 120 || len(a.Reason) < 10 || len(a.Reason) > 800 {
@@ -402,7 +403,7 @@ func (s *Server) lookupProposeChange(ctx context.Context, raw json.RawMessage) (
 	if !s.loadAWSMCP(ctx).Enabled {
 		return "", errors.New("changes can only be proposed once the AWS MCP Server is turned on")
 	}
-	calls, err := checkScript(a.Code, true)
+	calls, code, err := callsScript(a.Calls, true)
 	if err != nil {
 		return "", err
 	}
@@ -419,8 +420,8 @@ func (s *Server) lookupProposeChange(ctx context.Context, raw json.RawMessage) (
 		a.Title += " in " + acct.Name
 	}
 	p := principalFrom(ctx)
-	prop := AIProposal{ID: authn.NewID(), Title: a.Title, Reason: a.Reason, Code: a.Code, Calls: calls,
-		Hash: proposalHash(a.Title, a.Code, target), Risk: riskOf(calls), Target: target, Status: apProposed,
+	prop := AIProposal{ID: authn.NewID(), Title: a.Title, Reason: a.Reason, Code: code, Calls: calls,
+		Hash: proposalHash(a.Title, code, target), Risk: riskOf(calls), Target: target, Status: apProposed,
 		ProposedBy: p.Name, ProposedAt: time.Now().UTC(), ViaAI: true, Account: acct.ID, AccountName: acct.Name}
 	if mr := missionFrom(ctx); mr != nil {
 		prop.Mission = mr.id
@@ -589,9 +590,10 @@ func (s *Server) handleApproveProposal(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusConflict, drift+"; ask for it again")
 		return
 	}
-	// Re-read the script with the same rules, in case the rules are stricter than when it was filed.
-	if _, err := checkScript(p.Code, true); err != nil {
-		refuse(http.StatusUnprocessableEntity, "the script no longer passes the checks: "+err.Error())
+	// The calls are checked again, in case the rules are stricter than when it was filed, and only the script written
+	// from them runs.
+	if err := proposalScript(p.Calls, p.Code); err != nil {
+		refuse(http.StatusUnprocessableEntity, "this proposal no longer passes the checks ("+err.Error()+"); ask for it again")
 		return
 	}
 	// The approval rules (note 032): may this person approve, and is this the approval that completes the count?

@@ -51,7 +51,7 @@ func TestMissionDiscoversProposesWaitsAndVerifies(t *testing.T) {
 			map[string]string{"title": "web runs a single task", "detail": "desired count 1", "severity": "medium", "source": "aws_summary"},
 			map[string]string{"title": "made-up finding", "detail": "never looked", "severity": "high", "source": "guard_findings"}),
 		// propose: files one proposal, then the plan (it also claims a proposal it never filed)
-		lookupReply("propose_aws_change", map[string]any{"title": "Scale web service", "reason": "one task is a single point of failure", "code": changeScript}),
+		lookupReply("propose_aws_change", map[string]any{"title": "Scale web service", "reason": "one task is a single point of failure", "calls": changeCalls}),
 		`Filed one proposal. <plan>[{"finding": 0, "proposal": "PLACEHOLDER", "recommendation": "run two tasks"}, {"finding": 0, "proposal": "not-mine", "recommendation": "x"}, {"finding": 9, "recommendation": "out of range"}]</plan>`,
 	)
 	var ms Mission

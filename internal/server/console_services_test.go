@@ -34,9 +34,9 @@ func TestAWSServiceSwitchMapping(t *testing.T) {
 	}{
 		"cli":              {lookupCall{Tool: "call_aws", Args: raw(map[string]string{"cli_command": "aws sqs list-queues --region ap-south-1"})}, []string{"sqs"}, true},
 		"cli unparseable":  {lookupCall{Tool: "call_aws", Args: raw(map[string]string{"cli_command": "rm -rf /"})}, nil, false},
-		"read script":      {lookupCall{Tool: "aws_script", Args: raw(map[string]string{"code": readScript})}, []string{"ecs"}, true},
-		"proposal":         {lookupCall{Tool: toolProposeAWS, Args: raw(map[string]string{"code": changeScript})}, []string{"ecs"}, true},
-		"two services":     {lookupCall{Tool: "aws_script", Args: raw(map[string]string{"code": "a = await call_boto3(service_name='sqs', operation_name='ListQueues')\nb = await call_boto3(service_name='ecs', operation_name='ListClusters')\nresult = [a, b]\nresult"})}, []string{"ecs", "sqs"}, true},
+		"read script":      {lookupCall{Tool: "aws_script", Args: argsJSON(map[string]any{"calls": readCalls})}, []string{"ecs"}, true},
+		"proposal":         {lookupCall{Tool: toolProposeAWS, Args: raw(map[string]any{"calls": changeCalls})}, []string{"ecs"}, true},
+		"two services":     {lookupCall{Tool: "aws_script", Args: raw(map[string]any{"calls": []map[string]any{{"service": "sqs", "operation": "ListQueues"}, {"service": "ecs", "operation": "ListClusters"}}})}, []string{"ecs", "sqs"}, true},
 		"stack deploy":     {lookupCall{Tool: toolProposeCloud, Args: raw(map[string]string{"kind": kindStackDeploy})}, []string{"cloudformation"}, true},
 		"instance action":  {lookupCall{Tool: toolProposeCloud, Args: raw(map[string]string{"kind": kindInstanceAction})}, []string{"ec2"}, true},
 		"summary":          {lookupCall{Tool: "aws_summary", Args: raw(map[string]string{})}, []string{"cloudformation", "ec2"}, true},
@@ -168,7 +168,7 @@ func TestScriptsAndProposalsForAnOffServiceAreRefusedAndApprovalChecksAgain(t *t
 	ctx := context.Background()
 
 	// Filed while ECS is on.
-	_, id := m.propose(m.dev, changeScript)
+	_, id := m.propose(m.dev, changeCalls)
 	if id == "" {
 		t.Fatal("no proposal")
 	}
@@ -184,10 +184,10 @@ func TestScriptsAndProposalsForAnOffServiceAreRefusedAndApprovalChecksAgain(t *t
 	m.admin.expect(200, "PUT", "/v1/integrations/aws/services", map[string]any{"off": []string{"ecs"}})
 
 	// New scripts and proposals for ECS are refused before they reach the MCP server.
-	if _, err := m.srv.runLookup(ctx, Principal{Name: "ada", Role: authn.Admin}, lookupCall{Tool: "aws_script", Args: json.RawMessage(`{"code":` + jsonString(readScript) + `}`)}); err == nil || !strings.Contains(err.Error(), "Containers (ECS) is turned off") {
+	if _, err := m.srv.runLookup(ctx, Principal{Name: "ada", Role: authn.Admin}, lookupCall{Tool: "aws_script", Args: argsJSON(map[string]any{"calls": readCalls})}); err == nil || !strings.Contains(err.Error(), "Containers (ECS) is turned off") {
 		t.Errorf("read script: %v", err)
 	}
-	if _, err := m.srv.runLookup(ctx, polDev, lookupCall{Tool: toolProposeAWS, Args: json.RawMessage(`{"title":"t","reason":"r","code":` + jsonString(changeScript) + `}`)}); err == nil {
+	if _, err := m.srv.runLookup(ctx, polDev, lookupCall{Tool: toolProposeAWS, Args: argsJSON(map[string]any{"title": "t", "reason": "r", "calls": changeCalls})}); err == nil {
 		t.Error("a proposal for a switched-off service was filed")
 	}
 	// The one filed earlier cannot be approved now, and nothing runs.
@@ -278,7 +278,7 @@ func TestLookOnlyServicesAreReadableButNeverProposedOrApproved(t *testing.T) {
 	m.dev.expect(403, "PUT", "/v1/integrations/aws/services", map[string]any{"read_only": []string{"ecs"}})
 
 	// Filed while ECS may change.
-	_, id := m.propose(m.dev, changeScript)
+	_, id := m.propose(m.dev, changeCalls)
 	if id == "" {
 		t.Fatal("no proposal")
 	}
@@ -291,11 +291,11 @@ func TestLookOnlyServicesAreReadableButNeverProposedOrApproved(t *testing.T) {
 	}
 
 	// Reading a look-only service still works; proposing a change to it does not.
-	if _, err := m.srv.runLookup(ctx, ada, lookupCall{Tool: "aws_script", Args: json.RawMessage(`{"code":` + jsonString(readScript) + `}`)}); err != nil {
+	if _, err := m.srv.runLookup(ctx, ada, lookupCall{Tool: "aws_script", Args: argsJSON(map[string]any{"calls": readCalls})}); err != nil {
 		t.Errorf("a read of a look-only service was refused: %v", err)
 	}
 	before := m.mcp.count("aws___run_script")
-	if _, err := m.srv.runLookup(ctx, polDev, lookupCall{Tool: toolProposeAWS, Args: json.RawMessage(`{"title":"t","reason":"r","code":` + jsonString(changeScript) + `}`)}); err == nil || !strings.Contains(err.Error(), "Look only") {
+	if _, err := m.srv.runLookup(ctx, polDev, lookupCall{Tool: toolProposeAWS, Args: argsJSON(map[string]any{"title": "t", "reason": "r", "calls": changeCalls})}); err == nil || !strings.Contains(err.Error(), "Look only") {
 		t.Errorf("a change to a look-only service was proposed: %v", err)
 	}
 	// Over MCP too: an instance action is EC2, which is look only.
@@ -320,4 +320,9 @@ func TestLookOnlyServicesAreReadableButNeverProposedOrApproved(t *testing.T) {
 	if a := string(m.admin.expect(200, "GET", "/v1/audit", nil)); !strings.Contains(a, "look only: [ec2, ecs]") {
 		t.Error("the audit log does not record look-only services")
 	}
+}
+
+func argsJSON(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
 }
