@@ -119,3 +119,12 @@ resource up in the account's inventory: present, missing (deleted outside Forgel
 does not list, such as a role, or a state that names no id). Tested: a state attribute that is not a name, id or ARN never
 reaches the API, data sources are left out, deleted and failed stacks are not listed, finished environments are not
 listed, and the check marks present, missing and unchecked.
+
+## From the assistant's chat (added 2026-11-29)
+
+The assistant can also save a blueprint from a chat, with the person's confirmation: `prepare_action save_blueprint`
+makes a card that shows the whole design and, for a change, what differs. Confirm saves it as the person, through the
+same checks as the canvas and the same AI service switches as the canvas assistant, and starts a preview that the card
+follows. It cannot move a blueprint to another account or region, delete one, preview a removal or send anything for
+approval. Autopilot confirms the card, as it does other cards that save a draft: a preview reads the account and changes
+nothing in it.

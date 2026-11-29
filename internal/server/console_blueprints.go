@@ -152,32 +152,44 @@ func (s *Server) handleCreateBlueprint(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	p := principalFrom(r.Context())
+	b, e := s.createBlueprint(r.Context(), principalFrom(r.Context()), clientIP(r), body, "")
+	if e != nil {
+		writeError(w, e.status, e.msg)
+		return
+	}
+	writeJSON(w, http.StatusCreated, BlueprintJSON{StoredBlueprint: b, Checks: checksOf(b.Blueprint)})
+}
+
+// newBlueprint checks a design that would be saved as a new blueprint.
+func (s *Server) newBlueprint(ctx context.Context, body blueprintBody) (blueprint.Blueprint, *httpErr) {
 	d := body.doc("bp-" + strings.ToLower(authn.NewID()[:10]))
 	if err := d.Validate(); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
+		return d, refusal(http.StatusBadRequest, err.Error())
 	}
-	if e := s.checkTarget(r.Context(), d.Target); e != nil {
-		writeError(w, e.status, e.msg)
-		return
+	if e := s.checkTarget(ctx, d.Target); e != nil {
+		return d, e
 	}
-	if e := s.checkResources(r.Context(), d); e != nil {
-		writeError(w, e.status, e.msg)
-		return
+	return d, s.checkResources(ctx, d)
+}
+
+// createBlueprint saves a new blueprint as p. how says who wrote it, for the audit log.
+func (s *Server) createBlueprint(ctx context.Context, p Principal, ip string, body blueprintBody, how string) (StoredBlueprint, *httpErr) {
+	var none StoredBlueprint
+	d, e := s.newBlueprint(ctx, body)
+	if e != nil {
+		return none, e
 	}
-	if n, err := s.docs.Count(r.Context(), kindBlueprint); err == nil && n >= maxBlueprints {
-		writeError(w, http.StatusConflict, "this server already keeps the most blueprints it may; delete one first")
-		return
+	if n, err := s.docs.Count(ctx, kindBlueprint); err == nil && n >= maxBlueprints {
+		return none, refusal(http.StatusConflict, "this server already keeps the most blueprints it may; delete one first")
 	}
 	now := time.Now().UTC()
 	b := StoredBlueprint{Blueprint: d, Revision: 1, CreatedBy: p.Name, CreatedAt: now, UpdatedBy: p.Name, UpdatedAt: now}
-	if err := s.docs.Create(r.Context(), kindBlueprint, d.ID, b); err != nil {
-		s.internalError(w, "saving the blueprint", err)
-		return
+	if err := s.docs.Create(ctx, kindBlueprint, d.ID, b); err != nil {
+		s.log.Error("saving a blueprint", "err", err)
+		return none, refusal(http.StatusInternalServerError, "could not save the blueprint")
 	}
-	s.audit(r.Context(), p, clientIP(r), "blueprint.create", d.ID, d.Name, true)
-	writeJSON(w, http.StatusCreated, BlueprintJSON{StoredBlueprint: b, Checks: checksOf(d)})
+	_ = s.audit(ctx, p, ip, "blueprint.create", d.ID, d.Name+how, true)
+	return b, nil
 }
 
 func (s *Server) handleUpdateBlueprint(w http.ResponseWriter, r *http.Request) {
@@ -185,44 +197,55 @@ func (s *Server) handleUpdateBlueprint(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &body) {
 		return
 	}
-	p := principalFrom(r.Context())
-	cur, err := s.loadBlueprint(r.Context(), r.PathValue("id"))
-	if err != nil {
-		s.defError(w, "blueprint", err)
+	b, e := s.updateBlueprint(r.Context(), principalFrom(r.Context()), clientIP(r), r.PathValue("id"), body, "")
+	if e != nil {
+		writeError(w, e.status, e.msg)
 		return
+	}
+	writeJSON(w, http.StatusOK, BlueprintJSON{StoredBlueprint: b, Checks: checksOf(b.Blueprint)})
+}
+
+// changedBlueprint checks an edit of a saved blueprint: it answers the blueprint as it is, and as it would be.
+func (s *Server) changedBlueprint(ctx context.Context, id string, body blueprintBody) (cur StoredBlueprint, d blueprint.Blueprint, e *httpErr) {
+	cur, err := s.loadBlueprint(ctx, id)
+	if errors.Is(err, docstore.ErrNotFound) {
+		return cur, d, refusal(http.StatusNotFound, "no such blueprint")
+	} else if err != nil {
+		s.log.Error("reading a blueprint", "err", err)
+		return cur, d, refusal(http.StatusInternalServerError, "could not read the blueprint")
 	}
 	if body.Revision != cur.Revision {
-		writeError(w, http.StatusConflict, cur.UpdatedBy+" changed this blueprint after you opened it; reload to see their version")
-		return
+		return cur, d, refusal(http.StatusConflict, cur.UpdatedBy+" changed this blueprint after you opened it; reload to see their version")
 	}
-	d := body.doc(cur.ID)
+	d = body.doc(cur.ID)
 	if err := d.Validate(); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
+		return cur, d, refusal(http.StatusBadRequest, err.Error())
 	}
-	if e := s.checkResources(r.Context(), d); e != nil {
-		writeError(w, e.status, e.msg)
-		return
+	if e := s.checkResources(ctx, d); e != nil {
+		return cur, d, e
 	}
 	// What was built stays where it was built: its state belongs to that account and region.
-	if built, ok, err := s.loadBPState(r.Context(), cur.ID); err != nil {
-		s.internalError(w, "reading the blueprint's state", err)
-		return
+	if built, ok, err := s.loadBPState(ctx, cur.ID); err != nil {
+		s.log.Error("reading a blueprint's state", "err", err)
+		return cur, d, refusal(http.StatusInternalServerError, "could not read the blueprint's state")
 	} else if ok && (d.Target.Account != cur.Target.Account || d.Target.Region != cur.Target.Region) {
-		writeError(w, http.StatusConflict, "target: this blueprint was built in "+cur.Target.Account+", "+built.Region+"; it cannot be moved. Make a new blueprint for another account or region")
-		return
+		return cur, d, refusal(http.StatusConflict, "target: this blueprint was built in "+cur.Target.Account+", "+built.Region+"; it cannot be moved. Make a new blueprint for another account or region")
 	}
-	if e := s.checkTarget(r.Context(), d.Target); e != nil {
-		writeError(w, e.status, e.msg)
-		return
+	return cur, d, s.checkTarget(ctx, d.Target)
+}
+
+func (s *Server) updateBlueprint(ctx context.Context, p Principal, ip, id string, body blueprintBody, how string) (StoredBlueprint, *httpErr) {
+	cur, d, e := s.changedBlueprint(ctx, id, body)
+	if e != nil {
+		return cur, e
 	}
 	cur.Blueprint, cur.Revision, cur.UpdatedBy, cur.UpdatedAt = d, cur.Revision+1, p.Name, time.Now().UTC()
-	if err := s.docs.Put(r.Context(), kindBlueprint, cur.ID, cur); err != nil {
-		s.internalError(w, "saving the blueprint", err)
-		return
+	if err := s.docs.Put(ctx, kindBlueprint, cur.ID, cur); err != nil {
+		s.log.Error("saving a blueprint", "err", err)
+		return cur, refusal(http.StatusInternalServerError, "could not save the blueprint")
 	}
-	s.audit(r.Context(), p, clientIP(r), "blueprint.update", cur.ID, d.Name, true)
-	writeJSON(w, http.StatusOK, BlueprintJSON{StoredBlueprint: cur, Checks: checksOf(d)})
+	_ = s.audit(ctx, p, ip, "blueprint.update", cur.ID, d.Name+how, true)
+	return cur, nil
 }
 
 // handleDeleteBlueprint removes a draft. Only the person who made it or an administrator may.

@@ -162,6 +162,8 @@ func (s *Server) handleActionRun(w http.ResponseWriter, r *http.Request) {
 		v, err = s.teamRunView(ctx, runIDOf(a))
 	case actSaveTool:
 		v, err = s.toolCheckView(ctx, a.Link)
+	case actSaveBlueprint:
+		v, err = s.blueprintPlanView(ctx, a.Link)
 	default:
 		writeError(w, http.StatusConflict, "this card does not start a run")
 		return

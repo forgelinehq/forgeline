@@ -111,7 +111,7 @@ func (s *Server) doSaveTool(ctx context.Context, p Principal, ip string, a Assis
 	if _, apiErr := s.startToolCheck(ctx, p, ip, t.ID, n); apiErr != nil {
 		result += "; it was not built: " + apiErr.body.Error
 	} else {
-		result += " and started its build and tests"
+		result += " and started its build and tests. Read them with GET /v1/ai/custom-tools/" + t.ID
 	}
 	result += fmt.Sprintf(". Once an administrator approves it, it is called %s%s", customToolPrefix, slugUnderscore(t.ID))
 	return result + ".", fmt.Sprintf("/tools/%s?version=%d", t.ID, n), nil
