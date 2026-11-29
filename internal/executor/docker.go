@@ -140,11 +140,17 @@ func writeSecretsFile(s StepRun) (string, func(), error) {
 	return path, cleanup, nil
 }
 
+// imageRE is checked again here, as the last line before the name reaches docker's command line.
+var imageRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$`)
+
 // dockerArgs builds the arguments after `docker`. It is separate from Run so it can be tested
 // without Docker. envFile is the path from writeSecretsFile, or "".
 func dockerArgs(name string, s StepRun, envFile string) ([]string, error) {
 	if s.Image == "" {
 		return nil, fmt.Errorf("step %q: image is required", s.ID)
+	}
+	if !imageRE.MatchString(s.Image) {
+		return nil, fmt.Errorf("step %q: %q is not an image name", s.ID, s.Image)
 	}
 	if (s.Script == "") == (len(s.Command) == 0) {
 		return nil, fmt.Errorf("step %q: set exactly one of script or command", s.ID)
@@ -191,9 +197,10 @@ func dockerArgs(name string, s StepRun, envFile string) ([]string, error) {
 		args = append(args, "--env-file", envFile)
 	}
 	if s.Script != "" {
-		args = append(args, "--entrypoint", "sh", s.Image, "-c", s.Script)
+		args = append(args, "--entrypoint", "sh", "--", s.Image, "-c", s.Script)
 	} else {
-		args = append(args, "--entrypoint", s.Command[0], s.Image)
+		// "--" ends docker's options: what follows is the image and its arguments.
+		args = append(args, "--entrypoint", s.Command[0], "--", s.Image)
 		args = append(args, s.Command[1:]...)
 	}
 	return args, nil

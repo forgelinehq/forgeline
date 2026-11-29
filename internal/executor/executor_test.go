@@ -22,20 +22,20 @@ func TestDockerArgs(t *testing.T) {
 	}{
 		{"script with defaults", StepRun{ID: "a", Image: "alpine", Script: "echo hi", Workspace: "/ws"},
 			[]string{"run", "--rm", "--name", "n", "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "-w", "/workspace", "-v", "/ws:/workspace",
-				"--entrypoint", "sh", "alpine", "-c", "echo hi"}},
+				"--entrypoint", "sh", "--", "alpine", "-c", "echo hi"}},
 		{"command with env and workdir", StepRun{ID: "a", Image: "golang", Command: []string{"go", "test", "./..."},
 			Env: map[string]string{"B": "2", "A": "1"}, WorkDir: "/src"},
 			[]string{"run", "--rm", "--name", "n", "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "-w", "/src", "-e", "A=1", "-e", "B=2",
-				"--entrypoint", "go", "golang", "test", "./..."}},
+				"--entrypoint", "go", "--", "golang", "test", "./..."}},
 		{"capabilities come back sorted, after the drop", StepRun{ID: "a", Image: "alpine", Script: "true", Capabilities: []string{"SETUID", "CHOWN"}},
 			[]string{"run", "--rm", "--name", "n", "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--cap-add", "CHOWN", "--cap-add", "SETUID", "-w", "/workspace",
-				"--entrypoint", "sh", "alpine", "-c", "true"}},
+				"--entrypoint", "sh", "--", "alpine", "-c", "true"}},
 		{"network none", StepRun{ID: "a", Image: "alpine", Script: "true", Network: "none"},
 			[]string{"run", "--rm", "--name", "n", "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "-w", "/workspace", "--network", "none",
-				"--entrypoint", "sh", "alpine", "-c", "true"}},
+				"--entrypoint", "sh", "--", "alpine", "-c", "true"}},
 		{"network egress is the default", StepRun{ID: "a", Image: "alpine", Script: "true", Network: "egress"},
 			[]string{"run", "--rm", "--name", "n", "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "-w", "/workspace",
-				"--entrypoint", "sh", "alpine", "-c", "true"}},
+				"--entrypoint", "sh", "--", "alpine", "-c", "true"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,10 +52,13 @@ func TestDockerArgs(t *testing.T) {
 
 func TestDockerArgsRejects(t *testing.T) {
 	for name, run := range map[string]StepRun{
-		"no image":        {ID: "a", Script: "true"},
-		"neither":         {ID: "a", Image: "alpine"},
-		"both":            {ID: "a", Image: "alpine", Script: "true", Command: []string{"true"}},
-		"unknown network": {ID: "a", Image: "alpine", Script: "true", Network: "host"},
+		"no image":               {ID: "a", Script: "true"},
+		"neither":                {ID: "a", Image: "alpine"},
+		"both":                   {ID: "a", Image: "alpine", Script: "true", Command: []string{"true"}},
+		"unknown network":        {ID: "a", Image: "alpine", Script: "true", Network: "host"},
+		"an option as the image": {ID: "a", Image: "--privileged", Command: []string{"true"}},
+		"a short option":         {ID: "a", Image: "-v=/:/host", Script: "true"},
+		"an image with a space":  {ID: "a", Image: "alpine --privileged", Script: "true"},
 	} {
 		if _, err := dockerArgs("n", run, ""); err == nil {
 			t.Errorf("%s: want error", name)
