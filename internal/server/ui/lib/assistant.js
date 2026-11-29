@@ -16,7 +16,7 @@ import { askKey } from './runask.js';
 import { runAskView } from './runaskview.js';
 
 // What the card's detail holds, by kind of action (note 028).
-const DETAIL_LABEL = { save_skill: 'Show the steps', save_agent: 'Show the instructions', save_workflow: 'Show the stages', run_team: 'Show the goal' };
+const DETAIL_LABEL = { save_skill: 'Show the steps', save_agent: 'Show the instructions', save_workflow: 'Show the stages', run_team: 'Show the goal', save_tool: 'Show the code and tests' };
 
 const DRAFT_KEY = 'forgeline-draft';
 
@@ -281,7 +281,7 @@ function build(close, role) {
     const tell = (state, view) => { if (!waiting) return; waiting = false; skip?.remove(); settled(outcomeWords(state, view?.ask?.may)); };
     const skip = settled ? h('button', { type: 'button', class: 'btn-ghost btn-sm', 'data-run-skip': '', onclick: () => tell('running') }, 'Carry on without waiting') : null;
     mount(head, icon('play', 'size-4 shrink-0'), h('span', { class: 'min-w-0 flex-1 text-sm font-semibold' }, a.title || 'Run'));
-    mount(box, head, body, asking, h('div', { class: 'flex flex-wrap items-center gap-2' }, h('a', { href: '#' + link, class: 'font-semibold underline', onclick: close }, 'Open the run'), skip));
+    mount(box, head, body, asking, h('div', { class: 'flex flex-wrap items-center gap-2' }, h('a', { href: '#' + link, class: 'font-semibold underline', onclick: close }, a.kind === 'save_tool' ? 'Open the tool' : 'Open the run'), skip));
     mount(body, h('div', { class: 'muted' }, started));
     followRun({
       read: () => get('/v1/assistant/actions/' + encodeURIComponent(a.id) + '/run'),

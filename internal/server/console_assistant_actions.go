@@ -42,6 +42,14 @@ const (
 	maxActionYAML    = 64 << 10
 )
 
+// cardDetail is how much of a card's detail is shown. A tool's card is code the person is confirming, so it is whole.
+func cardDetail(kind string) int {
+	if kind == actSaveTool {
+		return 4 * maxActionYAML // above anything a spec of maxActionYAML bytes can turn into
+	}
+	return 8 << 10
+}
+
 // AssistAction is one prepared action waiting for its owner.
 type AssistAction struct {
 	ID        string          `json:"id"`
@@ -81,6 +89,7 @@ func (s *Server) lookupPrepareAction(ctx context.Context, raw json.RawMessage) (
 		Harness     string          `json:"harness"`
 		Team        string          `json:"team"`
 		Goal        string          `json:"goal"`
+		Tool        string          `json:"tool"`
 	}
 	if err := decodeArgs(raw, &a); err != nil {
 		return "", err
@@ -147,12 +156,16 @@ func (s *Server) lookupPrepareAction(ctx context.Context, raw json.RawMessage) (
 		if err := s.prepareRunTeam(ctx, t.p, a.Team, a.Goal, &act); err != nil {
 			return "", err
 		}
+	case actSaveTool:
+		if err := s.prepareSaveTool(ctx, t.p, a.Tool, a.Spec, &act); err != nil {
+			return "", err
+		}
 	case actInstallEngine:
 		if err := s.prepareInstallEngine(ctx, t.p, a.Harness, &act); err != nil {
 			return "", err
 		}
 	default:
-		return "", errors.New(`action must be "save_pipeline", "run_pipeline", "save_skill", "save_agent", "save_workflow", "run_workflow", "run_team", "save_memory", "install_engine", "turn_on_sandbox" or "allow_aws_changes"`)
+		return "", errors.New(`action must be "save_pipeline", "run_pipeline", "save_skill", "save_agent", "save_workflow", "run_workflow", "run_team", "save_tool", "save_memory", "install_engine", "turn_on_sandbox" or "allow_aws_changes"`)
 	}
 	// The same card twice is one card: if the person already has this one waiting, show that one again. A changed version
 	// of a waiting card replaces it, so they are never asked to choose between two cards for one thing.
@@ -176,7 +189,9 @@ func (s *Server) lookupPrepareAction(ctx context.Context, raw json.RawMessage) (
 	s.audit(ctx, t.p, ip, "assistant.action.prepare", "action/"+act.ID, act.Kind+" "+act.Pipeline, true)
 	// A card autopilot approves is confirmed for the person through the same checks, and shown as done.
 	// A file to keep, written after the conversation read data the person did not type, always waits for them.
-	if !(act.Kind == actKeepMemory && t.dirty) && s.autopilotApproves(ctx, t.p, gateRequest{Kind: gateOfAction(act.Kind), Tool: prepareTool, Detail: act.Title}) {
+	// Nor does autopilot start a build that downloads code the assistant chose.
+	waits := act.Kind == actKeepMemory && t.dirty || act.Kind == actSaveTool && buildDownloads(act.Spec)
+	if !waits && s.autopilotApproves(ctx, t.p, gateRequest{Kind: gateOfAction(act.Kind), Tool: prepareTool, Detail: act.Title}) {
 		actionMu.Lock()
 		act.Status = actFailed
 		result, link, apiErr := s.performAction(ctx, t.p, ip, act)
@@ -334,6 +349,8 @@ func (s *Server) performAction(ctx context.Context, p Principal, ip string, a As
 		return s.doRunWorkflow(ctx, p, a)
 	case actRunTeam:
 		return s.doRunTeam(ctx, p, ip, a)
+	case actSaveTool:
+		return s.doSaveTool(ctx, p, ip, a)
 	case actInstallEngine:
 		return s.doInstallEngine(ctx, p, a)
 	}

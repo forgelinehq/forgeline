@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -367,17 +368,8 @@ func (s *Server) readToolRequest(w http.ResponseWriter, r *http.Request, name st
 	if req.Name == "" {
 		req.Name = name
 	}
-	req.Name = strings.TrimSpace(req.Name)
-	if m := checkNameDesc(req.Name, req.Description); m != "" {
+	if m := req.check(); m != "" {
 		writeError(w, http.StatusBadRequest, m)
-		return req, false
-	}
-	if strings.TrimSpace(req.Description) == "" || len(req.Note) > 200 {
-		writeError(w, http.StatusBadRequest, "say what the tool does (description); a note is at most 200 characters")
-		return req, false
-	}
-	if err := req.Definition.check(); err != nil {
-		writeError(w, http.StatusBadRequest, "definition: "+err.Error())
 		return req, false
 	}
 	return req, true
@@ -392,35 +384,16 @@ func (s *Server) handleCreateCustomTool(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	ctx, p := r.Context(), principalFrom(r.Context())
-	s.custom.mu.Lock()
-	defer s.custom.mu.Unlock()
-	docs, err := s.docs.List(ctx, kindCustomTool, docstore.ListOptions{Limit: maxCustomTools})
-	if err != nil {
-		s.internalError(w, "reading the tools", err)
+	t, apiErr := s.saveCustomTool(r.Context(), principalFrom(r.Context()), clientIP(r), "", req, "")
+	if apiErr != nil {
+		apiErr.write(w)
 		return
 	}
-	if len(docs) >= maxCustomTools {
-		writeError(w, http.StatusConflict, fmt.Sprintf("there are %d tools, the most Forgeline keeps; remove one", maxCustomTools))
-		return
-	}
-	id, err := s.newDefID(ctx, kindCustomTool, req.Name)
-	if err != nil {
-		s.internalError(w, "saving the tool", err)
-		return
-	}
-	t := CustomTool{ID: id, Name: req.Name, Description: req.Description, Versions: []CustomToolVersion{newToolVersion(p, id, 1, req)}}
-	if err := s.docs.Put(ctx, kindCustomTool, id, t); err != nil {
-		s.internalError(w, "saving the tool", err)
-		return
-	}
-	s.auditReq(r, "ai.tool.create", "tool/"+id, fmt.Sprintf("%s v1 %s", t.Name, t.Versions[0].Hash[:12]), true)
 	writeJSON(w, http.StatusCreated, t)
 }
 
 func (s *Server) handleCustomToolVersion(w http.ResponseWriter, r *http.Request) {
-	ctx, p := r.Context(), principalFrom(r.Context())
-	old, err := s.customTool(ctx, r.PathValue("id"))
+	old, err := s.customTool(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.defError(w, "tool", err)
 		return
@@ -429,66 +402,131 @@ func (s *Server) handleCustomToolVersion(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	t, apiErr := s.saveCustomTool(r.Context(), principalFrom(r.Context()), clientIP(r), old.ID, req, "")
+	if apiErr != nil {
+		apiErr.write(w)
+		return
+	}
+	writeJSON(w, http.StatusCreated, t)
+}
+
+// check says what is wrong with a new tool or version.
+func (req *customToolRequest) check() string {
+	req.Name = strings.TrimSpace(req.Name)
+	if m := checkNameDesc(req.Name, req.Description); m != "" {
+		return m
+	}
+	if strings.TrimSpace(req.Description) == "" || len(req.Note) > 200 {
+		return "say what the tool does (description); a note is at most 200 characters"
+	}
+	if err := req.Definition.check(); err != nil {
+		return "definition: " + err.Error()
+	}
+	return ""
+}
+
+// saveCustomTool saves a checked request as a new tool (id empty) or as the next version of one. how says who wrote it,
+// for the audit log.
+func (s *Server) saveCustomTool(ctx context.Context, p Principal, ip, id string, req customToolRequest, how string) (CustomTool, *apiError) {
+	var none CustomTool
+	refuse := func(code int, msg string) (CustomTool, *apiError) {
+		return none, &apiError{code, ErrorJSON{Error: msg}}
+	}
+	fail := func(err error) (CustomTool, *apiError) {
+		s.log.Error("saving a tool", "err", err)
+		return refuse(http.StatusInternalServerError, "could not save the tool")
+	}
 	s.custom.mu.Lock()
 	defer s.custom.mu.Unlock()
-	t, err := s.loadCustomTool(ctx, old.ID)
-	if err != nil {
-		s.defError(w, "tool", err)
-		return
+	t, action := none, "ai.tool.version"
+	if id == "" {
+		action = "ai.tool.create"
+		docs, err := s.docs.List(ctx, kindCustomTool, docstore.ListOptions{Limit: maxCustomTools})
+		if err != nil {
+			return fail(err)
+		}
+		if len(docs) >= maxCustomTools {
+			return refuse(http.StatusConflict, fmt.Sprintf("there are %d tools, the most Forgeline keeps; remove one", maxCustomTools))
+		}
+		if id, err = s.newDefID(ctx, kindCustomTool, req.Name); err != nil {
+			return fail(err)
+		}
+		t = CustomTool{ID: id, Name: req.Name, Description: req.Description, Versions: []CustomToolVersion{newToolVersion(p, id, 1, req)}}
+	} else {
+		var err error
+		if t, err = s.loadCustomTool(ctx, id); errors.Is(err, docstore.ErrNotFound) {
+			return refuse(http.StatusNotFound, "no such tool")
+		} else if err != nil {
+			return fail(err)
+		}
+		last := t.Versions[len(t.Versions)-1]
+		if last.N >= maxToolVersions {
+			return refuse(http.StatusConflict, fmt.Sprintf("a tool keeps at most %d versions", maxToolVersions))
+		}
+		v := newToolVersion(p, t.ID, last.N+1, req)
+		// An administrator may save a developer's definition unchanged: that makes it theirs.
+		adopts := byDeveloper(last.ByRole) && p.Role.AtLeast(authn.Admin)
+		if !adopts && last.Def.hash(t.ID, v.N) == v.Hash && t.Name == req.Name && t.Description == req.Description {
+			return refuse(http.StatusConflict, "nothing changed since the latest version")
+		}
+		t.Name, t.Description = req.Name, req.Description
+		t.Versions = append(t.Versions, v)
 	}
-	last := t.Versions[len(t.Versions)-1]
-	if last.N >= maxToolVersions {
-		writeError(w, http.StatusConflict, fmt.Sprintf("a tool keeps at most %d versions", maxToolVersions))
-		return
-	}
-	v := newToolVersion(p, t.ID, last.N+1, req)
-	// An administrator may save a developer's definition unchanged: that makes it theirs.
-	adopts := byDeveloper(last.ByRole) && p.Role.AtLeast(authn.Admin)
-	if !adopts && last.Def.hash(t.ID, v.N) == v.Hash && t.Name == req.Name && t.Description == req.Description {
-		writeError(w, http.StatusConflict, "nothing changed since the latest version")
-		return
-	}
-	t.Name, t.Description = req.Name, req.Description
-	t.Versions = append(t.Versions, v)
 	if err := s.docs.Put(ctx, kindCustomTool, t.ID, t); err != nil {
-		s.internalError(w, "saving the tool", err)
-		return
+		return fail(err)
 	}
-	s.auditReq(r, "ai.tool.version", "tool/"+t.ID, fmt.Sprintf("%s v%d %s", t.Name, v.N, v.Hash[:12]), true)
-	writeJSON(w, http.StatusCreated, t)
+	v := t.Versions[len(t.Versions)-1]
+	_ = s.audit(ctx, p, ip, action, "tool/"+t.ID, fmt.Sprintf("%s v%d %s%s", t.Name, v.N, v.Hash[:12], how), true)
+	return t, nil
 }
 
 // handleTestCustomTool is POST /v1/ai/custom-tools/{id}/versions/{n}/test: build the version and run its tests. It
 // answers at once; the version says how it is going.
 func (s *Server) handleTestCustomTool(w http.ResponseWriter, r *http.Request) {
-	ctx, p := r.Context(), principalFrom(r.Context())
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "no such version")
+		return
+	}
+	t, apiErr := s.startToolCheck(r.Context(), principalFrom(r.Context()), clientIP(r), r.PathValue("id"), n)
+	if apiErr != nil {
+		apiErr.write(w)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, t)
+}
+
+// startToolCheck starts the build and tests of one version, and answers with the tool as it then stands.
+func (s *Server) startToolCheck(ctx context.Context, p Principal, ip, id string, n int) (CustomTool, *apiError) {
+	var none CustomTool
+	refuse := func(code int, msg string) (CustomTool, *apiError) {
+		return none, &apiError{code, ErrorJSON{Error: msg}}
+	}
 	st := s.loadCustomToolSettings(ctx)
 	if !st.Enabled {
-		writeError(w, http.StatusConflict, "tools are off; an administrator turns them on")
-		return
+		return refuse(http.StatusConflict, "tools are off; an administrator turns them on")
 	}
 	s.custom.mu.Lock()
 	defer s.custom.mu.Unlock()
-	t, err := s.loadCustomTool(ctx, r.PathValue("id"))
-	if err != nil {
-		s.defError(w, "tool", err)
-		return
+	t, err := s.loadCustomTool(ctx, id)
+	if errors.Is(err, docstore.ErrNotFound) {
+		return refuse(http.StatusNotFound, "no such tool")
+	} else if err != nil {
+		s.log.Error("reading a tool", "err", err)
+		return refuse(http.StatusInternalServerError, "could not read the tool")
 	}
-	i := slices.IndexFunc(t.Versions, func(v CustomToolVersion) bool { return fmt.Sprint(v.N) == r.PathValue("n") })
+	i := slices.IndexFunc(t.Versions, func(v CustomToolVersion) bool { return v.N == n })
 	if i < 0 {
-		writeError(w, http.StatusNotFound, "no such version")
-		return
+		return refuse(http.StatusNotFound, "no such version")
 	}
 	v := t.Versions[i]
 	// Building runs the install command and pulls the base image, so it needs the rights the choice needs.
 	if !p.Role.AtLeast(authn.Admin) && !slices.Contains(toolBases, v.Def.Base) {
-		s.auditReq(r, "ai.tool.test", "tool/"+t.ID, "refused: another base image", false)
-		writeError(w, http.StatusForbidden, "an administrator builds a tool from an image other than "+strings.Join(toolBases, ", "))
-		return
+		_ = s.audit(ctx, p, ip, "ai.tool.test", "tool/"+t.ID, "refused: another base image", false)
+		return refuse(http.StatusForbidden, "an administrator builds a tool from an image other than "+strings.Join(toolBases, ", "))
 	}
 	if len(s.custom.running) > 0 {
-		writeError(w, http.StatusConflict, "another tool is being built; try again when it is done")
-		return
+		return refuse(http.StatusConflict, "another tool is being built; try again when it is done")
 	}
 	check := &ToolCheck{Status: toolBuilding, By: p.Name, At: time.Now().UTC()}
 	replaced := ""
@@ -497,24 +535,25 @@ func (s *Server) handleTestCustomTool(w http.ResponseWriter, r *http.Request) {
 	}
 	t.Versions[i].Check = check
 	if err := s.docs.Put(ctx, kindCustomTool, t.ID, t); err != nil {
-		s.internalError(w, "saving the tool", err)
-		return
+		s.log.Error("saving a tool", "err", err)
+		return refuse(http.StatusInternalServerError, "could not save the tool")
 	}
 	if s.custom.running == nil {
 		s.custom.running = map[string]bool{}
 	}
 	s.custom.running[t.ID] = true
-	s.auditReq(r, "ai.tool.test", "tool/"+t.ID, fmt.Sprintf("v%d %s", v.N, v.Hash[:12]), true)
+	_ = s.audit(ctx, p, ip, "ai.tool.test", "tool/"+t.ID, fmt.Sprintf("v%d %s", v.N, v.Hash[:12]), true)
 	base := s.baseCtx
 	if base == nil {
 		base = context.Background()
 	}
 	s.wg.Add(1)
+	started := *check
 	go func() {
 		defer s.wg.Done()
-		s.finishToolCheck(base, t.ID, v, *check, st.Registries, replaced)
+		s.finishToolCheck(base, t.ID, v, started, st.Registries, replaced)
 	}()
-	writeJSON(w, http.StatusAccepted, t)
+	return t, nil
 }
 
 // finishToolCheck builds a version, runs its tests in the built image and records how it went.

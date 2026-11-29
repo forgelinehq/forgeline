@@ -129,7 +129,7 @@ eq('a passing error is tried again', (await follow([err(0), err(502), ok])).told
 eq('a refusal ends it', await follow([err(404), ok]), { shown: [], told: ['unknown'], reads: 1 });
 eq('too many errors end it', (await follow([err(500)])).reads, 5);
 eq('a card taken off the page stops', (await follow([run], { goneAfter: 2 })).told, []);
-eq('the kinds', [...RUN_KINDS], ['run_pipeline', 'run_workflow', 'run_team']);
+eq('the kinds', [...RUN_KINDS], ['run_pipeline', 'run_workflow', 'run_team', 'save_tool']);
 for (const s of ['succeeded', 'failed', 'cancelled', 'waiting', 'running', 'unknown', 'surprise']) eq('words for ' + s, outcomeWords(s).length > 10, true);
 const ask = { status: 'waiting', ask: { may: true } };
 const withView = [];

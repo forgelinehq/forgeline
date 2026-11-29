@@ -3,7 +3,8 @@
 Status: accepted (2026-11-28). Built so far: the build and run engine (`internal/plugin/tool.go`) and the API that saves, builds and tests a tool
 (`/v1/ai/custom-tools`, see the [API reference](../api/reference.md)), with the console page **Agents → Tools**
 ([guide](../guides/tools.md)). That is slice 1. Slice 2 is built: approval with grants, the lookup `tool_<id>`, agents using
-it, withdrawal, the audit log. Not built: slice 3. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
+it, withdrawal, the audit log. Slice 3 is built: the assistant writes a tool on a card
+(`prepare_action save_tool`), which on Confirm saves, builds and follows it. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
 (egress by host) and [note 054](054-developers-write-agents.md) (what a developer wrote).
 
 ## Why
@@ -91,3 +92,7 @@ Added while building slice 2:
   tool that gets a secret is asked about under autopilot too, as handing a secret to a command is.
 - No cloud control plane (AWS, Azure, Google) can be granted. A program with cloud keys would change the cloud without
   the approval of the exact change that note 006 requires.
+
+Added while building slice 3: autopilot confirms a tool card only when its build downloads nothing (one of the offered
+base images and no install command). A card with an install command or another image waits for the person. Approval is
+never covered.
