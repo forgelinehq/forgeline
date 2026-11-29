@@ -62,6 +62,16 @@ func TestCheckCallsForProposedChanges(t *testing.T) {
 	}
 }
 
+func TestACallThatNamesNoRegionGoesToTheAccounts(t *testing.T) {
+	calls, code, err := inRegion([]scriptCall{{Service: "ecs", Operation: "ListClusters"}, {Service: "ecs", Operation: "ListClusters", Region: "eu-west-1"}}, "ap-south-1", false)
+	if err != nil || calls[0].Region != "ap-south-1" || calls[1].Region != "eu-west-1" {
+		t.Fatalf("calls = %+v, %v", calls, err)
+	}
+	if got := callsIn(code); got[0].Region != "ap-south-1" || got[1].Region != "eu-west-1" {
+		t.Errorf("script calls = %+v", got)
+	}
+}
+
 // The script is run by a real Python, with a stand-in for call_boto3: what arrives is exactly what was listed, even
 // when the text of a parameter looks like code.
 func TestTheWrittenScriptMakesExactlyTheListedCalls(t *testing.T) {
