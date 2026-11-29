@@ -32,6 +32,16 @@ func TestValidateAcceptsValidPipeline(t *testing.T) {
 	}
 }
 
+func TestValidateAcceptsImageNames(t *testing.T) {
+	for _, image := range []string{"alpine", "golang:1.27-alpine", "ghcr.io/Owner/app:V1_2", "localhost:5000/a/b@sha256:" + strings.Repeat("a", 64), "sha256:" + strings.Repeat("0", 64)} {
+		p := validPipeline()
+		p.Steps[0].Image = image
+		if err := p.Validate(); err != nil {
+			t.Errorf("%s: %v", image, err)
+		}
+	}
+}
+
 func TestValidateAllowsForwardNeeds(t *testing.T) {
 	p := validPipeline()
 	// Declare the dependent step first; needs may point forward.
@@ -56,6 +66,8 @@ func TestValidateRejects(t *testing.T) {
 		{"bad id", func(p *Pipeline) { p.Steps[0].ID = "Build_1" }, "steps[0].id", "must match"},
 		{"duplicate id", func(p *Pipeline) { p.Steps[1].ID = "build"; p.Steps[1].Needs = nil }, "steps[1].id", "duplicate step id"},
 		{"missing image", func(p *Pipeline) { p.Steps[0].Image = "" }, "steps[0].image", "required"},
+		{"image that is an option", func(p *Pipeline) { p.Steps[0].Image = "--privileged" }, "steps[0].image", "image name"},
+		{"image starting with a dot", func(p *Pipeline) { p.Steps[0].Image = "./x" }, "steps[0].image", "image name"},
 		{"image with space", func(p *Pipeline) { p.Steps[0].Image = "golang 1.24" }, "steps[0].image", "whitespace"},
 		{"run and command", func(p *Pipeline) { p.Steps[0].Command = []string{"x"} }, "steps[0]", "not several"},
 		{"neither run nor command", func(p *Pipeline) { p.Steps[0].Run = "" }, "steps[0]", "set exactly one"},

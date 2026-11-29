@@ -16,7 +16,9 @@ import (
 const idPattern = `^[a-z][a-z0-9-]{0,62}$`
 
 var (
-	idRE      = regexp.MustCompile(idPattern)
+	idRE = regexp.MustCompile(idPattern)
+	// An image name starts with a letter or digit, so it is never read as an option of the program that runs it.
+	imageRE   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$`)
 	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
@@ -79,6 +81,8 @@ func (p *Pipeline) Validate() error {
 
 		if s.Workflow == nil && s.Build == nil && s.Eval == nil && (strings.TrimSpace(s.Image) == "" || strings.ContainsAny(s.Image, " \t\n")) {
 			add(path+".image", "is required and must not contain whitespace, got %q", s.Image)
+		} else if s.Image != "" && !imageRE.MatchString(s.Image) {
+			add(path+".image", "must be an image name, such as golang:1.27 or name@sha256:..., got %q", s.Image)
 		}
 
 		hasRun := strings.TrimSpace(s.Run) != ""
