@@ -1,7 +1,7 @@
 // A card that started a run follows it until it ends, waits for a person, or has taken long enough, and only then is the
 // assistant told. So the assistant neither waits in a loop nor guesses.
 
-export const RUN_KINDS = new Set(['run_pipeline', 'run_workflow', 'run_team']);
+export const RUN_KINDS = new Set(['run_pipeline', 'run_workflow', 'run_team', 'save_tool']);
 
 const EVERY = 3000;
 const PATIENCE = 10 * 60 * 1000;

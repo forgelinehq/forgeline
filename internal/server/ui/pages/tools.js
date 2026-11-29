@@ -96,9 +96,9 @@ function toolForm(tool, bases, after) {
   }, { wide: true });
 }
 
-export async function toolPage({ params }) {
+export async function toolPage({ params, query }) {
   const el = h('div', {});
-  let tool, bases = [], selected = 0, timer;
+  let tool, bases = [], selected = Number(query?.version) || 0, timer;
   async function load(latest) {
     try {
       [tool, bases] = await Promise.all([get('/v1/ai/custom-tools/' + encodeURIComponent(params.id)), get('/v1/ai/custom-tools').then(r => r.bases)]);
@@ -191,7 +191,7 @@ export async function toolPage({ params }) {
     }, { wide: true });
   }
   mount(el, spinner());
-  await load(true);
+  await load(false);
   el.cleanup = () => clearTimeout(timer);
   return el;
 }

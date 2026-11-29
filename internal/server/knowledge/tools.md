@@ -41,6 +41,13 @@ approves it, the assistant and agents can call it.
    must contain the texts the test names. A test has no network and no secrets, and the program runs as an ordinary user
    that cannot write to its own files.
 
+## The assistant writes one
+
+Ask the assistant for something no tool does, or ask it to make a tool. It prepares a card that shows the code, the
+libraries, the tests and what the tool asks for. **Confirm** saves it and builds it, and the card follows the build and
+tests; the assistant is told how they went and can propose a corrected version. Autopilot confirms the card for you only
+when the build downloads nothing: with an install command or another base image, it waits for you. Approving it is still an administrator's, on the tool's page: the assistant cannot do that.
+
 ## Approving and calling
 
 An administrator opens the tool, reads the source, libraries and tests, and chooses **Approve**, ticking each host and
