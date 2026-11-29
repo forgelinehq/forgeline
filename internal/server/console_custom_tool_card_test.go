@@ -80,13 +80,16 @@ func TestTheAssistantWritesAToolOnACardAndCannotApproveIt(t *testing.T) {
 			t.Errorf("the card does not say %q:\n%s", want, shown)
 		}
 	}
+	if told := m.llm.lastUser(1); !strings.Contains(told, "nothing else to press") {
+		t.Errorf("the assistant is not told Confirm builds it: %s", told)
+	}
 	// Nothing happens before Confirm.
 	m.dev.expect(404, "GET", "/v1/ai/custom-tools/echo", nil)
 	if len(f.specs) != 0 {
 		t.Fatal("built before Confirm")
 	}
 	out := string(m.dev.expect(200, "POST", "/v1/assistant/actions/"+card.ID+"/confirm", map[string]any{}))
-	if !strings.Contains(out, "started its build") || !strings.Contains(out, "/tools/echo?version=1") {
+	if !strings.Contains(out, "started its build") || !strings.Contains(out, "/tools/echo?version=1") || !strings.Contains(out, "called tool_echo") {
 		t.Errorf("confirm = %s", out)
 	}
 	m.checked("echo", 1)
