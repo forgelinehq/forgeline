@@ -248,11 +248,15 @@ func (s *Server) lookupAWSScript(ctx context.Context, raw json.RawMessage) (stri
 	if err := decodeArgs(raw, &a); err != nil {
 		return "", errors.New(callsExample)
 	}
-	declared, code, err := callsScript(a.Calls, false)
+	declared, err := checkCalls(a.Calls, false)
 	if err != nil {
 		return "", err
 	}
 	st, err := s.awsFor(ctx, a.Account)
+	if err != nil {
+		return "", err
+	}
+	declared, code, err := inRegion(declared, st.Region, false)
 	if err != nil {
 		return "", err
 	}
@@ -403,7 +407,7 @@ func (s *Server) lookupProposeChange(ctx context.Context, raw json.RawMessage) (
 	if !s.loadAWSMCP(ctx).Enabled {
 		return "", errors.New("changes can only be proposed once the AWS MCP Server is turned on")
 	}
-	calls, code, err := callsScript(a.Calls, true)
+	calls, err := checkCalls(a.Calls, true)
 	if err != nil {
 		return "", err
 	}
@@ -418,6 +422,10 @@ func (s *Server) lookupProposeChange(ctx context.Context, raw json.RawMessage) (
 			return "", errors.New(problem + "; an administrator must remove and add the account again")
 		}
 		a.Title += " in " + acct.Name
+	}
+	calls, code, err := inRegion(calls, st.Region, true)
+	if err != nil {
+		return "", err
 	}
 	p := principalFrom(ctx)
 	prop := AIProposal{ID: authn.NewID(), Title: a.Title, Reason: a.Reason, Code: code, Calls: calls,

@@ -142,6 +142,18 @@ func callsScript(asked []awsCall, write bool) ([]scriptCall, string, error) {
 	return calls, code, err
 }
 
+// inRegion is the script of calls with the account's region on each call that names none. Without one the sandbox uses
+// a region of its own, not the account's, and an approver would not see where a call goes.
+func inRegion(calls []scriptCall, region string, write bool) ([]scriptCall, string, error) {
+	for i := range calls {
+		if calls[i].Region == "" {
+			calls[i].Region = region
+		}
+	}
+	code, err := scriptFor(calls, write)
+	return calls, code, err
+}
+
 // proposalScript says whether a saved proposal's code is still the script of its calls, checked by today's rules.
 func proposalScript(calls []scriptCall, code string) error {
 	asked := make([]awsCall, len(calls))

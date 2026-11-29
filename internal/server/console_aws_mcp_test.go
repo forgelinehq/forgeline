@@ -148,12 +148,13 @@ func callsIn(code string) (calls []scriptCall) {
 	var list []struct {
 		Service   string `json:"service_name"`
 		Operation string `json:"operation_name"`
+		Region    string `json:"region_name"`
 	}
 	if !ok || json.Unmarshal([]byte(literal), &text) != nil || json.Unmarshal([]byte(text), &list) != nil {
 		return nil
 	}
 	for _, c := range list {
-		calls = append(calls, scriptCall{Service: c.Service, Operation: c.Operation})
+		calls = append(calls, scriptCall{Service: c.Service, Operation: c.Operation, Region: c.Region})
 	}
 	return calls
 }
@@ -211,6 +212,13 @@ func TestAssistantReadScriptsRunThroughMCPOnlyWhenTheyAreReads(t *testing.T) {
 	r := m.ask(m.admin, lookupReply("aws_script", map[string]any{"calls": readCalls}))
 	if len(r.Lookups) != 1 || !strings.Contains(m.llm.lastUser(1), `"status":"success"`) || m.mcp.count("aws___run_script") != 1 {
 		t.Fatalf("read script: %+v / %s", r, m.llm.lastUser(1))
+	}
+	// A call that names no region goes to the account's.
+	m.mcp.mu.Lock()
+	ran := m.mcp.args[len(m.mcp.args)-1]["code"].(string)
+	m.mcp.mu.Unlock()
+	if got := callsIn(ran); len(got) != 1 || got[0].Region != "ap-south-1" {
+		t.Errorf("calls ran as %+v", got)
 	}
 	// With the MCP server on there is one path to AWS: the CLI tool is off.
 	m.ask(m.admin, lookupReply("call_aws", map[string]string{"cli_command": "aws ecs list-clusters"}))
@@ -287,7 +295,7 @@ func TestProposedChangesNeedAnotherAdministratorAndRunExactlyWhatWasApproved(t *
 	}
 	var p AIProposal
 	json.Unmarshal(m.v.expect(200, "GET", "/v1/ai/proposals/"+id, nil), &p)
-	if p.Status != apProposed || p.ProposedBy != "dev" || !p.ViaAI || len(p.Calls) != 1 || p.Calls[0].Operation != "UpdateService" || len(callsIn(p.Code)) != 1 || p.Risk != "normal" {
+	if p.Status != apProposed || p.ProposedBy != "dev" || !p.ViaAI || len(p.Calls) != 1 || p.Calls[0].Operation != "UpdateService" || len(callsIn(p.Code)) != 1 || callsIn(p.Code)[0].Region != "ap-south-1" || p.Calls[0].Region != "ap-south-1" || p.Risk != "normal" {
 		t.Fatalf("proposal = %+v", p)
 	}
 
