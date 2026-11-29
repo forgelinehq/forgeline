@@ -1,6 +1,6 @@
 # 055: Tools the assistant writes
 
-Status: accepted (2026-11-28). Nothing here is built yet. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
+Status: accepted (2026-11-28). Built so far: the build and run engine (`internal/plugin/tool.go`), which nothing calls yet. Builds on [note 018](018-plugins.md) (plugins), [note 021](021-account-writes-and-plugin-egress.md)
 (egress by host) and [note 054](054-developers-write-agents.md) (what a developer wrote).
 
 ## Why
@@ -72,3 +72,10 @@ Also decided that day, as proposed:
 | --- | --- |
 | Network in the first version? | Yes, only the hosts an administrator grants |
 | Languages and packages? | Any language, with the libraries it needs (the maintainer changed the proposed "standard library only") |
+
+## How the engine is checked
+
+`go test ./internal/plugin` checks the rules and the exact docker command lines. With `FORGELINE_TEST_DOCKER=1` and the
+image `python:3-alpine` present it also builds and runs a tool in a real Docker, using a server on the same machine as the
+registry: the build reaches that host and no other, the tool runs as nobody with a read-only root and no network, and the
+saved image keeps no proxy credential. Checked with Docker 29.3 on Linux. Not limited yet: the size of a built image.
