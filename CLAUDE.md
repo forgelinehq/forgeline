@@ -88,7 +88,7 @@ what to do next**. The project is pre-alpha and maintained by one person.
   changes the cloud directly. Exception, accepted by the maintainer on 2026-11-21 (note 052): the assistant may act as
   the person, after the person approves the exact action, on an account an administrator has marked "allow with my own
   approval". Every other account is "protected" (the default) and keeps a proposal and a different administrator.
-  Second exception, accepted by the maintainer on 2026-11-29 (note 056, not built yet): on an account an administrator
+  Second exception, accepted by the maintainer on 2026-11-29 (note 056, steps 3 and 4 not built yet): on an account an administrator
   marks "open", administrators and granted developers change it without approval; destructive changes need the
   resource's name typed and tell the administrators. Protected stays the default. Build it only in that note's order.
 
