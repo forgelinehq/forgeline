@@ -187,3 +187,22 @@ func TestARefusedRunPathSaysWhereToReadARun(t *testing.T) {
 		t.Errorf("no way on: %s", r[0])
 	}
 }
+
+func TestTheForgelineAPIToolTakesAPathOnlyAsItWillBeRead(t *testing.T) {
+	m := newMCPHarness(t)
+	id := newTestAgent(t, m, "Checker")
+	on := map[string]any{"message": "try", "autopilot": map[string]any{"minutes": 5, "steps": 20}}
+	rs := results(m.run(m.admin, on, apiCall("GET", "/v1/%75sers", nil), apiCall("PUT", "/v1/ai/agents/"+id+"/%67ate", map[string]any{"suite": ""}), apiCall("GET", "/v1/ai/%61gents", nil)))
+	if len(rs) != 3 {
+		t.Fatalf("results = %v", rs)
+	}
+	for _, r := range rs {
+		if !strings.Contains(r, "percent-encoding") {
+			t.Errorf("an encoded path ran: %.200s", r)
+		}
+	}
+	// What follows the "?" may be encoded.
+	if r := results(m.run(m.admin, on, apiCall("GET", "/v1/audit?action=assistant%2Eapi", nil))); strings.Contains(r[0], "percent-encoding") {
+		t.Errorf("an encoded query was refused: %s", r[0])
+	}
+}
