@@ -69,6 +69,13 @@ Agent definitions, their skills and versions, export and import, and pushing a v
 | Method and path | Role | Purpose |
 | --- | --- | --- |
 | `GET /v1/ai/tools` | developer | The tools an agent can be given, with the role each needs. |
+| `GET /v1/ai/custom-tools` | developer | Written tools (design note 055): `enabled`, the `registries` an install may reach, the offered base images (`bases`) and each tool with its latest version's status. |
+| `GET /v1/ai/custom-tools/{id}` | developer | One tool with every version: its definition, hash, and the last build and tests (`check`: `building`, `passed` or `failed`, the pinned base, the build log, each test's output). |
+| `PUT /v1/ai/custom-tools/settings` | admin | `{"enabled": true, "registries": ["pypi.org", "files.pythonhosted.org"]}`. Off until turned on, which needs Docker to answer; without `registries` the usual ones (PyPI, npm, Go modules, Debian). Audited as `ai.tool.settings`. |
+| `POST /v1/ai/custom-tools` | developer | Save a new tool (version 1): `name`, `description` (required), `note`, and `definition`: `base` (an image), `files` (`path`, `content`; up to 16, 32 KiB each, 128 KiB together), `install` (a shell command), `run` (the program and its arguments), `args` (`name`, `type` string, number or boolean, `description`, `required`), `hosts` and `secrets` it asks for, and `tests` (1 to 10: `name`, `args`, `contains`). A call gets its arguments as one JSON object on standard input and answers on standard output. `201`. Nothing runs. Audited as `ai.tool.create`. |
+| `POST /v1/ai/custom-tools/{id}/versions` | developer | Save a new version; an unchanged save is refused, and a tool keeps at most 20. |
+| `POST /v1/ai/custom-tools/{id}/versions/{n}/test` | developer | Build the version and run its tests with no network and no secrets. `202`; read the tool to follow it. One build at a time. A base image other than the offered ones needs an administrator (403). Audited as `ai.tool.test`. |
+| `DELETE /v1/ai/custom-tools/{id}` | developer | Remove a tool and its images: a developer their own, an administrator any. |
 | `GET /v1/ai/skills` | developer | Skills (name, description, current version). |
 | `GET /v1/ai/skills/{id}` | developer | One skill with every version. |
 | `POST /v1/ai/skills` | developer | Create a skill (version 1). Body: `name` (up to 60), `description` (up to 300), `body` (the steps, required, up to 8 KiB), `note` (up to 200). `201`. |

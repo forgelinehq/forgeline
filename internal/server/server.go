@@ -147,6 +147,8 @@ type Server struct {
 	k8s         k8sEngine
 	envs        envEngine
 	plugins     pluginRunner // container runner for plugins; replaced in tests
+	toolsRun    toolRunner   // builds and tests written tools; replaced in tests
+	custom      customToolState
 	runnerOnce  sync.Once
 	realRunner  *plugin.Runner
 

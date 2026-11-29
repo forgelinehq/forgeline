@@ -365,3 +365,16 @@ func (t *tailBuffer) Write(p []byte) (int, error) {
 }
 
 func (t *tailBuffer) String() string { return strings.ToValidUTF8(string(t.b), "") }
+
+// RemoveImage removes an image Forgeline built. One that is already gone is not an error.
+func (r *Runner) RemoveImage(ctx context.Context, image string) error {
+	if !imageIDRE.MatchString(image) {
+		return errors.New("only an image Forgeline built is removed")
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	if out, err := r.docker(ctx, "image", "rm", image); err != nil && !strings.Contains(string(out), "No such image") {
+		return fmt.Errorf("could not remove the image: %s", tail(string(out), 300))
+	}
+	return nil
+}
