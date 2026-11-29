@@ -94,6 +94,7 @@ function toolTags(t) {
   out.push(t.asks ? { text: 'a person approves', tone: 'warn' } : t.name === 'prepare_action' ? { text: 'you confirm', tone: 'warn' } : { text: 'reads', tone: 'ok' });
   if (t.needs === 'mcp') out.push({ text: 'needs the AWS MCP Server', tone: 'info' });
   if (t.needs === 'plugins') out.push({ text: 'plugin', tone: 'info' });
+  if (t.needs === 'tools') out.push({ text: 'written here', tone: 'info' });
   if (t.min && t.min !== 'viewer') out.push({ text: t.min + ' and up', tone: 'info' });
   return out;
 }

@@ -137,6 +137,8 @@ func (s *Server) exportable(ctx context.Context, a AIAgent, v AgentVersion) (age
 			ex.left = append(ex.left, agentfile.LeftOut{Tool: name, Why: "an MCP server that runs as a container on the Forgeline server"})
 		case strings.HasPrefix(name, mcpToolPrefix):
 			ex.left = append(ex.left, agentfile.LeftOut{Tool: name, Why: "its MCP server or tool is no longer connected"})
+		case strings.HasPrefix(name, customToolPrefix):
+			ex.left = append(ex.left, agentfile.LeftOut{Tool: name, Why: "a tool written on this Forgeline server, which runs on it"})
 		case strings.HasPrefix(name, pluginToolPrefix):
 			ex.left = append(ex.left, agentfile.LeftOut{Tool: name, Why: "a Forgeline plugin, which runs on the Forgeline server"})
 		case strings.HasPrefix(name, "propose_") || name == "request_environment" || name == "prepare_action":

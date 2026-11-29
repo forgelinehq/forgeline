@@ -1089,7 +1089,7 @@ func (s *Server) toolsBeyondRole(ctx context.Context, at, agentID string, n int,
 	var bad []string
 	for _, t := range v.Tools {
 		need, known := min[t]
-		if !known && (strings.HasPrefix(t, mcpToolPrefix) || strings.HasPrefix(t, pluginToolPrefix)) {
+		if !known && (strings.HasPrefix(t, mcpToolPrefix) || strings.HasPrefix(t, pluginToolPrefix) || strings.HasPrefix(t, customToolPrefix)) {
 			need, known = authn.Developer, true
 		}
 		if known && !authn.Role(role).AtLeast(need) {

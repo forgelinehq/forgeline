@@ -190,7 +190,7 @@ func (s *Server) planImport(ctx context.Context, f agentfile.File, read []agentf
 	for _, t := range assistantLookups() {
 		known[t.name] = true
 	}
-	for _, n := range append(s.pluginToolNames(ctx), s.extMCPToolNames(ctx)...) {
+	for _, n := range append(append(s.pluginToolNames(ctx), s.extMCPToolNames(ctx)...), s.customToolNames(ctx)...) {
 		known[n] = true
 	}
 	for _, t := range f.Tools {
@@ -207,6 +207,8 @@ func (s *Server) planImport(ctx context.Context, f agentfile.File, read []agentf
 			continue
 		case strings.HasPrefix(t, mcpToolPrefix):
 			why = "no MCP server here has this tool; connect the server, then add the tool in the builder"
+		case strings.HasPrefix(t, customToolPrefix):
+			why = "no approved tool of this name here"
 		case strings.HasPrefix(t, pluginToolPrefix):
 			why = "no plugin here has this tool"
 		default:

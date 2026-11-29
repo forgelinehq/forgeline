@@ -164,6 +164,11 @@ func (s *Server) lookupLines(ctx context.Context, role authn.Role) []helpLine {
 		}
 	}
 	if role.AtLeast(authn.Developer) {
+		for _, t := range s.offeredTools(ctx) {
+			if !blocked(t.name) {
+				out = append(out, helpLine{t.name, t.help()})
+			}
+		}
 		for _, t := range s.pluginTools(ctx) {
 			if sc := scopeFrom(ctx); sc == nil || sc.allows(t.name) {
 				out = append(out, helpLine{t.name, t.help})
@@ -290,6 +295,12 @@ func (s *Server) runLookup(ctx context.Context, p Principal, c lookupCall) (stri
 			c.Args = json.RawMessage(`{}`)
 		}
 		return s.runExtMCPLookup(ctx, p, c)
+	}
+	if strings.HasPrefix(c.Tool, customToolPrefix) {
+		if err := s.policyGate(ctx, p, c); err != nil {
+			return "", err
+		}
+		return s.runCustomLookup(ctx, p, c)
 	}
 	if strings.HasPrefix(c.Tool, pluginToolPrefix) {
 		if !p.Role.AtLeast(authn.Developer) {

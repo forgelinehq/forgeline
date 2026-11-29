@@ -7,11 +7,8 @@ nav_order: 46
 # Tools
 
 A tool is a small program, in any language, with the libraries it needs. Forgeline builds it into an image and runs its
-tests with no network and no secrets, so that you can read what it does and see that it works.
-
-{: .warning }
-**Nothing can use a tool yet.** Saving, building and testing are built; approving a tool and letting the assistant and
-agents call it come next ([note 055](../design/055-tools-the-assistant-writes.md)).
+tests with no network and no secrets, so that you can read what it does and see that it works. Once an administrator
+approves it, the assistant and agents can call it.
 
 ## At a glance
 
@@ -29,6 +26,8 @@ agents call it come next ([note 055](../design/055-tools-the-assistant-writes.md
 | See tools, their source and their test results | Developer | |
 | Save a tool or a new version | Developer | |
 | Build and test a version | Developer | From `python:3.14-slim`, `node:26-slim`, `golang:1.27-alpine` or `debian:trixie-slim`. Another image is an administrator's to build. One build at a time |
+| Approve a tested version, or withdraw it | Administrator | May be their own. Refused: a host or secret the tool does not ask for, a secret that does not exist, and a cloud's own address (AWS, Azure, Google) |
+| Call an approved tool | Developer | In a chat; an agent only when it lists the tool |
 | Delete a tool | Developer | Only one they created; an administrator, any |
 
 ## How it works
@@ -42,6 +41,23 @@ agents call it come next ([note 055](../design/055-tools-the-assistant-writes.md
    must contain the texts the test names. A test has no network and no secrets, and the program runs as an ordinary user
    that cannot write to its own files.
 
+## Approving and calling
+
+An administrator opens the tool, reads the source, libraries and tests, and chooses **Approve**, ticking each host and
+secret to grant. Nothing is ticked at first. The approval is for that version and the image its tests ran in: a new version,
+or building again, changes nothing until it is approved. **Withdraw**, or turning tools off, stops it at once.
+
+The tool is then the lookup `tool_<name>`, for the assistant in a developer's or administrator's chat and for agents that
+list it in the builder. What it prints is treated as data, never as instructions, and a granted secret is removed from it.
+
+| The tool was granted | In a chat | An agent or a background run |
+| --- | --- | --- |
+| Nothing | Runs | Runs, if the agent lists it |
+| Network only | Asks first (you may allow it for the chat; autopilot covers it) | Only if the approval says agents may call it without a person |
+| A secret | Asks every time, also under autopilot | The same |
+
+**Plan only** never runs a written tool, and an eval runs one only as a fixture says.
+
 ## Try it: a tool with a library
 
 1. As an administrator, open **Agents → Tools** and choose **Turn on tools**.
@@ -54,7 +70,8 @@ agents call it come next ([note 055](../design/055-tools-the-assistant-writes.md
 - Up to 100 tools, 20 versions each; 16 files of 32 KiB, 128 KiB together; 10 tests.
 - A build has 10 minutes, 1 GB of memory and one processor. The size of the image it makes is not limited yet.
 - Libraries are other people's code: installing runs their install scripts. Give exact versions.
-- Hosts and secrets a tool asks for are recorded and shown, and not granted to anything yet.
+- A granted host and secret can be used to change things there; Forgeline cannot make a program read only.
+- Cloud control planes are never granted, so a tool is not a way around approving cloud changes.
 
 ## Troubleshooting
 

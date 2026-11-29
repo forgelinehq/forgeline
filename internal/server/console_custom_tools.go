@@ -20,8 +20,8 @@ import (
 )
 
 // Tools people and the assistant write (design note 055). A tool is saved as versions that never change; a version is
-// built into an image and its tests run in it, with no network and no secrets. Approving a version and running it for
-// the assistant or an agent come next; nothing here makes a tool usable.
+// built into an image and its tests run in it, with no network and no secrets. Approving and calling one is in
+// console_custom_tool_use.go.
 
 const (
 	kindCustomTool = "customtool"
@@ -59,6 +59,8 @@ type CustomTool struct {
 	Name        string              `json:"name"`
 	Description string              `json:"description"`
 	Versions    []CustomToolVersion `json:"versions"`
+	// Approval is the one version that may be called, if any.
+	Approval *ToolApproval `json:"approval,omitempty"`
 }
 
 func (t CustomTool) creator() string {
@@ -299,7 +301,11 @@ func (s *Server) handleListCustomTools(w http.ResponseWriter, r *http.Request) {
 		if v.Check != nil {
 			status = v.Check.Status
 		}
-		list = append(list, map[string]any{"id": t.ID, "name": t.Name, "description": t.Description, "current": v.N, "status": status, "base": v.Def.Base, "by": t.creator()})
+		approved := 0
+		if t.Approval != nil {
+			approved = t.Approval.N
+		}
+		list = append(list, map[string]any{"approved": approved, "id": t.ID, "name": t.Name, "description": t.Description, "current": v.N, "status": status, "base": v.Def.Base, "by": t.creator()})
 	}
 	st := s.loadCustomToolSettings(ctx)
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": st.Enabled, "registries": st.Registries, "bases": toolBases, "tools": list})
@@ -591,6 +597,9 @@ func (s *Server) removeUnusedToolImage(ctx context.Context, image string) {
 		return
 	}
 	for _, t := range all {
+		if t.Approval != nil && t.Approval.Image == image {
+			return
+		}
 		for _, v := range t.Versions {
 			if v.Check != nil && v.Check.Image == image {
 				return
@@ -622,6 +631,9 @@ func (s *Server) handleDeleteCustomTool(w http.ResponseWriter, r *http.Request) 
 		if v.Check != nil {
 			s.removeToolImages(ctx, v.Check.Image)
 		}
+	}
+	if t.Approval != nil {
+		s.removeToolImages(ctx, t.Approval.Image)
 	}
 	s.auditReq(r, "ai.tool.delete", "tool/"+t.ID, t.Name, true)
 	w.WriteHeader(http.StatusNoContent)

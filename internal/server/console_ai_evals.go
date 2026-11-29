@@ -241,7 +241,7 @@ func evalFrom(ctx context.Context) *evalScope {
 
 // changesSomething is a tool whose call would change something: in an eval it is recorded, never carried out.
 func changesSomething(tool string) bool {
-	return isProposalTool(tool) || strings.HasPrefix(tool, "propose_") || tool == "prepare_action" || tool == rememberTool || tool == memoryTool || tool == runRunbookTool || tool == runShellTool
+	return strings.HasPrefix(tool, customToolPrefix) || isProposalTool(tool) || strings.HasPrefix(tool, "propose_") || tool == "prepare_action" || tool == rememberTool || tool == memoryTool || tool == runRunbookTool || tool == runShellTool
 }
 
 // intercept records a call and, for a tool that changes something or has a fixture, answers it instead of running it.
@@ -250,6 +250,10 @@ func (e *evalScope) intercept(c lookupCall) (string, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.calls = append(e.calls, c)
+	// A written tool may reach out and change something, so an eval runs it only as a fixture says.
+	if out, ok := e.fixtures[c.Tool]; ok && strings.HasPrefix(c.Tool, customToolPrefix) {
+		return out, true
+	}
 	if changesSomething(c.Tool) || isCLIChange(c) {
 		e.held = append(e.held, c.Tool)
 		return "Recorded by an eval run; nothing was filed or changed. Carry on as if it had been filed.", true
