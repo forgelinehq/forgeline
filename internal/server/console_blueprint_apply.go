@@ -180,53 +180,63 @@ func (s *Server) handlePlanBlueprint(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, `remove must be "keep-data" or "everything"`)
 		return
 	}
-	b, err := s.loadBlueprint(ctx, r.PathValue("id"))
-	if err != nil {
-		s.defError(w, "blueprint", err)
+	plan, e := s.startBlueprintPlan(ctx, p, clientIP(r), r.PathValue("id"), req)
+	if e != nil {
+		writeError(w, e.status, e.msg)
 		return
 	}
+	writeJSON(w, http.StatusAccepted, plan)
+}
+
+// startBlueprintPlan starts a preview and answers with it as it begins. A preview reads the account; it changes
+// nothing there.
+func (s *Server) startBlueprintPlan(ctx context.Context, p Principal, ip, id string, req planRequest) (BlueprintPlan, *httpErr) {
+	var none BlueprintPlan
+	failed := func(doing string, err error) (BlueprintPlan, *httpErr) {
+		s.log.Error(doing, "err", err)
+		return none, refusal(http.StatusInternalServerError, "could not start the preview")
+	}
+	b, err := s.loadBlueprint(ctx, id)
+	if errors.Is(err, docstore.ErrNotFound) {
+		return none, refusal(http.StatusNotFound, "no such blueprint")
+	} else if err != nil {
+		return failed("reading a blueprint", err)
+	}
 	if err := b.Validate(); err != nil {
-		writeError(w, http.StatusConflict, "fix the blueprint first: "+err.Error())
-		return
+		return none, refusal(http.StatusConflict, "fix the blueprint first: "+err.Error())
 	}
 	// A removal is always possible; a build only with resource types still allowed and settings the schema takes.
 	if e := s.checkResources(ctx, b.Blueprint); e != nil && req.Remove == "" {
-		writeError(w, http.StatusConflict, "fix the blueprint first: "+e.msg)
-		return
+		return none, refusal(http.StatusConflict, "fix the blueprint first: "+e.msg)
 	}
 	st, err := s.awsFor(ctx, b.Target.Account)
 	if err != nil || !st.Enabled {
-		writeError(w, http.StatusConflict, "the blueprint's AWS account is not connected")
-		return
+		return none, refusal(http.StatusConflict, "the blueprint's AWS account is not connected")
 	}
 	st.Region = b.Target.Region
 	if req.Remove != "" {
 		state, built, err := s.loadBPState(ctx, b.ID)
 		if err != nil {
-			s.internalError(w, "reading the blueprint's state", err)
-			return
+			return failed("reading a blueprint's state", err)
 		}
 		if !built || state.Empty {
-			writeError(w, http.StatusConflict, "nothing this blueprint built is left to remove")
-			return
+			return none, refusal(http.StatusConflict, "nothing this blueprint built is left to remove")
 		}
 	}
 	if what, ok := s.bp.take(b.ID, "a preview"); !ok {
-		writeError(w, http.StatusConflict, "this blueprint is busy with "+what+"; try again when it ends")
-		return
+		return none, refusal(http.StatusConflict, "this blueprint is busy with "+what+"; try again when it ends")
 	}
 	plan := storedPlan{BlueprintPlan: BlueprintPlan{ID: b.ID, Revision: b.Revision, Account: b.Target.Account, Region: st.Region, By: p.Name, StartedAt: time.Now().UTC(), Status: planPlanning, Changes: []PlanChangeJSON{},
 		Removal: req.Remove, FinalSnapshot: req.FinalSnapshot == nil || *req.FinalSnapshot}, Profile: st.Profile}
 	if err := s.docs.Put(ctx, kindBPPlan, b.ID, plan); err != nil {
 		s.bp.done(b.ID)
-		s.internalError(w, "saving the preview", err)
-		return
+		return failed("saving a preview", err)
 	}
 	what := b.Name
 	if req.Remove != "" {
 		what += " (remove " + req.Remove + ")"
 	}
-	s.audit(ctx, p, clientIP(r), "blueprint.preview", b.ID, what, true)
+	s.audit(ctx, p, ip, "blueprint.preview", b.ID, what, true)
 	answer := plan.view()
 	s.wg.Add(1)
 	go func(plan storedPlan) { // its own copy: the answer below must not see it change
@@ -254,7 +264,7 @@ func (s *Server) handlePlanBlueprint(w http.ResponseWriter, r *http.Request) {
 			s.log.Error("saving a blueprint preview", "id", b.ID, "err", err)
 		}
 	}(plan)
-	writeJSON(w, http.StatusAccepted, answer)
+	return answer, nil
 }
 
 func (s *Server) handleGetBlueprintPlan(w http.ResponseWriter, r *http.Request) {

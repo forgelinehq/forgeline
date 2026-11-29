@@ -92,6 +92,13 @@ what it would change, as sentences.
 It cannot read your account or do anything itself, and it will not touch a service an administrator turned off or set
 to look only for the AI.
 
+## Ask the assistant for a design
+
+In the assistant's chat, describe what you need ("a queue with retries, a table for orders and a bucket for invoices").
+It prepares a card that shows every block and link, and for a saved blueprint what would change. **Confirm** saves it
+and previews it, and the card shows what building it would add, change or remove. Nothing is built: open the canvas from
+the card to arrange it and **Send for approval**. The same AI service switches apply as beside the canvas.
+
 ## Templates
 
 **Templates** are reviewed, versioned solutions from Forgeline's library, added like any block (the dashed buttons at

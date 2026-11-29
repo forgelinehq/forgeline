@@ -42,9 +42,10 @@ const (
 	maxActionYAML    = 64 << 10
 )
 
-// cardDetail is how much of a card's detail is shown. A tool's card is code the person is confirming, so it is whole.
+// cardDetail is how much of a card's detail is shown. A tool's or blueprint's card is what the person is confirming,
+// so it is whole.
 func cardDetail(kind string) int {
-	if kind == actSaveTool {
+	if kind == actSaveTool || kind == actSaveBlueprint {
 		return 4 * maxActionYAML // above anything a spec of maxActionYAML bytes can turn into
 	}
 	return 8 << 10
@@ -90,6 +91,7 @@ func (s *Server) lookupPrepareAction(ctx context.Context, raw json.RawMessage) (
 		Team        string          `json:"team"`
 		Goal        string          `json:"goal"`
 		Tool        string          `json:"tool"`
+		Blueprint   string          `json:"blueprint"`
 	}
 	if err := decodeArgs(raw, &a); err != nil {
 		return "", err
@@ -156,6 +158,10 @@ func (s *Server) lookupPrepareAction(ctx context.Context, raw json.RawMessage) (
 		if err := s.prepareRunTeam(ctx, t.p, a.Team, a.Goal, &act); err != nil {
 			return "", err
 		}
+	case actSaveBlueprint:
+		if err := s.prepareSaveBlueprint(ctx, a.Blueprint, a.Spec, &act); err != nil {
+			return "", err
+		}
 	case actSaveTool:
 		if err := s.prepareSaveTool(ctx, t.p, a.Tool, a.Spec, &act); err != nil {
 			return "", err
@@ -165,7 +171,7 @@ func (s *Server) lookupPrepareAction(ctx context.Context, raw json.RawMessage) (
 			return "", err
 		}
 	default:
-		return "", errors.New(`action must be "save_pipeline", "run_pipeline", "save_skill", "save_agent", "save_workflow", "run_workflow", "run_team", "save_tool", "save_memory", "install_engine", "turn_on_sandbox" or "allow_aws_changes"`)
+		return "", errors.New(`action must be "save_pipeline", "run_pipeline", "save_skill", "save_agent", "save_workflow", "run_workflow", "run_team", "save_tool", "save_blueprint", "save_memory", "install_engine", "turn_on_sandbox" or "allow_aws_changes"`)
 	}
 	// The same card twice is one card: if the person already has this one waiting, show that one again. A changed version
 	// of a waiting card replaces it, so they are never asked to choose between two cards for one thing.
@@ -243,6 +249,18 @@ func pipelineEffects(text string) []string {
 	return out
 }
 
+// newThingName tells apart cards that each make something new and so have no id yet.
+func newThingName(a AssistAction) string {
+	if a.Pipeline != "" || a.Kind != actSaveTool && a.Kind != actSaveBlueprint {
+		return ""
+	}
+	var spec struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(a.Spec, &spec)
+	return spec.Name
+}
+
 // waitingCardFor is the person's card that is still waiting and is for the same thing as act: the same kind of action on
 // the same pipeline, skill, agent or workflow.
 func (s *Server) waitingCardFor(ctx context.Context, owner string, act AssistAction) (AssistAction, bool) {
@@ -252,7 +270,7 @@ func (s *Server) waitingCardFor(ctx context.Context, owner string, act AssistAct
 	}
 	all, _ := docstore.Decode[AssistAction](docs)
 	for _, a := range all {
-		if a.Owner == owner && a.Status == actPending && time.Now().Before(a.Expires) && a.Kind == act.Kind && a.Pipeline == act.Pipeline {
+		if a.Owner == owner && a.Status == actPending && time.Now().Before(a.Expires) && a.Kind == act.Kind && a.Pipeline == act.Pipeline && newThingName(a) == newThingName(act) {
 			return a, true
 		}
 	}
@@ -353,6 +371,8 @@ func (s *Server) performAction(ctx context.Context, p Principal, ip string, a As
 		return s.doRunWorkflow(ctx, p, a)
 	case actRunTeam:
 		return s.doRunTeam(ctx, p, ip, a)
+	case actSaveBlueprint:
+		return s.doSaveBlueprint(ctx, p, ip, a)
 	case actSaveTool:
 		return s.doSaveTool(ctx, p, ip, a)
 	case actInstallEngine:

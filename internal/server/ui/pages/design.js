@@ -10,7 +10,7 @@ import { flowPath } from '../lib/flow.js';
 import { guardrailList } from '../lib/guardrails.js';
 import {
   addTemplateBlock,
-  BLOCK_W, BLOCK_H, FARGATE, LOG_DAYS, autoLayout, addBlock, removeBlock, updateBlock, moveBlock, linkTargets,
+  BLOCK_W, BLOCK_H, FARGATE, LOG_DAYS, addBlock, removeBlock, updateBlock, moveBlock, linkTargets,
   addLink, removeLink, toBody, linkPath, linkPorts, bounds, fit, explainError, planByBlock, planState, planWords, placeNew, flowOf,
 } from '../lib/canvas.js';
 
@@ -54,7 +54,7 @@ export async function designPage({ params }) {
   const kindInfo = (b) => KINDS[b.kind] || (b.kind === 'template' ? { label: 'Template', tech: templates[b.template]?.title || b.template, icon: templates[b.template]?.icon || 'layers' } : { label: b.kind, tech: '' });
 
   let revision = saved.revision;
-  let bp = autoLayout({ name: saved.name, description: saved.description || '', target: saved.target, blocks: saved.blocks, links: saved.links });
+  let bp = placeNew({ name: saved.name, description: saved.description || '', target: saved.target, blocks: saved.blocks, links: saved.links });
   let clean = JSON.stringify(bp), selected = '', problem = '', checks = saved.checks, checkTimer = 0, checkSeq = 0;
   const dirty = () => JSON.stringify(bp) !== clean;
 
@@ -465,7 +465,7 @@ export async function designPage({ params }) {
         try {
           const r = await post(base + '/image', { image: img.image, revision });
           saved = r; revision = r.revision; checks = r.checks;
-          bp = autoLayout({ name: r.name, description: r.description || '', target: r.target, blocks: r.blocks, links: r.links });
+          bp = placeNew({ name: r.name, description: r.description || '', target: r.target, blocks: r.blocks, links: r.links });
           clean = JSON.stringify(bp); problem = '';
           close();
           draw(); drawInspector(); drawSide(); drawBar();
