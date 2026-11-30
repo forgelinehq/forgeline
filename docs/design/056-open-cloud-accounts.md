@@ -1,7 +1,7 @@
 # 056: Open cloud accounts: create freely, tell the administrators, stop at destruction
 
-Status: **accepted 2026-11-29**, including the three recommendations under "Also decided". Steps 1 and 2 are built; steps 3
-and 4 are not, so no account is open yet. It
+Status: **accepted 2026-11-29**, including the three recommendations under "Also decided". Steps 1, 2 and 3 are built; step 4
+is not, so no account is open yet. It
 changes a rule of note 006 and of CLAUDE.md for accounts an administrator opens.
 
 ## What the maintainer asked for
@@ -78,7 +78,12 @@ Blueprints and runbooks keep their own approval, unchanged, in the first version
    filed before is not applied (ask for it again).
 2. The classifier, tested against every operation it places. **Built 2026-11-29** (`console_aws_kind.go`: read, ordinary,
    notable, destructive; anything unplaced is destructive). **Not wired in yet:** nothing uses it, so behaviour is unchanged.
-3. Notifications and the webhook.
+3. Notifications and the webhook. **Built 2026-11-30** (`console_notify.go`): a notice is stored with who, what, account,
+   region, kind and status; `raise` writes it **before** the chat message and before the caller's command, and returns an
+   error (so the command must not run) if it cannot be written; a message that fails is kept as `undelivered` with a reason
+   that never carries the address. The chat address is an internal vault secret; it must be `https://`, and the client
+   refuses private and reserved addresses. Each administrator has their own unread count; Home shows unseen changes.
+   **Nothing raises a notice yet:** step 4 does.
 4. The open level, granted developers, running without asking, and the typed confirmation. Last, so nothing runs
    freely before it can be classified and reported.
 

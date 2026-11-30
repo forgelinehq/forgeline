@@ -56,6 +56,18 @@ export function buildInbox(src, me) {
       detail: i.summary || 'Open it to see what to do', href: '/integrations/' + encodeURIComponent(i.id), at: i.tested_at || null });
   }
 
+  // Alerts about changes people made (design note 056): administrators only, and only the ones they have not seen.
+  if (admin) {
+    const fresh = ((src.notices && src.notices.notices) || []).filter(n => !(n.read_by || []).includes(me.name));
+    const destroyed = fresh.filter(n => n.kind === 'destructive');
+    if (fresh.length) {
+      items.push({ key: 'notices', rank: destroyed.length ? 1 : 2, tone: destroyed.length ? 'bad' : 'warn',
+        title: fresh.length === 1 ? '1 change you have not seen' : fresh.length + ' changes you have not seen',
+        detail: (destroyed.length ? destroyed.length + ' destructive · ' : '') + fresh[0].who + ': ' + fresh[0].what,
+        href: '/notifications', at: fresh[0].time });
+    }
+  }
+
   // Most urgent first; within a rank, newest first; the key keeps the order stable.
   return items.sort((a, b) => a.rank - b.rank || String(b.at || '').localeCompare(String(a.at || '')) || a.key.localeCompare(b.key));
 }

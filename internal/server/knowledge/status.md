@@ -26,7 +26,7 @@ Everything below is built and tested with the race detector, and the console in 
 | Operations | Runbooks: reviewed scripts run on servers through SSM, every fix approved by a different administrator; a CloudWatch alarm can start a workflow |
 | Agent sharing | Download an agent as a bundle or a Docker Agent file, import a bundle, push to a registry after approval |
 | Library | Ready-made agents, skills, teams, tools (MCP servers), guardrail packs and environment templates, installed as versions you can review |
-| People and security | Roles, single sign-on with OpenID Connect, approval rules, an audit log with export and retention that records every secret grant, secrets that are write-only and masked |
+| People and security | Roles, single sign-on with OpenID Connect, approval rules, an audit log with export and retention that records every secret grant, a Notifications list with a Slack or Teams alert address (nothing raises one until open accounts, note 056 step 4), secrets that are write-only and masked |
 | Docs | This site, with search, a Markdown copy of each page and `llms.txt` |
 
 ## Checked on real services

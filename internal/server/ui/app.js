@@ -24,6 +24,7 @@ import { integrationsHubPage } from './pages/integrations_hub.js';
 import { secretsPage } from './pages/secrets.js';
 import { peoplePage } from './pages/people.js';
 import { auditPage } from './pages/audit.js';
+import { notificationsPage } from './pages/notifications.js';
 import { accountPage } from './pages/account.js';
 import { memoryPage } from './pages/memory.js';
 import { assistantButton } from './lib/assistant.js';
@@ -316,6 +317,7 @@ async function boot() {
     route('/approval-rules', guard('developer', approvalRulesPage));
     route('/resource-types', guard('developer', resourceTypesPage));
     route('/policy-packs', guard('developer', policyPacksPage));
+    route('/notifications', guard('admin', notificationsPage));
     route('/audit', guard('admin', auditPage));
     route('/account', guard('viewer', accountPage));
   }

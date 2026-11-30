@@ -51,6 +51,7 @@ export const SPACES = [
     { path: '/approval-rules', label: 'Approval rules', icon: 'approval', min: 'developer' },
     { path: '/policy-packs', label: 'Policy packs', icon: 'policy', min: 'developer' },
     { path: '/resource-types', label: 'Resource types', icon: 'resource', min: 'developer' },
+    { path: '/notifications', label: 'Notifications', icon: 'alert', min: 'admin' },
     { path: '/audit', label: 'Audit log', icon: 'audit', min: 'admin' },
   ] },
 ];

@@ -21,15 +21,16 @@ export async function overviewPage() {
   // inbox then says less, never something wrong.
   async function loadExtra() {
     const dev = atLeast(session.role, 'developer');
-    const [proposals, changes, findings, scans, integrations, agents] = await Promise.all([
+    const [proposals, changes, findings, scans, integrations, agents, notices] = await Promise.all([
       get('/v1/ai/proposals').catch(() => null),
       get('/v1/cloud/changes').catch(() => null),
       get('/v1/guard/findings').catch(() => null),
       get('/v1/guard/scans').catch(() => null),
       dev ? get('/v1/integrations').catch(() => null) : null,
       dev ? get('/v1/ai/agents').catch(() => null) : null,
+      session.role === 'admin' ? get('/v1/notifications').catch(() => null) : null,
     ]);
-    extra = { proposals: proposals?.proposals, changes: changes?.changes, findings, scans, integrations, agents: agents?.agents };
+    extra = { proposals: proposals?.proposals, changes: changes?.changes, findings, scans, integrations, agents: agents?.agents, notices };
   }
 
   async function load() {
