@@ -59,6 +59,17 @@ eq('only open high and critical findings', a.filter(i => i.key.startsWith('findi
 eq('a critical finding is bad, a high one a warning', [a.find(i => i.key === 'finding:f2').tone, a.find(i => i.key === 'finding:f1').tone], ['bad', 'warn']);
 eq('a connection that needs attention', a.filter(i => i.key.startsWith('integration:')).map(i => i.href), ['/integrations/kubernetes']);
 
+// Alerts about changes (note 056): administrators only, unseen only, destructive ones louder.
+const note = (id, kind, readBy) => ({ id, kind, who: 'dev1', what: 'ec2 TerminateInstances i-1', time: '2026-11-30T10:0' + id + ':00Z', read_by: readBy || [] });
+const nb = (notices, role, name) => buildInbox({ notices: { notices } }, { name: name || 'ada', role }).filter(i => i.key === 'notices');
+eq('an administrator sees unseen changes as one item', nb([note(1, 'notable'), note(2, 'notable')], 'admin').map(i => [i.title, i.tone, i.href]), [['2 changes you have not seen', 'warn', '/notifications']]);
+eq('one unseen change is worded for one', nb([note(1, 'notable')], 'admin').map(i => i.title), ['1 change you have not seen']);
+eq('a destructive change makes it bad and counts it', nb([note(1, 'destructive'), note(2, 'notable')], 'admin').map(i => [i.tone, i.detail.startsWith('1 destructive')]), [['bad', true]]);
+eq('destructive ranks with broken things, others below them', [nb([note(1, 'destructive')], 'admin')[0].rank, nb([note(1, 'notable')], 'admin')[0].rank], [1, 2]);
+eq('seen by this person is left out', nb([note(1, 'notable', ['ada'])], 'admin'), []);
+eq('seen by someone else still counts', nb([note(1, 'notable', ['bo'])], 'admin').length, 1);
+eq('a developer is not shown them', nb([note(1, 'notable')], 'developer'), []);
+
 // Order: things you can act on, then critical and broken things, then high findings, then waiting.
 eq('ranks never go down the list', a.every((i, n) => n === 0 || a[n - 1].rank <= i.rank), true);
 eq('first is an approval, last is waiting', [a[0].tone, a[a.length - 1].tone], ['act', 'wait']);
@@ -99,7 +110,7 @@ eq('a space links to its first tab the role may open', spacesFor('developer').ma
 eq('a viewer\'s Cloud opens the map, the one tab they may open', spacesFor('viewer').find(s => s.id === 'cloud').path, '/map');
 eq('a viewer sees only the Delivery tabs they may open', tabsFor(SPACES.find(s => s.id === 'delivery'), 'viewer').map(t => t.label), ['Pipelines']);
 eq('agents and workflows are spaces of their own', [tabsFor(SPACES.find(s => s.id === 'agents'), 'developer').map(t => t.label), tabsFor(SPACES.find(s => s.id === 'workflows'), 'developer').map(t => t.label)], [['Agents', 'Teams', 'Runs and traces', 'Evals', 'Tools', 'Library', 'Usage and budgets'], ['Workflows', 'Schedules']]);
-eq('security holds findings, rules and the audit log; only administrators see the log', [tabsFor(SPACES.find(s => s.id === 'security'), 'admin').map(t => t.label), tabsFor(SPACES.find(s => s.id === 'security'), 'developer').map(t => t.label).includes('Audit log')], [['Findings', 'Approval rules', 'Policy packs', 'Resource types', 'Audit log'], false]);
+eq('security holds findings, rules and the audit log; only administrators see the log', [tabsFor(SPACES.find(s => s.id === 'security'), 'admin').map(t => t.label), tabsFor(SPACES.find(s => s.id === 'security'), 'developer').map(t => t.label).includes('Audit log')], [['Findings', 'Approval rules', 'Policy packs', 'Resource types', 'Notifications', 'Audit log'], false]);
 eq('every tab has an icon', SPACES.every(s => s.icon && s.tabs.every(t => t.icon)), true);
 eq('cloud has the canvas first', tabsFor(SPACES.find(s => s.id === 'cloud'), 'developer').map(t => t.label), ['Canvas', 'Environments', 'Blueprints', 'Resources', 'Map']);
 eq('planned tabs have no path', SPACES.every(s => s.tabs.every(t => !t.planned || !t.path)), true);

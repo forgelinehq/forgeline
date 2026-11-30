@@ -285,8 +285,8 @@ do something else meanwhile.
 5. **Agent Studio**, the rest of note 045: unsaved drafts and model comparison in the builder, publishing (agent keys, MCP
    tool, A2A card), code mode in a local sandbox.
 6. **Assistant**, open items of notes 052 and 053: a host shell mode and a microVM. Since 2026-11-29: tools the assistant
-   writes (note 055, built), blueprints from chat (note 035), and open cloud accounts (note 056): steps 3 (admin alerts)
-   and 4 (the open level) are next.
+   writes (note 055, built), blueprints from chat (note 035), and open cloud accounts (note 056): step 3 (admin alerts, built 2026-11-30)
+   and step 4 (the open level) is next.
 7. **M4 security gates**: scanner steps in pipelines, SARIF findings, expiring waivers, SBOM and signing. Needs a design
    note first.
 8. **Later:** audit forwarding to a SIEM with tamper evidence, a lead agent that hands out work, cost estimates, source
