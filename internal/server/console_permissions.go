@@ -57,6 +57,9 @@ type permissionsDoc struct {
 	// OwnApproval holds the accounts an administrator marked "allow with my own approval", by account id. An account not
 	// listed is protected: a change to it is a proposal that a different administrator approves.
 	OwnApproval map[string]bool `json:"own_approval,omitempty"`
+	// Open holds the accounts an administrator opened (note 056): account id to the ids of the developers granted on it.
+	// Administrators may always change an open account. Open wins over OwnApproval.
+	Open map[string][]string `json:"open,omitempty"`
 	// AutopilotOff is an administrator turning autopilot off for everyone (note 052).
 	AutopilotOff bool `json:"autopilot_off,omitempty"`
 }
@@ -167,6 +170,8 @@ func alwaysPattern(command string) string {
 	return "aws " + toks[1] + " " + toks[2] + " *"
 }
 
+func (d permissionsDoc) openFlag(id string) bool { _, ok := d.Open[id]; return ok }
+
 // ownApproval says whether an account lets a person change it with their own approval.
 func (s *Server) ownApproval(ctx context.Context, account string) bool {
 	if account == "" {
@@ -225,9 +230,11 @@ func (s *Server) askPermission(ctx context.Context, p Principal, req permRequest
 // --- the API ---
 
 type permAccountJSON struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	OwnApproval bool   `json:"own_approval"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	OwnApproval bool     `json:"own_approval"`
+	Open        bool     `json:"open"`
+	Developers  []string `json:"developers,omitempty"`
 }
 
 func (s *Server) handleGetPermissions(w http.ResponseWriter, r *http.Request) {
@@ -243,10 +250,10 @@ func (s *Server) handleGetPermissions(w http.ResponseWriter, r *http.Request) {
 			rules = append(rules, x)
 		}
 	}
-	accts := []permAccountJSON{{ID: primaryAccount, Name: "Primary connection", OwnApproval: d.OwnApproval[primaryAccount]}}
+	accts := []permAccountJSON{{ID: primaryAccount, Name: "Primary connection", OwnApproval: d.OwnApproval[primaryAccount], Open: d.openFlag(primaryAccount), Developers: d.Open[primaryAccount]}}
 	if as, err := s.listAWSAccounts(ctx); err == nil {
 		for _, a := range as {
-			accts = append(accts, permAccountJSON{ID: a.ID, Name: a.Name, OwnApproval: d.OwnApproval[a.ID]})
+			accts = append(accts, permAccountJSON{ID: a.ID, Name: a.Name, OwnApproval: d.OwnApproval[a.ID], Open: d.openFlag(a.ID), Developers: d.Open[a.ID]})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"rules": rules, "accounts": accts, "role": p.Role})

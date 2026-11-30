@@ -32,16 +32,32 @@ export async function assistantPermissionsPage() {
 }
 
 function accountsCard(accounts, admin, reload) {
+  const level = a => a.open ? ['ok', 'open'] : a.own_approval ? ['ok', 'own approval'] : ['idle', 'protected'];
+  const say = a => a.open
+    ? 'Open: administrators' + (a.developers && a.developers.length ? ' and ' + a.developers.join(', ') : ' and any developer you grant') + ' change it without approval. Destructive changes need the resource name typed, and administrators are told.'
+    : a.own_approval ? 'The assistant may change it after a person approves the exact command in the chat.' : 'Protected: changes are proposals.';
+  const send = async (a, body, ok) => {
+    try { await put('/v1/assistant/permissions/accounts/' + encodeURIComponent(a.id) + '/open', body); toast(ok, 'ok'); } catch (e) { toast(e.message, 'error'); }
+    reload();
+  };
   return h('section', { class: 'card card-pad mt-4', id: 'perm-accounts' },
     h('h2', { class: 'h-section mb-1' }, 'AWS accounts'),
-    h('p', { class: 'muted mb-3 text-sm' }, 'Protected is the default: a change to the account is a proposal that a different administrator approves. Mark an account for your own approval when it is yours to change (a sandbox, a personal account), and an administrator can then approve each change in the chat.'),
-    h('ul', { class: 'divide-y divide-slate-200 dark:divide-slate-800' }, accounts.map(a => h('li', { class: 'flex flex-wrap items-center justify-between gap-3 py-2.5', 'data-account': a.id },
-      h('div', {}, h('div', { class: 'font-medium' }, a.name), h('div', { class: 'muted text-xs' }, a.own_approval ? 'The assistant may change it after a person approves the exact command in the chat.' : 'Protected: changes are proposals.')),
-      h('div', { class: 'flex items-center gap-2' }, pill(a.own_approval ? 'ok' : 'idle', a.own_approval ? 'own approval' : 'protected'),
-        admin ? h('button', { type: 'button', class: 'btn-secondary btn-sm', 'data-toggle-account': a.id, onclick: async () => {
-          try { await put('/v1/assistant/permissions/accounts/' + encodeURIComponent(a.id), { own_approval: !a.own_approval }); toast(a.own_approval ? 'Protected again.' : 'The assistant may now change it with your approval.', 'ok'); } catch (e) { toast(e.message, 'error'); }
-          reload();
-        } }, a.own_approval ? 'Protect it' : 'Allow my own approval') : null)))));
+    h('p', { class: 'muted mb-3 text-sm' }, 'Protected is the default: a change to the account is a proposal that a different administrator approves. Mark an account for your own approval when it is yours to change (a sandbox, a personal account), and an administrator can then approve each change in the chat. Open an account when the people who work in it should not be held up: administrators, and developers you name, change it without approval; destructive changes need the resource name typed, and administrators see what happened under Security → Notifications. What the AWS role allows is still the limit, and a production account should stay protected.'),
+    h('ul', { class: 'divide-y divide-slate-200 dark:divide-slate-800' }, accounts.map(a => {
+      const devs = h('input', { class: 'input w-56 text-sm', 'data-developers': a.id, value: (a.developers || []).join(', '), placeholder: 'developers, by username', 'aria-label': 'Developers who may change ' + a.name, spellcheck: 'false' });
+      const names = () => devs.value.split(/[,\s]+/).filter(Boolean);
+      return h('li', { class: 'flex flex-wrap items-center justify-between gap-3 py-2.5', 'data-account': a.id },
+        h('div', {}, h('div', { class: 'font-medium' }, a.name), h('div', { class: 'muted text-xs' }, say(a))),
+        h('div', { class: 'flex flex-wrap items-center gap-2' }, pill(level(a)[0], level(a)[1]),
+          admin && !a.open ? h('button', { type: 'button', class: 'btn-secondary btn-sm', 'data-toggle-account': a.id, onclick: async () => {
+            try { await put('/v1/assistant/permissions/accounts/' + encodeURIComponent(a.id), { own_approval: !a.own_approval }); toast(a.own_approval ? 'Protected again.' : 'The assistant may now change it with your approval.', 'ok'); } catch (e) { toast(e.message, 'error'); }
+            reload();
+          } }, a.own_approval ? 'Protect it' : 'Allow my own approval') : null,
+          admin ? devs : null,
+          admin && !a.open ? h('button', { type: 'button', class: 'btn-secondary btn-sm', 'data-open-account': a.id, onclick: () => send(a, { open: true, developers: names() }, 'Open: changes there no longer wait for approval.') }, 'Open it') : null,
+          admin && a.open ? h('button', { type: 'button', class: 'btn-secondary btn-sm', 'data-save-open': a.id, onclick: () => send(a, { open: true, developers: names() }, 'Saved.') }, 'Save developers') : null,
+          admin && a.open ? h('button', { type: 'button', class: 'btn-secondary btn-sm', 'data-close-account': a.id, onclick: () => send(a, { open: false }, 'Protected again.') }, 'Protect it') : null));
+    })));
 }
 
 function rulesCard(rules, admin, reload) {

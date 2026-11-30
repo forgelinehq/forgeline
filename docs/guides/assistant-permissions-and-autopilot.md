@@ -26,7 +26,8 @@ approve it anyway. Every other account stays on the normal path: a proposal that
 | Action | Minimum role | Extra rule |
 | --- | --- | --- |
 | Approve an AWS change the assistant asks for | Administrator | Only in the chat with you present, and only on an account marked **allow with my own approval** |
-| Mark an account "allow with my own approval" | Administrator | Every account is protected by default |
+| Mark an account "allow with my own approval", or open it, and choose the developers who may change an open account | Administrator | Every account is protected by default |
+| Change an **open** account with the assistant | Administrator, or a developer an administrator granted on that account | Only in the chat; an agent or a background run never does. Developers never run `iam`, `organizations`, `account`, `sso-admin`, `identitystore` or `sts` changes, or turn off CloudTrail or Config: those are proposals an administrator runs |
 | Add, see or remove your own rules | Developer | Up to 100 for you |
 | Add or remove an organisation rule | Administrator | Up to 100 for the organisation |
 | Switch autopilot on or off in a conversation | Developer | |
@@ -54,6 +55,22 @@ address after `--queue-url`.
 With the [AWS MCP Server](connect-aws.md) on, the primary account is otherwise reached only through that server, whose
 scripts here only read. So marking the primary connection also lets an **administrator in the chat** use the AWS command
 line on it, for reads and for changes you approve. Developers, agents and background runs still cannot.
+
+### Open accounts
+
+An administrator can **open** an account under **Settings → AI → Assistant permissions**, and name the developers who may
+change it as well. On an open account the assistant changes things for those people **without asking each time**:
+
+| Kind of change | What happens |
+| --- | --- |
+| Creating, tagging, starting, adjusting | Runs, and is in the audit log |
+| Worth knowing: permissions and policies, anything opened to the internet, large sizes | Runs, and administrators are told under **Security → Notifications** (and in chat, if a chat address is set) |
+| Destructive: delete, terminate, remove, stop a protection or a log, empty | You type the name of each resource (or how many, when there are more than three) before it runs; administrators are told, and the notice is written before the command runs. If it cannot be written, it does not run |
+
+Anything Forgeline cannot place is treated as destructive. Autopilot never types a name for you. A rule an administrator
+wrote to forbid a command still holds. Opening an account does not change what the AWS role allows: give it a role that
+allows only what its people may do, and keep production protected. Changes made in the AWS console or by a pipeline's own
+credentials are not captured.
 
 ### Rules
 
@@ -114,7 +131,7 @@ On 2026-11-27 (main at `487f373`) the settings page, its roles and the account l
 
 | Symptom | Likely cause |
 | --- | --- |
-| A developer is told to propose the change | Only an administrator can have the assistant change AWS. |
+| A developer is told to propose the change | Only an administrator can have the assistant change a protected or own-approval account. On an open account the developer must be granted on it. |
 | The change becomes a proposal, not a card | The account is protected, not marked **allow with my own approval**. |
 | It still asks under autopilot | It is one of the things autopilot never approves (see the table), or the sandbox is off and the command is the agent's own. |
 | The change is refused | The service is switched off or Look only under Connections → AWS, or a rule denies it. |
