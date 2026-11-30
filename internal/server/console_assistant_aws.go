@@ -235,7 +235,7 @@ func badAWSValue(v string) bool {
 	return false
 }
 
-func (s *Server) lookupCallAWS(ctx context.Context, raw json.RawMessage) (string, error) {
+func (s *Server) lookupCallAWS(ctx context.Context, raw json.RawMessage) (_ string, runErr error) {
 	var a struct {
 		Command string `json:"cli_command"`
 		Account string `json:"account"`
@@ -258,14 +258,19 @@ func (s *Server) lookupCallAWS(ctx context.Context, raw json.RawMessage) (string
 		st.Region = region
 	}
 	if change {
-		if err := s.permitChange(ctx, a.Account, args, st.Region); err != nil {
+		d, err := s.permitChange(ctx, a.Account, args, st.Region)
+		if err != nil {
 			return "", err
+		}
+		if d != nil {
+			defer func() { d(runErr) }()
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, awsCallTime)
 	defer cancel()
 	out, err := s.aws(ctx, st, args...)
 	if err != nil {
+		runErr = err
 		return "", err
 	}
 	text := strings.TrimSpace(string(out))
@@ -323,7 +328,8 @@ func isCLIChange(c lookupCall) bool {
 
 // permitChange decides whether the assistant may make this change as the person who is chatting (design note 052).
 // Everything it refuses here is said plainly, so the person can fix the cause or use the proposal route.
-func (s *Server) permitChange(ctx context.Context, account string, args []string, region string) error {
+// The function it returns, when not nil, is called when the command has ended (open accounts settle their notice).
+func (s *Server) permitChange(ctx context.Context, account string, args []string, region string) (func(error), error) {
 	p := principalFrom(ctx)
 	command := "aws " + strings.Join(args, " ")
 	// Rules are about the command; the person, and the log, are also told where it runs.
@@ -335,32 +341,38 @@ func (s *Server) permitChange(ctx context.Context, account string, args []string
 		_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, "refused: "+truncate(shown, 300)+": "+msg, false)
 		return errors.New(msg)
 	}
+	if scopeFrom(ctx) != nil {
+		return nil, refuse("an agent cannot change anything this way; propose the change (propose_aws_change) and a person approves it")
+	}
+	if open, may := s.openAccess(ctx, account, p); open && may {
+		return s.permitOpenChange(ctx, p, account, args, region, shown, refuse)
+	} else if open && !p.Role.AtLeast(authn.Admin) {
+		return nil, refuse("this account is open to administrators and the developers an administrator grants; you are not granted, so propose the change (propose_aws_change)")
+	}
 	switch {
-	case scopeFrom(ctx) != nil:
-		return refuse("an agent cannot change anything this way; propose the change (propose_aws_change) and a person approves it")
 	case !p.Role.AtLeast(authn.Admin):
-		return refuse("changing AWS needs an administrator; propose the change (propose_aws_change) for one to approve")
+		return nil, refuse("changing AWS needs an administrator; propose the change (propose_aws_change) for one to approve")
 	case !s.ownApproval(ctx, account):
-		return refuse("this account is protected: a change to it is a proposal (propose_aws_change) that a different administrator approves. An administrator can mark it \"allow with my own approval\" under Settings › Assistant permissions")
+		return nil, refuse("this account is protected: a change to it is a proposal (propose_aws_change) that a different administrator approves. An administrator can mark it \"allow with my own approval\" under Settings › Assistant permissions")
 	}
 	d, err := s.loadPermissions(ctx)
 	if err != nil {
-		return refuse("the permission rules could not be read, so nothing is changed until they can")
+		return nil, refuse("the permission rules could not be read, so nothing is changed until they can")
 	}
 	dec := d.decide(p, permToolAWS, command)
 	switch dec.Effect {
 	case permDeny:
-		return refuse(dec.Why)
+		return nil, refuse(dec.Why)
 	case permAllow:
 		_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, "allowed by rule: "+truncate(shown, 300), true)
-		return nil
+		return nil, nil
 	}
 	if awsChangeEligible(dec, command) && s.autopilotApproves(ctx, p, gateRequest{Kind: gateAWSChange, Tool: "call_aws", Detail: shown, Account: account}) {
-		return nil
+		return nil, nil
 	}
 	ask := permAskerFrom(ctx)
 	if ask == nil {
-		return refuse("this change needs the person's approval and nobody is here to give it; ask in the chat, or propose it")
+		return nil, refuse("this change needs the person's approval and nobody is here to give it; ask in the chat, or propose it")
 	}
 	choice, err := ask(permRequest{Tool: "call_aws", Command: shown, Account: account, Why: dec.Why, Pattern: alwaysPattern(command), Note: true})
 	if err != nil || choice == decisionDenied {
@@ -368,17 +380,17 @@ func (s *Server) permitChange(ctx context.Context, account string, args []string
 		if err != nil {
 			msg = err.Error()
 		}
-		return refuse(msg)
+		return nil, refuse(msg)
 	}
 	if choice == decisionAlways {
 		if pat := alwaysPattern(command); pat != "" {
 			if err := s.addAlwaysRule(ctx, p, pat); err != nil {
-				return refuse("it was not run, because the rule could not be saved: " + err.Error())
+				return nil, refuse("it was not run, because the rule could not be saved: " + err.Error())
 			}
 		}
 	}
 	_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, map[string]string{decisionOnce: "approved once", decisionAlways: "approved, and always allowed for this kind"}[choice]+": "+truncate(shown, 300), true)
-	return nil
+	return nil, nil
 }
 
 // addAlwaysRule records "always allow this kind" as the person's own rule, which they can see and remove.

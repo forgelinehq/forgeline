@@ -334,6 +334,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/assistant/permissions/rules", s.requireRole(authn.Developer, s.handleAddPermissionRule))
 	mux.Handle("DELETE /v1/assistant/permissions/rules/{id}", s.requireRole(authn.Developer, s.handleDeletePermissionRule))
 	mux.Handle("PUT /v1/assistant/permissions/accounts/{id}", s.requireRole(authn.Admin, s.handlePutPermissionAccount))
+	mux.Handle("PUT /v1/assistant/permissions/accounts/{id}/open", s.requireRole(authn.Admin, s.handlePutAccountOpen))
 	mux.Handle("GET /v1/integrations/aws/mcp", s.requireRole(authn.Admin, s.handleGetAWSMCP))
 	mux.Handle("PUT /v1/integrations/aws/mcp", s.requireRole(authn.Admin, s.handlePutAWSMCP))
 	mux.Handle("GET /v1/ai/proposals", s.requireRole(authn.Viewer, s.handleListProposals))
