@@ -31,7 +31,9 @@ jobs:
           # Only the newest green commit is published: a slower, older run must not replace a newer edge.
           newest=$(git ls-remote origin refs/heads/main | cut -f1)
           [ "$newest" = "$(git rev-parse HEAD)" ] || { echo "main has moved on; not publishing $(git rev-parse --short HEAD)"; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; }
-          VERSION="$(git describe --tags --always)"
+          # Only version tags count: the rolling `edge` tag is also an ancestor, and would be named instead.
+          VERSION="$(git describe --tags --match 'v[0-9]*' --always)"
+          case "$VERSION" in v[0-9]*) ;; *) echo "not a version: $VERSION"; exit 1;; esac
           mkdir dist
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             os="${target%/*}"; arch="${target#*/}"

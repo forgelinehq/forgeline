@@ -129,7 +129,7 @@ install_source() {
   need git
   ensure_go
   say "Building Forgeline from $here with $("$GO" version | cut -d' ' -f3)..."
-  ver=$(cd "$here" && git describe --tags --always --dirty 2>/dev/null || echo 0.0.0-dev)
+  ver=$(cd "$here" && git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo 0.0.0-dev)
   (cd "$here" && "$GO" build -ldflags "-X github.com/forgelinehq/forgeline/internal/version.Version=$ver" -o "$DIR/bin/forgeline.new" ./cmd/forgeline) || die "the build failed"
   mv "$DIR/bin/forgeline.new" "$DIR/bin/forgeline"
 }
