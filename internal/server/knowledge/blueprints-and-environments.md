@@ -31,7 +31,7 @@ the checks, the code and what exists afterwards.
 | Delete a blueprint | Developer | Only its author or an administrator |
 | Read the generated OpenTofu code | Developer | |
 | See Resources and run **Check against AWS** | Developer | A read only |
-| Ask for an environment | Developer | Starts at once only if the self-service policy allows; otherwise a different administrator approves. A request made by the assistant, an agent or a workflow is never self-service |
+| Ask for an environment | Developer | Starts at once only if the self-service policy allows; otherwise an administrator approves. A request made by the assistant, an agent or a workflow is never self-service |
 | Extend or delete an environment | Developer | Its owner or an administrator. An environment can be extended 3 times, up to 24 hours each |
 | Set the environment self-service policy | Administrator | |
 | Add policy packs, allow resource types | Administrator | Developers can read them |
@@ -43,7 +43,7 @@ the checks, the code and what exists afterwards.
 2. The blueprint page says in plain words what it means: what is open to the internet, whether data is kept, how long
    logs are kept. It also shows the OpenTofu code it generates (`main.tf.json`, the AWS provider pinned to `~> 6.72`).
 3. A preview runs the code through `tofu plan`. The [guardrails](#guardrails) check the result.
-4. After a different administrator approves (in **Home → Approvals**), the plan is applied and the blueprint appears
+4. After an administrator approves (in **Home → Approvals**), the plan is applied and the blueprint appears
    under **Cloud → Resources**.
 
 ![A blueprint: its blocks, how they connect, what it means, and the generated code below]({{ '/console/blueprints-blueprint.png' | relative_url }})
@@ -120,7 +120,7 @@ is 2)`.
 ## Security model
 
 - **Same approval as everything else.** A build, a removal and an environment outside the self-service policy are
-  cloud changes approved by a different administrator, who sees the exact preview.
+  cloud changes approved by an administrator, who sees the exact preview.
 - **Self-service is the one exception.** An environment inside an administrator's self-service policy starts without a
   second person, in the name of the policy, and is audited (`env.approve` by `policy:self-service`). Deleting when the
   time is up is always automatic.

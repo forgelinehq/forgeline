@@ -142,7 +142,7 @@ export function toolChoice(tool) {
   return {
     shown,
     options: [
-      { key: 'allow', label: 'Allow', enabled: !write, why: write ? 'A change is always a proposal that a different administrator approves, so it cannot be allowed to run on its own.' : '' },
+      { key: 'allow', label: 'Allow', enabled: !write, why: write ? 'A change is always a proposal that an administrator approves, so it cannot be allowed to run on its own.' : '' },
       { key: 'ask', label: 'Needs approval', enabled: true, why: write ? '' : 'A person present approves each call. Where nobody is present (an agent run, an MCP client) it is refused.' },
       { key: 'block', label: 'Blocked', enabled: true, why: '' },
     ],
@@ -192,7 +192,7 @@ export function defaultConnection(list, wanted) {
 export const SERVICE_LEVELS = [
   { key: 'off', label: 'Off', text: 'The AI cannot see it' },
   { key: 'read', label: 'Look only', text: 'The AI can read it, never propose a change' },
-  { key: 'change', label: 'Change, with approval', text: 'The AI can propose changes; a different administrator approves each one' },
+  { key: 'change', label: 'Change, with approval', text: 'The AI can propose changes; an administrator approves each one' },
 ];
 
 /** The body of PUT /v1/integrations/aws/services after setting one service to a level. */

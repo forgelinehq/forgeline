@@ -15,7 +15,7 @@ const STATE_WORDS = { present: 'all there', missing: 'something is missing', unc
 export async function builtPage() {
   const el = h('div', {});
   let checked = false;
-  const header = (busy) => pageHeader('Built by Forgeline', 'Everything Forgeline created and keeps in your cloud accounts, each through a change a different administrator approved.',
+  const header = (busy) => pageHeader('Built by Forgeline', 'Everything Forgeline created and keeps in your cloud accounts, each through a change an administrator approved.',
     h('button', { class: 'btn-secondary', type: 'button', id: 'built-check', disabled: !!busy, onclick: () => load(true) }, icon('refresh', 'size-4'), busy ? 'Checking…' : 'Check against AWS'));
 
   async function load(check) {

@@ -48,7 +48,7 @@ export function accessPane(it, admin, onChange, part) {
     view.services.forEach(x => counts[lvl(x)]++);
     return h('div', { id: 'access-services', class: 'space-y-3' },
       h('div', {}, h('div', { class: 'h-section mb-1' }, 'What the AI may do with each service'),
-        h('p', { class: 'muted text-xs' }, 'For the assistant, agents and AI tools. Off: they cannot see it. Look only: they can read it but never propose a change. Change, with approval: they can propose changes, and a different administrator approves each one. People always see everything in Cloud and Operations. '
+        h('p', { class: 'muted text-xs' }, 'For the assistant, agents and AI tools. Off: they cannot see it. Look only: they can read it but never propose a change. Change, with approval: they can propose changes, and an administrator approves each one. People always see everything in Cloud and Operations. '
           + (admin ? '' : 'Only administrators can change this.'))),
       h('div', { class: 'overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800' }, h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800' }, view.services.map(x => h('li', { class: 'flex flex-wrap items-center justify-between gap-3 px-4 py-3', 'data-service-row': x.id },
         h('div', { class: 'min-w-0' }, h('div', { class: 'text-sm ' + (lvl(x) === 'off' ? 'muted' : 'font-medium') }, x.label, h('span', { class: 'muted ml-2 font-normal' }, x.tech))),
@@ -81,7 +81,7 @@ export function accessPane(it, admin, onChange, part) {
     const blocked = view.tools.filter(t => t.level === 'block').length, asks = view.tools.filter(t => t.level === 'ask').length;
     return h('div', { class: 'space-y-4' },
       h('div', {}, h('div', { class: 'h-section mb-1' }, 'The ceiling for this connection'),
-        h('p', { class: 'muted text-xs' }, 'No agent, assistant or MCP client can use a blocked tool, whatever its own list says. A tool that needs approval asks the person in the assistant before each call, and is refused wherever nobody is present (an agent run, an MCP client). Changes are never Allow: they stay proposals that a different administrator approves. '
+        h('p', { class: 'muted text-xs' }, 'No agent, assistant or MCP client can use a blocked tool, whatever its own list says. A tool that needs approval asks the person in the assistant before each call, and is refused wherever nobody is present (an agent run, an MCP client). Changes are never Allow: they stay proposals that an administrator approves. '
           + (admin ? '' : 'Only administrators can change this.'))),
       h('div', { class: 'overflow-x-auto' }, h('table', { class: 'w-full text-sm' }, h('thead', {}, h('tr', { class: 'muted text-left text-xs uppercase' }, h('th', { class: 'pb-1 pr-3' }, 'Tool'), h('th', { class: 'pb-1 pr-3' }, 'Kind'), h('th', { class: 'pb-1' }, 'Access'))),
         h('tbody', { class: 'divide-y divide-slate-100 dark:divide-slate-800' }, view.tools.map(row)))),

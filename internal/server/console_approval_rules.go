@@ -136,7 +136,7 @@ func (s *Server) vote(ctx context.Context, kind, account string, high bool, vote
 	}
 	for _, v := range votes {
 		if v.By == who {
-			return votes, need, false, http.StatusConflict, fmt.Sprintf("you already approved this; it needs %d approvals from different administrators", need.Needed)
+			return votes, need, false, http.StatusConflict, fmt.Sprintf("you already approved this; it needs %d approvals from administrators", need.Needed)
 		}
 	}
 	out = append(append([]approvalVote{}, votes...), approvalVote{By: who, At: time.Now().UTC(), Note: truncate(strings.TrimSpace(note), 300)})

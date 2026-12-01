@@ -160,7 +160,7 @@ func TestConsoleUsageWords(t *testing.T) {
 // The assistant is told where things are, so it can answer "how do I…" about the newer pages. A page that moves
 // or is renamed should be changed here too.
 func TestAssistantKnowsWhereThingsAre(t *testing.T) {
-	for _, want := range []string{"Cloud › Canvas", "Preview changes", "Map", "Usage and budgets", "Security › Findings", "Approval rules", "different administrator approves", "Teams (teams of agents", "Workflows › Workflows", "Models and providers", "Missions", "search_docs"} {
+	for _, want := range []string{"Cloud › Canvas", "Preview changes", "Map", "Usage and budgets", "Security › Findings", "Approval rules", "administrator approves", "Teams (teams of agents", "Workflows › Workflows", "Models and providers", "Missions", "search_docs"} {
 		if !strings.Contains(assistantSystem, want) {
 			t.Errorf("the assistant's instructions do not mention %q", want)
 		}

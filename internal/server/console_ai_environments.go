@@ -146,5 +146,5 @@ func (s *Server) lookupRequestEnv(ctx context.Context, raw json.RawMessage) (str
 	if sink, ok := ctx.Value(lookupSinkKey{}).(*lookupSink); ok {
 		sink.environments = append(sink.environments, e.ID)
 	}
-	return fmt.Sprintf("Environment %q (id %s) requested: %s for %d hours, about $%.2f a month while it lives. Nothing exists yet. A different administrator must approve the request in the console under Environments (or Infrastructure → Cloud changes); tell the person that.", e.Name, e.ID, spec.Kind, e.TTLHours, e.MonthlyUSD), nil
+	return fmt.Sprintf("Environment %q (id %s) requested: %s for %d hours, about $%.2f a month while it lives. Nothing exists yet. An administrator must approve the request in the console under Environments (or Infrastructure → Cloud changes); tell the person that.", e.Name, e.ID, spec.Kind, e.TTLHours, e.MonthlyUSD), nil
 }

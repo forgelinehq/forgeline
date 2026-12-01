@@ -69,7 +69,7 @@ export async function agentBuilderPage({ params }) {
       part('MCP servers', mcp.length ? 'Read-only tools from connected MCP servers' : data.tools.some(t => t.needs === 'mcp-server') ? 'None picked' : 'No MCP server tools are turned on yet', 'plug', 'MCP servers', mcp),
       part('Tools', tools.length ? 'What it can look at or ask for in Forgeline and your clouds' : 'Nothing: it can only answer from what you tell it', 'tool', 'Tools', tools),
       part('Guardrails', tier.text, 'guardrails', 'Guardrails', [], h('div', { class: 'flex flex-wrap gap-1.5 text-xs' }, h('span', { class: d.tier === 'T1' ? 'pill-wait' : 'pill-ok' }, tier.title),
-        h('span', { class: 'pill-idle', title: 'Works as the person who asks; a different administrator approves changes; tool results are data; its runs are audited' }, icon('lock', 'size-3'), '4 rules always on'),
+        h('span', { class: 'pill-idle', title: 'Works as the person who asks; an administrator approves changes; tool results are data; its runs are audited' }, icon('lock', 'size-3'), '4 rules always on'),
         ag?.budget?.tokens ? h('span', { class: 'pill-idle' }, 'budget ' + ag.budget.tokens.toLocaleString() + ' tokens a month') : null)));
   }
 

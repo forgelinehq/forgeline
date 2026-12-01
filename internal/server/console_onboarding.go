@@ -94,7 +94,7 @@ func onboardingSteps() []onboardingDef {
 				}
 				return false, ""
 			}},
-		{"ai-access", "Choose what the AI may touch", "Per cloud service: off, look only, or change with approval. Everything starts at change with approval; a different administrator always approves.", "#/integrations/aws", "Review AI access",
+		{"ai-access", "Choose what the AI may touch", "Per cloud service: off, look only, or change with approval. Everything starts at change with approval; an administrator always approves.", "#/integrations/aws", "Review AI access",
 			func(ctx context.Context, s *Server) (bool, string) {
 				if p, err := s.loadPolicy(ctx); err == nil && !p.UpdatedAt.IsZero() {
 					return true, "reviewed by " + p.UpdatedBy

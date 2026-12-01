@@ -66,6 +66,15 @@ func (s *Server) lookupDoctor(ctx context.Context, _ json.RawMessage) (string, e
 		line(false, "no model provider is connected. Fix: Settings › Models and providers.")
 	}
 
+	// The server shell.
+	if hs := s.loadHostShell(ctx); !hs.Enabled {
+		line(true, "the server shell (run_host) is off. It runs a command on the machine Forgeline runs on, not in the sandbox; an administrator turns it on under Settings › Assistant permissions, only if the sandbox is not enough.")
+	} else if hostShellFor(hs, p) {
+		line(true, "the server shell (run_host) is on for you: every command asks you first, and autopilot never runs it.")
+	} else {
+		line(false, "the server shell is on, but not for you. An administrator names the developers who may use it under Settings › Assistant permissions.")
+	}
+
 	// The shell.
 	sb := s.loadSandbox(ctx)
 	if sb.Enabled {
@@ -84,7 +93,7 @@ func (s *Server) lookupDoctor(ctx context.Context, _ json.RawMessage) (string, e
 		if d.OwnApproval["primary"] {
 			line(true, "the primary AWS connection allows a change after you approve the exact command.")
 		} else {
-			line(false, "the primary AWS connection is protected, so a change is a proposal a different administrator approves. Fix: prepare_action allow_aws_changes with account primary (an administrator confirms); each change then shows you the command first.")
+			line(false, "the primary AWS connection is protected, so a change is a proposal an administrator approves. Fix: prepare_action allow_aws_changes with account primary (an administrator confirms); each change then shows you the command first.")
 		}
 		if accts, err := s.listAWSAccounts(ctx); err == nil {
 			for _, a := range accts {

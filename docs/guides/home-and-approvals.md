@@ -12,7 +12,7 @@ changes the assistant and agents drafted, plus runbook fixes and agent pushes, s
 decide. Cloud changes made from the console are approved under **Operations → Infrastructure → Cloud changes**.
 
 Use Home to start the day, and Approvals whenever you are asked to review something. Nothing a person, an agent or a
-workflow proposes changes your cloud until a different administrator approves it.
+workflow proposes changes your cloud until an administrator approves it.
 
 ## At a glance
 
@@ -40,7 +40,7 @@ workflow proposes changes your cloud until a different administrator approves it
 2. An AI proposal appears under **Approvals** with who proposed it, the reason, the calls it will make, the exact
    script and its hash. One drafted by the assistant says so; one from a mission says "from a mission". A cloud change
    appears under **Infrastructure → Cloud changes**. Both show how many approvals the approval rules need.
-3. A different administrator reads the exact change and approves or rejects it. Approving runs what was shown.
+3. An administrator reads the exact change and approves or rejects it. Approving runs what was shown.
 4. Recently decided changes move to **Recent changes** on Home, and are recorded in the [audit log](audit-log.md).
 5. A proposal nobody decides within 24 hours shows as expired and cannot be approved.
 
@@ -80,7 +80,7 @@ Top to bottom:
 2. Open a change. Read the reason, the calls, the exact script and its hash, and the number of approvals it needs.
 3. Add a note if you want, then choose **Approve and apply** or **Reject**. A confirmation dialog repeats what will run.
    If the rules ask for two approvals, the first button reads "Approve (1 of 2)": your approval is recorded and the
-   change keeps waiting for a second, different administrator.
+   change keeps waiting for a second, administrator.
 4. To take back your own proposal, choose **Withdraw this proposal**.
 
 ![The Approvals list]({{ '/console/home-approvals.png' | relative_url }})
@@ -110,7 +110,7 @@ removing the "not your own proposal" rule and the "administrators only" rule eac
 
 | Symptom | Likely cause |
 | --- | --- |
-| A change you proposed shows no active Approve button | A different administrator must approve it. |
+| A change you proposed shows no active Approve button | An administrator must approve it. |
 | A change you proposed is under **Waiting for approval** | Expected: only others' changes show **Approve** in Needs you. |
 | **Spend** shows a dash | It loads only when you press **Load from AWS**. |
 | Security shows "Guard has not scanned yet" | No findings scan has finished. |

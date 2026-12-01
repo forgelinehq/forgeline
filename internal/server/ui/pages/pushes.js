@@ -1,5 +1,5 @@
 // Pushing an agent to a registry (design note 046, step 3). An administrator proposes a push of one version; a
-// different administrator reads the exact Docker Agent file and reference here and approves it. Only then does
+// administrator reads the exact Docker Agent file and reference here and approves it. Only then does
 // anything leave Forgeline.
 import { h, icon, mount, pageHeader, relTime, absTime, pill, spinner, errorBox, notice, toast, confirmDialog, drawer, field, copyButton } from '../lib/dom.js';
 import { approvalView } from '../lib/approval.js';
@@ -39,14 +39,14 @@ export async function pushDrawer(ag, v) {
       } catch (e) { mount(out, errorBox(e.message)); go.disabled = false; }
     } }, icon('upload', 'size-4'), 'Propose the push');
     return h('div', { class: 'space-y-4' },
-      h('p', { class: 'muted text-sm' }, 'This sends the Docker Agent file of version ' + v.n + ' to a registry, the way docker agent share push does, so anyone with access can run it with docker agent run. Nothing is sent until a different administrator approves the exact file and address.'),
+      h('p', { class: 'muted text-sm' }, 'This sends the Docker Agent file of version ' + v.n + ' to a registry, the way docker agent share push does, so anyone with access can run it with docker agent run. Nothing is sent until an administrator approves the exact file and address.'),
       field('Registry', sel, null, 'push-registry'),
       field('Repository', repo, 'Lower-case letters, digits, and . _ - separated by /. Empty uses the agent\'s id.', 'push-repo'),
       h('div', {}, h('div', { class: 'label' }, 'It will be pushed as'), ref),
       field('Why', reason, '10 to 800 characters.', 'push-reason'),
       out,
       h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'), go));
-  }, { subtitle: 'A proposal: a different administrator approves it.' });
+  }, { subtitle: 'A proposal: an administrator approves it.' });
 }
 
 /** The pushes card on the Approvals list. Viewers cannot read agents, so it is left out for them. */
@@ -57,7 +57,7 @@ export async function pushesCard() {
   if (!ps.length) return null;
   return h('section', { class: 'card mt-6 overflow-x-auto', id: 'pushes' },
     h('div', { class: 'border-b border-slate-200 px-5 py-3 dark:border-slate-800' }, h('h2', { class: 'h-section' }, 'Agent pushes'),
-      h('p', { class: 'muted text-xs' }, 'An agent version sent to a registry. Nothing is sent until a different administrator approves the exact file.')),
+      h('p', { class: 'muted text-xs' }, 'An agent version sent to a registry. Nothing is sent until an administrator approves the exact file.')),
     h('table', { class: 'tbl' },
       h('thead', {}, h('tr', {}, ['Agent', 'To', 'Status', 'Proposed by', 'When'].map(x => h('th', {}, x)))),
       h('tbody', {}, ps.map(p => h('tr', { 'data-push': p.id },
@@ -107,10 +107,9 @@ export async function pushPage({ params }) {
         h('pre', { class: 'max-h-[28rem] overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-xs text-slate-100', id: 'push-yaml' }, p.yaml),
         h('p', { class: 'muted mt-2 break-all font-mono text-[11px]' }, 'sha256 ' + p.hash)),
       waiting && av.line ? h('div', { class: 'mb-4', id: 'approval-state' }, notice('info', av.line + '.')) : null,
-      waiting && admin && !mine && !av.may ? h('div', { class: 'mb-4' }, notice('warn', av.why)) : null,
+      waiting && admin && !av.may ? h('div', { class: 'mb-4' }, notice('warn', av.why)) : null,
       waiting && (admin
-        ? (mine ? h('div', { class: 'mb-4' }, notice('info', 'You proposed this, so someone else must approve it.'))
-          : h('section', { class: 'card card-pad mb-4' }, h('div', { class: 'flex flex-wrap items-end gap-3' }, h('div', { class: 'min-w-64 flex-1' }, note), approve,
+        ? (h('section', { class: 'card card-pad mb-4' }, h('div', { class: 'flex flex-wrap items-end gap-3' }, h('div', { class: 'min-w-64 flex-1' }, note), approve,
             h('button', { class: 'btn-secondary', type: 'button', id: 'reject-push', onclick: () => act('reject', {}) }, 'Reject'))))
         : h('div', { class: 'mb-4' }, notice('info', 'An administrator will review this.'))),
       waiting && (mine || admin) && h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'cancel-push', onclick: () => act('cancel', {}) }, 'Withdraw this push'),

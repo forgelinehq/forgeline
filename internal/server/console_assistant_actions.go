@@ -20,7 +20,7 @@ import (
 // The assistant acting inside Forgeline (design note 028). The assistant never changes anything itself: its
 // `prepare_action` tool only files a card. The person reads exactly what would happen and presses Confirm, and the
 // server then does it as that person, with their role, through the same checks as the console, and audits it.
-// Cloud changes are not here: they stay change proposals approved by a different administrator (note 006).
+// Cloud changes are not here: they stay change proposals approved by an administrator (note 006).
 
 const (
 	kindAssistAction = "assistaction"

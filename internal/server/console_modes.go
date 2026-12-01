@@ -116,7 +116,7 @@ func changesInPlanMode(c lookupCall) bool {
 		return true
 	case c.Tool == forgelineAPITool:
 		return !strings.EqualFold(strings.TrimSpace(a.Method), "GET")
-	case c.Tool == runShellTool:
+	case c.Tool == runShellTool, c.Tool == runHostTool:
 		return len(a.Secrets) > 0 || !readOnlyCommand(a.Command)
 	case c.Tool == memoryTool:
 		return a.Command != "view" && a.Command != "search"

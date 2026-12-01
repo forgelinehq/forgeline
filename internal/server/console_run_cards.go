@@ -63,7 +63,7 @@ func (s *Server) prepareRunTeam(ctx context.Context, p Principal, id, goal strin
 	act.Effects = []string{
 		fmt.Sprintf("Gives the team %q (a lead and %d members) the goal below, now.", t.Name, len(t.Members)),
 		fmt.Sprintf("Its agents work with the %s role and use the model provider, so the run counts against their budgets.", role),
-		"Nothing in the cloud changes: anything an agent proposes still waits for a different administrator to approve it.",
+		"Nothing in the cloud changes: anything an agent proposes still waits for an administrator to approve it.",
 	}
 	if act.Title == "" {
 		act.Title = "Run " + t.Name

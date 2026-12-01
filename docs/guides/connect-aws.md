@@ -7,7 +7,7 @@ nav_order: 5
 # Connect AWS
 
 Forgeline connects to an AWS account to look at it (stacks, instances, resources, spend) and to change it through
-proposals that a different administrator approves. You can sign in with AWS IAM Identity Center from the console, or use
+proposals that an administrator approves. You can sign in with AWS IAM Identity Center from the console, or use
 a named profile of the AWS CLI on the server. One connection is the primary account; an administrator can add more
 accounts by profile, which are read-only until they allow changes for them.
 
@@ -80,7 +80,7 @@ showing it and cancels its waiting proposals; nothing in AWS changes.
   `ce:GetCostAndUsage` allowed.
 - **Cloud changes.** Developers can use **Deploy the Forgeline demo**, **Propose deletion** on a stack, and **Start**,
   **Reboot** or **Stop** on an instance. Each asks for a reason. The preview shows exactly what would be added, changed
-  or replaced. A different administrator approves or rejects it. Blueprints are proposed from the
+  or replaced. An administrator approves or rejects it. Blueprints are proposed from the
   [cloud canvas](cloud-canvas.md).
 
 ![A proposed deploy: the reason, the parameters and exactly what would change]({{ '/console/connect-aws.png' | relative_url }})
@@ -104,7 +104,7 @@ itself. A resource's link fills one of its settings from another block, for exam
 a topic's `arn`, or its `endpoint` from a queue's `arn`.
 
 Forgeline chooses none of a resource's settings, so read its previews: the guardrails and any policy packs check them,
-and a different administrator approves them, as for everything else. The role Forgeline builds with needs permission
+and an administrator approves them, as for everything else. The role Forgeline builds with needs permission
 for those types too (`PowerUserAccess` covers most, but not IAM).
 
 ### Permissions to build

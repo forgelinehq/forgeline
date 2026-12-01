@@ -37,7 +37,7 @@ Links: {"from", "to", "access", "path"}. A front door sends its default traffic 
 
 Safe settings (private encrypted buckets and databases, data kept when removed, passwords kept by AWS, only the front door open to the internet) are always applied; do not try to change them.`
 
-const blueprintAssistSystem = `You help a person design a blueprint in Forgeline: what should exist in one AWS account and region, as blocks and links. You edit the draft you are given; you never build anything, and you must not say that anything is built, deployed or approved. A person saves, previews and sends it for approval, and a different administrator approves it.
+const blueprintAssistSystem = `You help a person design a blueprint in Forgeline: what should exist in one AWS account and region, as blocks and links. You edit the draft you are given; you never build anything, and you must not say that anything is built, deployed or approved. A person saves, previews and sends it for approval, and an administrator approves it.
 
 ` + blueprintFormat + `
 

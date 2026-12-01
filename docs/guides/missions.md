@@ -28,7 +28,7 @@ a record of what it actually looked at.
 | Start a mission | Developer | At most 5 running at once; the agent runs with your role |
 | See missions | Developer | |
 | Cancel a mission | Developer | Only the one who started it, or an administrator |
-| Approve or reject a proposal it filed | Administrator | A different administrator from the proposer; the approver sees which mission filed it |
+| Approve or reject a proposal it filed | Administrator | An administrator from the proposer; the approver sees which mission filed it |
 
 ## How it works
 
@@ -36,7 +36,7 @@ a record of what it actually looked at.
 | --- | --- |
 | **1. Discover** | The agent only reads |
 | **2. Propose** | An agent allowed to propose files change proposals for what it can fix; one that only advises recommends |
-| **3. Your OK** | A different administrator approves or rejects each proposal |
+| **3. Your OK** | An administrator approves or rejects each proposal |
 | **4. Verify** | If anything was applied, the agent looks again and says whether each finding is fixed |
 | **5. Report** | Written by Forgeline from the record, not by the model |
 
@@ -56,7 +56,7 @@ Two rules keep a mission honest:
    5000000 (0 means the default, 200000)"). A goal outside 10 to 2000 characters is refused with "goal: say what the mission
    is for in 10 to 2000 characters". The account list holds the connected accounts; any other id is refused ("account: no
    connected AWS account ...").
-4. Watch the stages. A mission waiting for approval shows its proposals; a different administrator decides them under
+4. Watch the stages. A mission waiting for approval shows its proposals; an administrator decides them under
    **Home → Approvals**. An agent that may not propose has nothing to approve, so **Your OK** and **Verify** show "not needed".
 
 A mission stops before its next model call once its budget is used. The agent's own monthly
@@ -65,7 +65,7 @@ A mission stops before its next model call once its budget is used. The agent's 
 ## Security model
 
 - Reads are scoped to one account, checked on the server, not in the prompt.
-- The model never applies a change: proposals go through the normal approval path with a different administrator.
+- The model never applies a change: proposals go through the normal approval path with an administrator.
 - Findings without a lookup that ran are dropped and counted.
 - The report is written by Forgeline, not the model.
 - Start, each stage and cancel are audited.
@@ -97,7 +97,7 @@ and its approval, the wrong-account refusal (it needs an agent that asks for ano
 | The mission failed with "the agent did not list its findings in the agreed form" | The agent did not answer in the format a stage needs (the same for the plan and the evidence). |
 | A finding is counted as left out | It named no lookup the agent ran. |
 | The mission stopped | "the mission has used its token budget (n of m tokens)", or the agent used its monthly budget. |
-| The mission waits | A proposal is waiting for a different administrator. |
+| The mission waits | A proposal is waiting for an administrator. |
 | The mission failed after a restart | It was running a stage when the server stopped. |
 | Cannot start another | "5 missions are already under way; wait for one to end or cancel one". |
 | Cannot start: "... is turned off" | The chosen agent is turned off. |

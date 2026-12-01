@@ -372,7 +372,7 @@ func TestMCPProposalsAreFiledAsTheTokensPersonAndRunNothing(t *testing.T) {
 		t.Errorf("a viewer proposed: %q", out)
 	}
 	out, isErr := m.tool(dev, toolProposeCloud, args)
-	if isErr || !strings.Contains(out, "Nothing has run") || !strings.Contains(out, "different administrator") {
+	if isErr || !strings.Contains(out, "Nothing has run") || !strings.Contains(out, "administrator") {
 		t.Fatalf("propose = %q", out)
 	}
 	var list struct{ Changes []CloudChange }

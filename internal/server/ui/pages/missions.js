@@ -106,7 +106,7 @@ export async function missionPage({ params }) {
         o.plan && h('p', { class: 'text-sm' }, o.plan.proposal ? h('a', { href: '#/proposals/' + o.plan.proposal, class: 'font-medium text-brand-700 underline dark:text-brand-300' }, 'Proposal ' + o.plan.proposal) : h('span', { class: 'muted' }, 'Recommended: '), o.plan.proposal ? ' · ' + o.plan.recommendation : o.plan.recommendation),
         o.evidence && h('p', { class: 'text-sm' }, h('span', { class: o.evidence.result === 'fixed' ? 'pill-ok' : o.evidence.result === 'still there' ? 'pill-bad' : 'pill-idle' }, o.evidence.result), ' ', o.evidence.detail));
     })) : h('p', { class: 'muted text-sm' }, m.stage === 'discover' && m.status === 'running' ? 'The agent is looking.' : 'Nothing it could show from a lookup.');
-    const waiting = m.status === 'waiting' && h('div', { class: 'mb-4' }, notice('warn', h('span', {}, `${m.proposals.length === 1 ? 'Its proposal waits' : 'Its ' + m.proposals.length + ' proposals wait'} for a different administrator. `,
+    const waiting = m.status === 'waiting' && h('div', { class: 'mb-4' }, notice('warn', h('span', {}, `${m.proposals.length === 1 ? 'Its proposal waits' : 'Its ' + m.proposals.length + ' proposals wait'} for an administrator. `,
       m.proposals.map((id, i) => [i ? ', ' : '', h('a', { href: '#/proposals/' + id, class: 'underline' }, 'proposal ' + (i + 1))]), '. The mission goes on when each is approved or rejected.')));
     mount(el,
       pageHeader(m.goal, `${m.agent_name} (version ${m.agent_version}${m.may_propose ? ', may propose' : ', advises only'}) · account ${m.account} · started by ${m.by} ${relTime(m.started_at)}`,

@@ -70,7 +70,7 @@ func TestTheAssistantSavesAndPreviewsABlueprintOnACardAndBuildsNothing(t *testin
 		t.Fatalf("cards = %v: %s", cards, m.llm.lastUser(1))
 	}
 	shown := cards[0].Detail + strings.Join(cards[0].Effects, "\n")
-	for _, want := range []string{"Incoming orders", "retention_days", "primary", "Check: ", "Nothing in AWS changes", "different administrator", "the end of it"} {
+	for _, want := range []string{"Incoming orders", "retention_days", "primary", "Check: ", "Nothing in AWS changes", "administrator", "the end of it"} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("the card does not say %q:\n%s", want, shown)
 		}

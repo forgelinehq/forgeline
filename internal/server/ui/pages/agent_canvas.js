@@ -339,7 +339,7 @@ export async function graphEditorPage({ params }) {
           chipInput({ id: 'graph-alarms', values: meta.alarms.split(',').map(x => x.trim()).filter(Boolean), placeholder: 'alarm names, or disk-*',
             onchange: (v) => { meta.alarms = v.join(', '); dirty = edited = true; drawState(); } }))] },
       { id: 'access', label: 'Permissions', icon: 'runas', render: () => [
-        h('p', { class: 'muted text-xs' }, 'Who the run acts as. Never an administrator: change proposals still need a different administrator to approve them.'),
+        h('p', { class: 'muted text-xs' }, 'Who the run acts as. Never an administrator: change proposals still need an administrator to approve them.'),
         choiceCards({ id: 'graph-runas', value: meta.runAs, onchange: (v) => { meta.runAs = v; dirty = edited = true; }, options: [
           { value: 'developer', label: 'Developer', icon: 'edit', note: 'Reads, and may file change proposals' },
           { value: 'viewer', label: 'Viewer', icon: 'eye', note: 'Reads only' }] }),

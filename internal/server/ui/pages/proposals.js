@@ -5,7 +5,7 @@ import { session } from '../app.js';
 import { pushesCard } from './pushes.js';
 import { runbookFixesCard } from './runbooks.js';
 
-// Changes the assistant drafted. Nothing here runs until a different administrator approves the
+// Changes the assistant drafted. Nothing here runs until an administrator approves the
 // exact text shown.
 export async function proposalsPage({ params }) {
   const el = h('div', {});
@@ -13,7 +13,7 @@ export async function proposalsPage({ params }) {
   async function list() {
     let r;
     try { r = await get('/v1/ai/proposals'); } catch (e) { return mount(el, errorBox(e.message)); }
-    mount(el, pageHeader('Approvals', 'Changes the assistant drafted for review. Nothing runs until a different administrator approves the exact text.'),
+    mount(el, pageHeader('Approvals', 'Changes the assistant drafted for review. Nothing runs until an administrator approves the exact text.'),
       r.proposals.length ? h('div', { class: 'card overflow-x-auto' }, h('table', { class: 'tbl' },
         h('thead', {}, h('tr', {}, ['Change', 'Status', 'Risk', 'Calls', 'Proposed by', 'When'].map(x => h('th', {}, x)))),
         h('tbody', {}, r.proposals.map(p => h('tr', {},
@@ -60,10 +60,9 @@ export async function proposalsPage({ params }) {
       h('section', { class: 'card card-pad mb-4' }, h('h2', { class: 'h-section mb-2' }, 'The exact script'), h('pre', { class: 'overflow-x-auto rounded-lg bg-slate-950 p-3 font-mono text-xs text-slate-100', id: 'proposal-code' }, p.code),
         h('p', { class: 'muted mt-2 break-all font-mono text-[11px]' }, 'sha256 ' + p.hash)),
       waiting && av.line ? h('div', { class: 'mb-4', id: 'approval-state' }, notice('info', av.line + '.')) : null,
-      waiting && admin && !mine && !av.may ? h('div', { class: 'mb-4' }, notice('warn', av.why)) : null,
+      waiting && admin && !av.may ? h('div', { class: 'mb-4' }, notice('warn', av.why)) : null,
       waiting && (admin
-        ? (mine ? notice('info', 'You proposed this, so someone else must approve it.')
-          : h('section', { class: 'card card-pad mb-4' }, h('div', { class: 'flex flex-wrap items-end gap-3' }, h('div', { class: 'min-w-64 flex-1' }, note), approve,
+        ? (h('section', { class: 'card card-pad mb-4' }, h('div', { class: 'flex flex-wrap items-end gap-3' }, h('div', { class: 'min-w-64 flex-1' }, note), approve,
             h('button', { class: 'btn-secondary', type: 'button', id: 'reject-proposal', onclick: () => act('reject', {}) }, 'Reject'))))
         : notice('info', 'An administrator will review this.')),
       waiting && (mine || admin) && h('button', { class: 'btn-ghost btn-sm', type: 'button', onclick: () => act('cancel', {}) }, 'Withdraw this proposal'),

@@ -147,7 +147,7 @@ func plannedIntegrations() []IntegrationJSON {
 			"After the clouds and AI infrastructure. Monitors and incidents as evidence for the investigation agent. Muting a monitor is a proposal.",
 			"An API key and an application key, write-only.", "", ""),
 		p("chat", "Slack, Teams, PagerDuty and Grafana", "Observe and notify", "built-in", intNext, 7,
-			"Approval requests and failed runs in chat first; alerts later. Approving still happens in Forgeline, by a different administrator.",
+			"Approval requests and failed runs in chat first; alerts later. Approving still happens in Forgeline, by an administrator.",
 			"An app token, write-only.", "", ""),
 	}
 }

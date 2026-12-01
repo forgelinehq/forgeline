@@ -22,7 +22,7 @@ import (
 
 // Building a blueprint (design note 035, slice 3). Preview runs `tofu plan` and keeps the saved plan, sealed by
 // the vault. Sending it for approval files a cloud change that carries a frozen copy of that plan; when a
-// different administrator approves, Forgeline applies exactly that plan file. The OpenTofu state is kept per
+// administrator approves, Forgeline applies exactly that plan file. The OpenTofu state is kept per
 // blueprint, sealed, and saved after every apply, failed ones too, since a failed apply may have made things.
 
 const (

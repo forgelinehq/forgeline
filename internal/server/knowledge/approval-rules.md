@@ -42,7 +42,7 @@ A rule matches a change by:
 and then asks for:
 
 - **Needs**: **One approval** or **Two approvals**. With two, the first approval is recorded and the change keeps waiting ("Approve (1 of 2)"); it
-  runs only when a second, different administrator approves the same exact change.
+  runs only when a second, administrator approves the same exact change.
 - **Who may approve**: the administrators you tick; everyone else's approval is refused. None ticked means any
   administrator who did not propose the change.
 
@@ -87,7 +87,7 @@ An environment that starts under the [self-service policy](blueprints-and-enviro
 | Symptom | Likely cause |
 | --- | --- |
 | `the approval rule (Production needs two) says only ada, dana may approve this change` | The rule names approvers and you are not one of them. |
-| `you already approved this; it needs 2 approvals from different administrators` | The change needs approvals from different administrators. |
+| `you already approved this; it needs 2 approvals from administrators` | The change needs approvals from administrators. |
 | `the approval rules (...) leave nobody who may approve this change; an administrator must fix the rules` | Two matching rules name approver lists that share nobody. |
 | `the approval rules could not be read, so nothing is approved until they can` | The stored rules are unreadable; fix or remove them. |
 | The rules page cannot be saved | A named approver is not an active administrator, two approvals are asked with fewer than two possible approvers, a rule has no name (up to 60 characters), or there are more than 20 rules. |

@@ -90,7 +90,7 @@ func TestMissionDiscoversProposesWaitsAndVerifies(t *testing.T) {
 		t.Errorf("mission use = %+v", ms.Used)
 	}
 
-	// The proposal is tied to the mission and waits for a different administrator.
+	// The proposal is tied to the mission and waits for an administrator.
 	p := m.waitProposal(ms.Proposals[0])
 	if p.Mission != ms.ID || p.Status != apProposed || p.ProposedBy != "dev" {
 		t.Fatalf("proposal = %+v", p)

@@ -35,6 +35,7 @@ const VERBS = {
   offer_file: ['Offered a file for download', 'Offering a file for download'],
   org_memory: ['Read the organisation’s notes', 'Reading the organisation’s notes'],
   update_plan: ['Updated its plan', 'Updating its plan'],
+  run_host: ['Ran a command on the server', 'Running a command on the server'],
   set_mode: ['Chose how to work', 'Choosing how to work'],
   environment_templates: ['Looked at environment templates', 'Looking at environment templates'],
   request_environment: ['Requested an environment', 'Requesting an environment'],

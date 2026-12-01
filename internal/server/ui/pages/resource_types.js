@@ -7,7 +7,7 @@ import { session } from '../app.js';
 export async function resourceTypesPage() {
   const el = h('div', {});
   const admin = atLeast(session.role, 'admin');
-  const title = () => pageHeader('Resource types', 'A resource block can make any AWS resource type allowed here for its account, with settings checked against the AWS provider’s own schema. Forgeline chooses none of its settings: the guardrails, policy packs and a different administrator’s approval check what people set. IAM users, access keys and account-wide settings can never be allowed.');
+  const title = () => pageHeader('Resource types', 'A resource block can make any AWS resource type allowed here for its account, with settings checked against the AWS provider’s own schema. Forgeline chooses none of its settings: the guardrails, policy packs and an administrator’s approval check what people set. IAM users, access keys and account-wide settings can never be allowed.');
   mount(el, title(), spinner());
   let accounts = [], allowed = {};
   try {

@@ -80,7 +80,7 @@ formatted Markdown.
 
 ## Security model
 
-- Only an agent's own tools at the **Proposes** level can propose changes, and a different administrator approves them.
+- Only an agent's own tools at the **Proposes** level can propose changes, and an administrator approves them.
 - Lookup nodes call one read-only lookup with no model.
 - Agents read the trigger and earlier answers as data.
 
