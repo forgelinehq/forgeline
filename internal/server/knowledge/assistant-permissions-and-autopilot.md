@@ -65,7 +65,7 @@ change it as well. On an open account the assistant changes things for those peo
 | --- | --- |
 | Creating, tagging, starting, adjusting | Runs, and is in the audit log |
 | Worth knowing: permissions and policies, anything opened to the internet, large sizes | Runs, and administrators are told under **Security → Notifications** (and in chat, if a chat address is set) |
-| Destructive: delete, terminate, remove, stop a protection or a log, empty | You type the name of each resource (or how many, when there are more than three) before it runs; administrators are told, and the notice is written before the command runs. If it cannot be written, it does not run |
+| Destructive: delete, terminate, remove, stop a protection or a log, empty | You type the name of each resource (for a queue, its name, not its address; or how many, when there are more than three) before it runs; administrators are told, and the notice is written before the command runs. If it cannot be written, it does not run |
 
 Anything Forgeline cannot place is treated as destructive. Autopilot never types a name for you. A rule an administrator
 wrote to forbid a command still holds. Opening an account does not change what the AWS role allows: give it a role that

@@ -108,15 +108,30 @@ func uniqueSorted(in []string) []string {
 	return out
 }
 
+// typedName is what a person types for one resource. A resource given as an address (an SQS queue's) is confirmed by its
+// last part, the queue's name, because nobody should have to type a ninety-character address.
+func typedName(target string) string {
+	if strings.HasPrefix(target, "https://") || strings.HasPrefix(target, "http://") {
+		if i := strings.LastIndex(strings.TrimRight(target, "/"), "/"); i >= 0 && i < len(target)-1 {
+			return strings.TrimRight(target, "/")[i+1:]
+		}
+	}
+	return target
+}
+
 // confirmation is what the person must type for a destructive change, and the question that asks for it.
 func confirmation(service, op string, targets []string) (question, want string) {
+	short := make([]string, len(targets))
+	for i, t := range targets {
+		short[i] = typedName(t)
+	}
 	switch {
 	case len(targets) == 0:
 		return fmt.Sprintf("This cannot be placed on one named resource, and it can delete or remove something: aws %s %s. To go ahead, type the operation name: %s", service, op, op), op
 	case len(targets) > maxTypedNames:
 		return fmt.Sprintf("This is destructive and names %d resources (aws %s %s). To go ahead, type how many: %d", len(targets), service, op, len(targets)), strconv.Itoa(len(targets))
 	}
-	return fmt.Sprintf("This is destructive: aws %s %s on %s. To go ahead, type the name of each resource, separated by spaces: %s", service, op, strings.Join(targets, ", "), strings.Join(targets, " ")), strings.Join(targets, " ")
+	return fmt.Sprintf("This is destructive: aws %s %s on %s. To go ahead, type the name of each resource, separated by spaces: %s", service, op, strings.Join(targets, ", "), strings.Join(short, " ")), strings.Join(short, " ")
 }
 
 // typedRight compares what was typed with what was asked for, ignoring case of nothing: names are exact.
