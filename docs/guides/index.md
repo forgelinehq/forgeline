@@ -83,6 +83,6 @@ Each page says what was checked against the real service and what was not.
 | Page | What it covers |
 | --- | --- |
 | [Connect GitHub](connect-github.md) | Starting pipeline runs from pushes and pull requests, with the result posted back as a commit status. |
-| [Connect AWS](connect-aws.md) | Looking at an AWS account and changing it through proposals a different administrator approves. |
+| [Connect AWS](connect-aws.md) | Looking at an AWS account and changing it through proposals an administrator approves. |
 | [Connect Google Cloud](connect-gcp.md) | Read-only listing of a Google Cloud project, folder or organization. |
 | [Connect Azure](connect-azure.md) | Read-only listing of your Azure subscriptions. |

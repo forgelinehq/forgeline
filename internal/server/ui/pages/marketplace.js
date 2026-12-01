@@ -127,7 +127,7 @@ export async function marketplacePage() {
         (p.workflows || []).length ? h('div', {}, h('div', { class: 'h-section mb-2' }, 'Workflows it adds'), (p.workflows || []).map(w => h('div', { class: 'mb-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800', 'data-workflow': w.key },
           h('div', { class: 'font-medium' }, w.name), h('div', { class: 'muted text-sm' }, w.description),
           h('ol', { class: 'mt-2 list-decimal space-y-1 pl-5 text-xs' }, w.stages.map(st => h('li', {}, h('strong', {}, st.name || 'Stage'), st.gate ? ' (waits for an administrator)' : '', ': ', st.steps.map(x => x.agent + ' → ' + x.task).join(' · ')))),
-          h('div', { class: 'mt-2 text-xs muted' }, 'Never scheduled. Runs only when someone starts it, as ' + (w.run_as === 'developer' ? 'a developer at T1 and a viewer at T0' : 'a viewer') + '. Whatever its agents propose still needs a different administrator.')))) : null,
+          h('div', { class: 'mt-2 text-xs muted' }, 'Never scheduled. Runs only when someone starts it, as ' + (w.run_as === 'developer' ? 'a developer at T1 and a viewer at T0' : 'a viewer') + '. Whatever its agents propose still needs an administrator.')))) : null,
         (p.env_templates || []).length ? h('div', {}, h('div', { class: 'h-section mb-2' }, 'Environment templates it adds'), (p.env_templates || []).map(t => h('div', { class: 'mb-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800', 'data-template': t.key },
           h('div', { class: 'font-medium' }, t.title), h('div', { class: 'muted text-sm' }, t.description),
           h('div', { class: 'mt-2 text-xs' }, h('span', { class: 'muted' }, 'Publisher\'s estimate: '), `$${t.monthly_usd} a month · default ${t.default_ttl_hours} h · stack ${t.default_stack}`),
@@ -148,7 +148,7 @@ export async function marketplacePage() {
           notice('info', 'Installed with no token and none of its tools turned on. Under Settings › MCP servers, add the token, list its tools and turn on the ones you want; tools that change things need you to say so for each.')) : null,
         (p.skills || []).length ? h('div', {}, h('div', { class: 'h-section mb-2' }, 'Skills it adds'), p.skills.map(s => h('details', { class: 'mb-2' }, h('summary', { class: 'cursor-pointer text-sm font-medium' }, s.name),
           h('pre', { class: 'mt-1 whitespace-pre-wrap rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800' }, s.body)))) : null,
-        notice('info', 'Nothing here can change your cloud by itself. At most it can propose a change, and a different administrator approves it.'),
+        notice('info', 'Nothing here can change your cloud by itself. At most it can propose a change, and an administrator approves it.'),
         admin && !p.problem ? h('div', { class: 'space-y-2' }, err,
           h('div', { class: 'flex flex-wrap items-center justify-between gap-2' },
             inst ? h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'uninstall', onclick: async () => {

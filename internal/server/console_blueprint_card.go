@@ -15,7 +15,7 @@ import (
 
 // The assistant writes a blueprint (design note 035) as a card that shows all of it. Confirm saves it as the person
 // and starts a preview, which the card then follows. A preview reads the account and changes nothing. Sending it for
-// approval stays on the canvas, and building it still needs a different administrator.
+// approval stays on the canvas, and building it still needs an administrator.
 
 const actSaveBlueprint = "save_blueprint"
 
@@ -105,7 +105,7 @@ func (s *Server) prepareSaveBlueprint(ctx context.Context, id string, spec json.
 		effects = append(effects, "Check: "+c.Text)
 	}
 	effects = append(effects, "Then previews it: OpenTofu reads the account and says what building it would add, change or remove. Nothing in AWS changes.",
-		"Building it takes Send for approval on the canvas, and a different administrator.")
+		"Building it takes Send for approval on the canvas, and an administrator.")
 	detail, _ := json.MarshalIndent(map[string]any{"name": next.Name, "description": next.Description, "target": next.Target, "blocks": next.Blocks, "links": next.Links}, "", "  ")
 	act.Spec, _ = json.Marshal(body)
 	act.Pipeline, act.Detail, act.Effects = id, string(detail), effects

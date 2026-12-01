@@ -147,7 +147,7 @@ eq('first of two', [approvalView(two, 'grace', 'dev').label, approvalView(two, '
 const half = { needed: 2, given: [{ by: 'grace' }], rules: ['Prod'] };
 eq('second of two', [approvalView(half, 'lin', 'dev').label, approvalView(half, 'lin', 'dev').last], ['Approve and apply', true]);
 eq('the same person again', [approvalView(half, 'grace', 'dev').may, approvalView(half, 'grace', 'dev').why], [false, 'You approved this. It needs another administrator.']);
-eq('the proposer', approvalView(half, 'dev', 'dev').may, false);
+eq('the proposer may approve like anyone else', approvalView(half, 'dev', 'dev').may, true);
 eq('given line', approvalView(half, 'lin', 'dev').line, 'Needs 2 approvals · 1 given, by grace (Prod)');
 const named = { needed: 1, given: [], approvers: ['lin'], rules: ['Leads'] };
 eq('not named', [approvalView(named, 'grace', 'dev').may, approvalView(named, 'grace', 'dev').why], [false, 'Only lin may approve this change.']);

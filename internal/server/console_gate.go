@@ -39,6 +39,9 @@ func (s *Server) autopilotApproves(ctx context.Context, p Principal, g gateReque
 	if !autopilotCovers[g.Kind] {
 		return false
 	}
+	if g.Tool == runHostTool {
+		return false // the server shell is the person's alone, at every command (design note 057)
+	}
 	if g.Kind == gateAgentTool && !s.engineInContainer(ctx) {
 		return false // on the server itself a command runs as the server's user, so the person answers each
 	}

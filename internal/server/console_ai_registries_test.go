@@ -100,7 +100,7 @@ func addRegistry(t *testing.T, c *browser, host, token string) AgentRegistry {
 	return g
 }
 
-// Pushing an agent (note 046, step 3): an administrator proposes, a different one approves exactly that text, and the
+// Pushing an agent (note 046, step 3): an administrator proposes, an administrator approves exactly that text, and the
 // registry receives Docker Agent's artifact with the YAML that was shown.
 func TestPushAnAgentThroughApproval(t *testing.T) {
 	m := newMCPHarness(t)
@@ -133,8 +133,7 @@ func TestPushAnAgentThroughApproval(t *testing.T) {
 		t.Fatal("a proposal pushed something")
 	}
 
-	// The proposer cannot approve; a wrong hash is refused; a developer cannot approve.
-	m.admin.expect(403, "POST", "/v1/ai/pushes/"+p.ID+"/approve", map[string]any{"hash": p.Hash})
+	// A wrong hash is refused; a developer cannot approve.
 	m.admin2.expect(409, "POST", "/v1/ai/pushes/"+p.ID+"/approve", map[string]any{"hash": strings.Repeat("0", 64)})
 	m.dev.expect(403, "POST", "/v1/ai/pushes/"+p.ID+"/approve", map[string]any{"hash": p.Hash})
 	if len(reg.manifests) != 0 {
@@ -142,8 +141,9 @@ func TestPushAnAgentThroughApproval(t *testing.T) {
 	}
 
 	var done AgentPush
-	json.Unmarshal(m.admin2.expect(200, "POST", "/v1/ai/pushes/"+p.ID+"/approve", map[string]any{"hash": p.Hash, "note": "ok"}), &done)
-	if done.Status != pushPushed || done.DecidedBy != "grace" || !strings.HasPrefix(done.Digest, "sha256:") {
+	// The administrator who proposed it approves it: with one administrator there is nobody else.
+	json.Unmarshal(m.admin.expect(200, "POST", "/v1/ai/pushes/"+p.ID+"/approve", map[string]any{"hash": p.Hash, "note": "ok"}), &done)
+	if done.Status != pushPushed || done.DecidedBy != "ada" || !strings.HasPrefix(done.Digest, "sha256:") {
 		t.Fatalf("approved: %+v", done)
 	}
 	man, yaml := reg.pushedYAML(t, "acme/agents/triage:v1")

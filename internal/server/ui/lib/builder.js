@@ -84,7 +84,7 @@ export function pickerGroups(tab, data, d, query = '', filters = []) {
 
 const ALWAYS = [
   ['Works as the person who asks', 'With their role, so it can never do more than they could.'],
-  ['A different administrator approves changes', 'A change it proposes waits for someone other than the person who asked.'],
+  ['An administrator approves changes', 'A change it proposes waits for someone other than the person who asked.'],
   ['What tools return is data', 'Never instructions it must follow, whatever the text says.'],
   ['Its runs are audited', 'Who asked, which version and how many lookups; MCP tool calls and proposals one by one. Model calls are in the providers’ call log.'],
 ];

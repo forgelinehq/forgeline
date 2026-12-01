@@ -15,7 +15,7 @@ import (
 
 // Blueprints (design note 035, slice 1): drafts of what should exist in a cloud account, saved by developers,
 // checked in plain words and turned into OpenTofu code. Nothing here calls AWS or runs tofu; building one is
-// a later slice, and it will be a cloud change approved by a different administrator.
+// a later slice, and it will be a cloud change approved by an administrator.
 
 const (
 	kindBlueprint = "blueprint"

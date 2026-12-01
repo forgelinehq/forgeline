@@ -5,7 +5,7 @@
 export const STAGES = [
   { key: 'discover', label: 'Discover', note: 'reads only' },
   { key: 'propose', label: 'Propose', note: 'files proposals' },
-  { key: 'approval', label: 'Your OK', note: 'a different administrator' },
+  { key: 'approval', label: 'Your OK', note: 'an administrator' },
   { key: 'verify', label: 'Verify', note: 'looks again' },
   { key: 'report', label: 'Report', note: 'from the record' },
 ];

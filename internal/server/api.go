@@ -296,6 +296,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /v1/assistant", s.requireRole(authn.Developer, s.handleGetAssistant))
 	mux.Handle("POST /v1/assistant/chat", s.requireRole(authn.Developer, s.handleChat))
 	mux.Handle("POST /v1/assistant/runs", s.requireRole(authn.Developer, s.handleAssistantRun))
+	mux.Handle("GET /v1/assistant/host-shell", s.requireRole(authn.Developer, s.handleGetHostShell))
+	mux.Handle("PUT /v1/assistant/host-shell", s.requireRole(authn.Admin, s.handlePutHostShell))
 	mux.Handle("GET /v1/assistant/runs/active", s.requireRole(authn.Developer, s.handleAssistantRunsActive))
 	mux.Handle("GET /v1/assistant/runs/{conv}/stream", s.requireRole(authn.Developer, s.handleAssistantRunStream))
 	mux.Handle("POST /v1/assistant/runs/{conv}/stop", s.requireRole(authn.Developer, s.handleAssistantRunStop))

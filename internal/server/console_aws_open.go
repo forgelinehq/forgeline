@@ -276,7 +276,7 @@ func (s *Server) handlePutAccountOpen(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "saving the account setting", err)
 		return
 	}
-	detail := "protected: a change is a proposal a different administrator approves"
+	detail := "protected: a change is a proposal an administrator approves"
 	if *q.Open {
 		detail = "open: administrators and these developers change it without approval: " + strings.Join(granted, ", ")
 	}

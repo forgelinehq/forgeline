@@ -8,7 +8,7 @@ nav_order: 13
 
 The canvas is where you draw what should exist in an AWS account: a front door, apps on ECS, tables, file buckets,
 queues, logs, databases, caches and secrets, joined by links. Forgeline turns the drawing into OpenTofu code, shows
-what building it would do, and builds exactly that preview only after a different administrator approves it.
+what building it would do, and builds exactly that preview only after an administrator approves it.
 
 Use the canvas to create or change infrastructure without writing OpenTofu. A drawing is saved as a
 [blueprint](blueprints-and-environments.md); nothing in AWS changes until a preview is approved.
@@ -47,7 +47,7 @@ Use the canvas to create or change infrastructure without writing OpenTofu. A dr
    preview is not ready (`preview the changes first`), is for an older version of the blueprint (`the blueprint changed
    after the preview; preview again`), is over an hour old (`the preview is more than an hour old; preview again`),
    changes nothing (`the preview changes nothing; there is nothing to approve`) or breaks a guardrail.
-5. A different administrator approves in **Home → Approvals**. Forgeline applies exactly the approved plan, then the
+5. An administrator approves in **Home → Approvals**. Forgeline applies exactly the approved plan, then the
    canvas shows **Built**.
 
 ![The canvas with its toolbar, blocks, and the Preview changes and Send for approval buttons]({{ '/console/cloud-canvas.png' | relative_url }})
@@ -170,7 +170,7 @@ AWS. Afterwards the canvas shows **Removed**, and the blueprint can be built aga
 
 - **Preview, then exactly that.** Approval applies the saved plan and nothing else. A plan made stale by another change,
   or older than an hour, cannot be sent.
-- **A different administrator.** Whoever sends a change cannot approve it.
+- **An administrator.** Whoever sends a change cannot approve it.
 - **Safe settings are not options.** Files are private and encrypted, tables and buckets keep their data if you remove
   them, and only a front door is reachable from the internet. See [Blueprints](blueprints-and-environments.md#guardrails).
 - **Least privilege per link.** A block's role gets only what it is linked to. An agent block never gets a public port.

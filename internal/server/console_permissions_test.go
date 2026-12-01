@@ -57,7 +57,7 @@ func TestRuleProblems(t *testing.T) {
 		{PermRule{Tool: permToolAWS, Effect: "maybe", Pattern: "aws ecs update-service *"}, "effect"},
 		{PermRule{Tool: permToolAWS, Effect: permAllow, Pattern: "ecs update-service *"}, "starts with"},
 		{PermRule{Tool: permToolAWS, Effect: permAllow, Pattern: "aws ecs update-service *\naws x y"}, "one line"},
-		{PermRule{Tool: "bash", Effect: permDeny, Pattern: "aws *"}, "only call_aws"},
+		{PermRule{Tool: "bash", Effect: permDeny, Pattern: "aws *"}, "call_aws or run_host"},
 	} {
 		if got := ruleProblem(c.r); !strings.Contains(got, c.want) {
 			t.Errorf("%+v: %q, want %q", c.r, got, c.want)

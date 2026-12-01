@@ -87,10 +87,13 @@ what to do next**. The project is pre-alpha and maintained by one person.
 - Cloud changes only happen through proposal and approval (note 006). Do not add a path that
   changes the cloud directly. Exception, accepted by the maintainer on 2026-11-21 (note 052): the assistant may act as
   the person, after the person approves the exact action, on an account an administrator has marked "allow with my own
-  approval". Every other account is "protected" (the default) and keeps a proposal and a different administrator.
+  approval". Every other account is "protected" (the default) and keeps a proposal that an administrator approves.
   Second exception, accepted by the maintainer on 2026-11-29 (note 056, built 2026-11-30): on an account an administrator
   marks "open", administrators and granted developers change it without approval; destructive changes need the
   resource's name typed and tell the administrators. Protected stays the default. Built in that note's order.
+  Third change, by the maintainer on 2026-12-02: there is no "different administrator" rule anywhere. An administrator approves
+  their own proposals, pushes, blueprints and runbooks (one administrator is a normal setup). A developer's or an agent's work
+  still waits for an administrator; approval counts an administrator sets in approval rules (note 032) still apply.
 
 ## Working here
 

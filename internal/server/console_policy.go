@@ -249,7 +249,7 @@ func (s *Server) policyView(ctx context.Context, integration string) PolicyJSON 
 			case t.Level == polAsk:
 				x.State, x.Reason = "needs_person", "Needs a person to approve each call, so it is refused in an agent run where nobody is present"
 			case t.Kind == toolKindWrite:
-				x.State, x.Reason = "allowed", "Allowed, as a proposal that a different administrator approves"
+				x.State, x.Reason = "allowed", "Allowed, as a proposal that an administrator approves"
 			default:
 				x.State, x.Reason = "allowed", "In this agent's tool list, and not blocked"
 			}
@@ -296,7 +296,7 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, fmt.Sprintf("the level of %s must be allow, ask or block", name))
 			return
 		case t.Kind == toolKindWrite && level == polAllow:
-			writeError(w, http.StatusBadRequest, name+" asks for a change, so it is always a proposal that a different administrator approves; it can be blocked, but not set to allow")
+			writeError(w, http.StatusBadRequest, name+" asks for a change, so it is always a proposal that an administrator approves; it can be blocked, but not set to allow")
 			return
 		}
 	}

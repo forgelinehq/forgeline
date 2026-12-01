@@ -46,6 +46,7 @@ const TOOLS = {
   org_memory: ['work', 'Read the organisation’s shared notes (read only)'],
   ask_user: ['work', 'Ask you a question when it needs an answer'],
   update_plan: ['work', 'Show its plan as a checklist'],
+  run_host: ['work', 'Run a command on the server itself (an administrator turned it on; every command asks)'],
   set_mode: ['work', 'Choose how to work: ask, accept edits or plan (Auto mode)'],
   run_runbook: ['security', 'Run a reviewed runbook on servers (a fix waits for approval)'],
   morning_check: ['security', 'Do the morning check'],

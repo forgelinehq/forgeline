@@ -43,7 +43,7 @@ func TestAssistantRequestsAnEnvironmentButNeverStartsOne(t *testing.T) {
 	// Self-service is on for this template, so a person's own request would start by itself.
 	c.setPolicy(selfService("qa-sandbox"))
 	res, err := c.lookupAs("dev", authn.Developer, nil, "request_environment", map[string]any{"template": "qa-sandbox", "name": "Queue check", "purpose": "Trying the queue consumer"})
-	if err != nil || !strings.Contains(res, "Nothing exists yet") || !strings.Contains(res, "different administrator") {
+	if err != nil || !strings.Contains(res, "Nothing exists yet") || !strings.Contains(res, "administrator") {
 		t.Fatalf("res = %q, err = %v", res, err)
 	}
 	e := c.envByName("Queue check")
@@ -62,7 +62,7 @@ func TestAssistantRequestsAnEnvironmentButNeverStartsOne(t *testing.T) {
 	if e = c.env(e.ID); e.Status != envRequested {
 		t.Fatalf("it started on its own: %+v", e)
 	}
-	// The person it is for cannot approve it either; a different administrator can.
+	// The person it is for cannot approve it either; an administrator can.
 	c.dev.expect(403, "POST", "/v1/cloud/changes/"+ch.ID+"/approve", map[string]any{})
 	c.admin2.expect(202, "POST", "/v1/cloud/changes/"+ch.ID+"/approve", map[string]any{})
 	if e = c.waitEnv(e.ID, envActive, envFailed); e.Status != envActive || !e.ViaAI {

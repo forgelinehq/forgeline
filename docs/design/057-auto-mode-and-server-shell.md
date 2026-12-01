@@ -57,9 +57,12 @@ may use it. It is **off by default**, and off for everyone until switched on.
 
 ## Order of work
 
-1. Auto mode (server state for the mode, `set_mode`, the chip, guidance, tests, a live check).
+1. Auto mode (server state for the mode, `set_mode`, the chip, guidance, tests, a live check). **Built 2026-12-01 (#288).**
 2. The server shell (setting and grants, `run_host`, card, rules for harmless commands, audit, tests, a live check on the
-   Pi with harmless commands).
+   Pi with harmless commands). **Built 2026-12-02** (`console_hostshell.go`): `GET`/`PUT /v1/assistant/host-shell`, the
+   tool `run_host` (shown only when on, to people who may use it, in a chat), an `env -i` wrapper that runs the command in
+   a fresh directory, a card for every command, person rules for commands that only look (`Tool: run_host`), and a hard
+   refusal in the autopilot gate.
 
 ## What this gives up
 

@@ -505,21 +505,22 @@ func mutated(base map[string]any, k string, v any) map[string]any {
 	return m
 }
 
-func TestApproverCannotBeTheProposer(t *testing.T) {
+// An administrator approves a change they proposed themselves, and so does the shared token: with one administrator,
+// nobody else exists to ask.
+func TestAnAdministratorApprovesTheirOwnChange(t *testing.T) {
 	c := newCloudHarness(t)
 	c.connectAWS()
 	ch := c.proposeDeploy(c.admin, nil)
 	c.waitChange(ch.ID, stPreparing)
 	resp, body := c.admin.do("POST", "/v1/cloud/changes/"+ch.ID+"/approve", map[string]string{})
-	if resp.StatusCode != 403 || !strings.Contains(string(body), "someone else") {
-		t.Fatalf("self approval = %d %s", resp.StatusCode, body)
+	if resp.StatusCode != 202 {
+		t.Fatalf("approving their own change = %d %s", resp.StatusCode, body)
 	}
-	// The shared bearer token is one actor too.
 	tok := c.h().tokenPropose(mutated(goodDeploy, "stack", "token-stack"))
 	c.waitChange(tok, stPreparing)
 	resp, _ = c.h().do("POST", "/v1/cloud/changes/"+tok+"/approve", testToken, strings.NewReader(`{}`), "application/json")
-	if resp.StatusCode != 403 {
-		t.Fatalf("token approving its own proposal = %d, want 403", resp.StatusCode)
+	if resp.StatusCode != 202 {
+		t.Fatalf("the token approving its own proposal = %d, want 202", resp.StatusCode)
 	}
 }
 

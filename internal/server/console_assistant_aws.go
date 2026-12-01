@@ -353,7 +353,7 @@ func (s *Server) permitChange(ctx context.Context, account string, args []string
 	case !p.Role.AtLeast(authn.Admin):
 		return nil, refuse("changing AWS needs an administrator; propose the change (propose_aws_change) for one to approve")
 	case !s.ownApproval(ctx, account):
-		return nil, refuse("this account is protected: a change to it is a proposal (propose_aws_change) that a different administrator approves. An administrator can mark it \"allow with my own approval\" under Settings › Assistant permissions")
+		return nil, refuse("this account is protected: a change to it is a proposal (propose_aws_change) that an administrator approves. An administrator can mark it \"allow with my own approval\" under Settings › Assistant permissions")
 	}
 	d, err := s.loadPermissions(ctx)
 	if err != nil {

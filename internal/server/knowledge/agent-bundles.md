@@ -66,7 +66,7 @@ A push is a proposal.
    with a user name and a token that may push (kept in the vault, never shown again). Choose **Check** to see that it signs
    in.
 2. On an agent's page, choose **Push**. The drawer shows the exact address (`host/namespace/repository:v<n>`) and asks why.
-3. A different administrator reads the exact Docker Agent file under **Home → Approvals → Agent pushes** and approves it.
+3. An administrator reads the exact Docker Agent file under **Home → Approvals → Agent pushes** and approves it.
 4. Only then does Forgeline sign in and push. The page shows the digest the registry confirmed and the command to run it.
 
 ![An approved push]({{ '/console/agent-bundles-push.png' | relative_url }})
@@ -78,7 +78,7 @@ pushes (kind **Pushing an agent to a registry**).
 ## Security model
 
 - No key or secret is in an exported file.
-- A push needs a different administrator, who approves the exact file by its hash.
+- A push needs an administrator, who approves the exact file by its hash.
 - The registry token stays in the vault and is never shown again.
 - Every download, import, proposal, approval and push is in the audit log.
 

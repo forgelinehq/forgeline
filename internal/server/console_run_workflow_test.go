@@ -32,7 +32,7 @@ func TestARunWorkflowCardStartsTheShownVersionOnlyOnConfirm(t *testing.T) {
 	}
 	id := cards[0]["id"].(string)
 	fx, _ := json.Marshal(cards[0]["effects"])
-	if !strings.Contains(string(fx), "Weekly report") || !strings.Contains(string(fx), "version 1, 1 stage") || !strings.Contains(string(fx), "different administrator") {
+	if !strings.Contains(string(fx), "Weekly report") || !strings.Contains(string(fx), "version 1, 1 stage") || !strings.Contains(string(fx), "administrator") {
 		t.Errorf("the card does not say what it does: %s", fx)
 	}
 	var runs struct {

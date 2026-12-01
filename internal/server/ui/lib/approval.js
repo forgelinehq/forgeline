@@ -28,8 +28,7 @@ export function approvalView(state, me, proposer, runWord = 'apply') {
     if (rules.length) line += ' (' + rules.join(', ') + ')';
   }
   let may = true, why = '';
-  if (me === proposer) { may = false; why = 'You proposed this, so someone else must approve it.'; }
-  else if (given.some(v => v.by === me)) { may = false; why = 'You approved this. It needs another administrator.'; }
+  if (given.some(v => v.by === me)) { may = false; why = 'You approved this. It needs another administrator.'; }
   else if (approvers && !approvers.includes(me)) {
     may = false;
     why = approvers.length ? 'Only ' + approvers.join(', ') + ' may approve this change.' : 'The approval rules leave nobody who may approve this change.';

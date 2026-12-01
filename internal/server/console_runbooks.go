@@ -17,9 +17,9 @@ import (
 	"github.com/forgelinehq/forgeline/internal/trace"
 )
 
-// Runbooks (design note 051): shell scripts an administrator writes and a different administrator reviews, with typed
+// Runbooks (design note 051): shell scripts an administrator writes and an administrator reviews, with typed
 // parameters, run through SSM Run Command on chosen instances. A check (it only reads) runs when asked; a fix is a
-// proposal a different administrator approves each time. Agents choose a runbook and its parameters; they never write
+// proposal an administrator approves each time. Agents choose a runbook and its parameters; they never write
 // commands.
 
 const (
@@ -57,7 +57,7 @@ type RunbookTarget struct {
 	TagValue  string   `json:"tag_value,omitempty"`
 }
 
-// RunbookReview is a different administrator's approval of one version's text.
+// RunbookReview is an administrator's approval of one version's text.
 type RunbookReview struct {
 	By   string    `json:"by"`
 	At   time.Time `json:"at"`
@@ -521,7 +521,7 @@ func (s *Server) askRunbook(ctx context.Context, p Principal, ip, id string, par
 		if err := s.docs.Put(ctx, kindRunbookRun, run.ID, run); err != nil {
 			return RunbookRun{}, http.StatusInternalServerError, "internal error: saving the run"
 		}
-		s.audit(ctx, p, ip, "runbook.propose", "runbook/"+rb.ID, fmt.Sprintf("%s v%d on %s, params %v (run %s, waits for a different administrator)", rb.Name, v.N, strings.Join(targets, ","), clean, run.ID), true)
+		s.audit(ctx, p, ip, "runbook.propose", "runbook/"+rb.ID, fmt.Sprintf("%s v%d on %s, params %v (run %s, waits for an administrator)", rb.Name, v.N, strings.Join(targets, ","), clean, run.ID), true)
 		run.Approval = s.approvalState(ctx, approvalKindRB, run.Account, false, nil)
 		return run, http.StatusAccepted, ""
 	}

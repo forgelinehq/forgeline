@@ -11,7 +11,7 @@ which commands are allowed, asked about or denied, and **autopilot** lets it kee
 time.
 
 Use permissions when you want the assistant to carry out an AWS change you have in mind and you are the person who would
-approve it anyway. Every other account stays on the normal path: a proposal that a different administrator approves.
+approve it anyway. Every other account stays on the normal path: a proposal that an administrator approves.
 
 ## At a glance
 
@@ -46,7 +46,7 @@ A change only happens when all of these are true:
 - you are an **administrator** (a developer is told to propose the change instead);
 - it is the **chat** with you present (an agent or a background run never changes anything this way);
 - the account is marked **allow with my own approval** by an administrator on the same page (every account is
-  *protected* by default: a change to it is a proposal that a different administrator approves, as before);
+  *protected* by default: a change to it is a proposal that an administrator approves, as before);
 - the service is not switched off or set to Look only under Connections → AWS.
 
 The card shows the command and the region it runs in. An address is refused in a command, except a queue's own SQS
@@ -55,6 +55,24 @@ address after `--queue-url`.
 With the [AWS MCP Server](connect-aws.md) on, the primary account is otherwise reached only through that server, whose
 scripts here only read. So marking the primary connection also lets an **administrator in the chat** use the AWS command
 line on it, for reads and for changes you approve. Developers, agents and background runs still cannot.
+
+### The server shell
+
+By default the assistant works in its sandbox. An administrator can also let it run a command on **the machine Forgeline
+runs on**, as the user Forgeline runs as: **Settings → AI → Assistant permissions → Server shell**. It is off until an
+administrator turns it on, and only administrators and the developers they name may use it.
+
+- **Every command asks.** The card shows the exact command, says it runs on the server and not in the sandbox, and
+  shows the assistant's one-line reason, marked as the assistant's.
+- **Always allow** is offered only for a command that just looks (`ls`, `df`, `cat`, `ps` and the like). It becomes your
+  own rule, listed below with your others, and it never covers a longer command chained to something else.
+- **Autopilot never runs it**, nor do agents, workflows and background runs. Plan only allows only commands that look.
+- A command starts in an empty directory with almost no environment variables (Forgeline's own settings, tokens and cloud
+  credentials are not passed), has a time limit and its output is cut at 12 KB. A command that reads another process's
+  environment is refused.
+- It is not a sandbox: the user Forgeline runs as can read what it can read, as if you had signed in to the server as
+  that user. Run Forgeline as a user with no more than it needs, and turn this on only where that is acceptable. An
+  organisation rule such as `deny` on `rm *` still applies. Every use is in the audit log (`assistant.host.command`).
 
 ### Open accounts
 
@@ -116,7 +134,7 @@ off for everyone under Settings → Assistant permissions.
 ## Security model
 
 - **You approve the exact command**, as yourself, or a rule you wrote did.
-- **Protected by default.** An account that was not marked keeps the proposal path and a different administrator.
+- **Protected by default.** An account that was not marked keeps the proposal path and an administrator.
 - **Fixed floor.** IAM, Organizations, accounts, SSM, STS, SSO admin and identity store always ask, and are never covered by autopilot.
 - **Present only.** Agents and background runs never change anything this way.
 - **Audited.** Every decision and every autopilot action is in the audit log.

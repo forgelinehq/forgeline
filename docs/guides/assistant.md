@@ -93,7 +93,7 @@ runs", "make a weekly workflow with the cost watcher"). Nothing is created by as
 
 Once a workflow exists, the assistant can prepare a **run** of it as a card too, so "build it and run it" needs one
 Confirm. The card says which workflow and version will start, with which role its agents run, and that the run uses the
-model provider and counts against their budgets; anything an agent proposes still waits for a different administrator. If
+model provider and counts against their budgets; anything an agent proposes still waits for an administrator. If
 the workflow is changed or turned off before you press Confirm, the card refuses to start it. The run is yours, in the
 audit log and on the workflow's page.
 
@@ -173,7 +173,7 @@ change to AWS still shows you the exact command first, and IAM, Organizations, a
 ## Security model
 
 - **Read-only by default.** The assistant runs on the server with no tools of its own; it can ask the server for read-only
-  lookups. Changes are cards you confirm, proposals a different administrator approves, or [AWS changes you approve
+  lookups. Changes are cards you confirm, proposals an administrator approves, or [AWS changes you approve
   command by command](assistant-permissions-and-autopilot.md).
 - **Data, not instructions.** Text from logs and cloud data is shown to the model as data.
 - **No secret values.** The assistant never sees them.

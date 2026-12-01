@@ -313,7 +313,7 @@ func (s *Server) lookupAWSDoc(name string) func(*Server, context.Context, json.R
 
 // --- change proposals ---
 
-// AIProposal is a change the assistant drafted. Nothing in it runs until a different administrator
+// AIProposal is a change the assistant drafted. Nothing in it runs until an administrator
 // approves exactly this text.
 type AIProposal struct {
 	ID          string       `json:"id"`
@@ -454,7 +454,7 @@ func (s *Server) lookupProposeChange(ctx context.Context, raw json.RawMessage) (
 	}
 	ip, _ := ctx.Value(mcpIPKey{}).(string)
 	s.audit(ctx, p, ip, "ai.proposal.create", "ai-proposal/"+prop.ID, fmt.Sprintf("%s (%s risk, %d calls%s)", a.Title, prop.Risk, len(calls), map[bool]string{true: ", account " + acct.Name + " " + acct.AccountID, false: ""}[acct.ID != ""]), true)
-	return fmt.Sprintf("Proposal %s filed (%s risk). Nothing has run. A different administrator must review and approve it in the console under Proposals; tell the person that.", prop.ID, prop.Risk), nil
+	return fmt.Sprintf("Proposal %s filed (%s risk). Nothing has run. An administrator must review and approve it in the console under Proposals; tell the person that.", prop.ID, prop.Risk), nil
 }
 
 type lookupSinkKey struct{}
@@ -561,9 +561,6 @@ func (s *Server) handleApproveProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	case p.Status != apProposed:
 		refuse(http.StatusConflict, "this proposal is "+p.Status+", not waiting for approval")
-		return
-	case p.ProposedBy == who.Name:
-		refuse(http.StatusForbidden, "you proposed this change; someone else must approve it")
 		return
 	case req.Hash != p.Hash || proposalHash(p.Title, p.Code, p.Target) != p.Hash:
 		refuse(http.StatusConflict, "the text you approved is not the text of this proposal; reload and read it again")

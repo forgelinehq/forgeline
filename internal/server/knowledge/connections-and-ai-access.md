@@ -55,7 +55,7 @@ Under **Services**, set each AWS service to one of three levels.
 | --- | --- |
 | **Off** | It cannot see the service |
 | **Look only** | It can read the service but never propose a change |
-| **Change, with approval** | It can propose changes, and a different administrator approves each one |
+| **Change, with approval** | It can propose changes, and an administrator approves each one |
 
 The services are file storage (S3), containers (ECS), the image registry (ECR), virtual machines and networks (EC2),
 functions (Lambda), databases (RDS), tables (DynamoDB), load balancers, queues (SQS), notifications (SNS), stacks
@@ -74,7 +74,7 @@ sets each to one of:
 | **Needs approval** | The assistant stops and asks the person who asked, with the exact call |
 | **Blocked** | The tool is refused for the assistant and for agents |
 
-A tool that changes something is never **Allow**: it stays a proposal a different administrator approves, though it can
+A tool that changes something is never **Allow**: it stays a proposal an administrator approves, though it can
 be **Needs approval** or **Blocked**. Setting it to Allow is refused. A table shows what each agent can actually do, with the reason when it cannot.
 
 ## Security model

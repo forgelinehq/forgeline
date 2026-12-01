@@ -731,8 +731,6 @@ func (s *Server) approveChange(ctx context.Context, id string, p Principal, ip, 
 		return refuse(http.StatusConflict, "this proposal is older than 24 hours; propose it again so the preview is current")
 	case c.Status != stProposed:
 		return refuse(http.StatusConflict, "this change is "+c.Status+", not waiting for approval")
-	case c.ProposedBy == p.Name && !policy:
-		return refuse(http.StatusForbidden, "you proposed this change; someone else must approve it")
 	}
 	// The approval rules (note 032). The environment engine acting under an administrator's rule (policy) has
 	// its own rules (note 017) and is not counted here.

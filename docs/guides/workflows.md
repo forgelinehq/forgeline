@@ -42,7 +42,7 @@ someone when severity is high, a weekly review, a response to an alarm.
 2. Something starts it (see below). Agents read what started it under `trigger`, as data.
 3. The run goes through its nodes (or stages). Agents work with the tools their run-as role may use.
 4. A question for a person waits at the top of the run until it is answered. A run started from an [assistant card](assistant.md) can also be answered on that card.
-5. Anything an agent proposes goes to **Approvals**, and a different administrator approves it.
+5. Anything an agent proposes goes to **Approvals**, and an administrator approves it.
 
 ### Ways to start
 
@@ -84,7 +84,7 @@ A stage workflow has at most 6 stages of 4 steps each (a task is at most 4,000 c
 - A tool the run-as role may not use is refused at save.
 - Agents read the trigger as data, never as instructions.
 - Webhooks are signed, rate limited (30 runs an hour) and answer 401 in the same way for every failure.
-- Proposals an agent makes wait for a different administrator.
+- Proposals an agent makes wait for an administrator.
 
 ## Limits and verification
 

@@ -20,7 +20,7 @@ import (
 
 // Pushing an agent to a registry (design note 046, step 3). An administrator adds a registry under Settings (its token
 // goes into the vault and is never shown again). Pushing a version is a proposal: it holds the exact Docker Agent YAML
-// and the exact reference, and a different administrator approves that text before anything leaves Forgeline. The
+// and the exact reference, and an administrator approves that text before anything leaves Forgeline. The
 // artifact is the one `docker agent share push` makes, so `docker agent run <ref>` runs it.
 
 const (
@@ -211,7 +211,7 @@ func (s *Server) handleTestRegistry(w http.ResponseWriter, r *http.Request) {
 
 // --- pushes ---
 
-// AgentPush is a proposal to push one agent version. Nothing leaves Forgeline until a different administrator
+// AgentPush is a proposal to push one agent version. Nothing leaves Forgeline until an administrator
 // approves exactly this YAML to exactly this reference.
 type AgentPush struct {
 	ID           string             `json:"id"`
@@ -282,7 +282,7 @@ type pushRequest struct {
 }
 
 // handleProposePush files a push of one agent version. It needs an administrator, like every way of publishing an
-// agent (note 046, decision 1), and a different administrator approves it.
+// agent (note 046, decision 1), and an administrator approves it.
 func (s *Server) handleProposePush(w http.ResponseWriter, r *http.Request) {
 	var q pushRequest
 	if !readJSON(w, r, &q) {
@@ -431,9 +431,6 @@ func (s *Server) handleApprovePush(w http.ResponseWriter, r *http.Request) {
 		return
 	case p.Status != apProposed:
 		refuse(http.StatusConflict, "this push is "+p.Status+", not waiting for approval")
-		return
-	case p.ProposedBy == who.Name:
-		refuse(http.StatusForbidden, "you proposed this push; someone else must approve it")
 		return
 	case req.Hash != p.Hash || pushHash(p.Where, p.Ref, p.YAML) != p.Hash:
 		refuse(http.StatusConflict, "the text you approved is not the text of this push; reload and read it again")

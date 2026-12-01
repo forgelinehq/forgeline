@@ -42,7 +42,7 @@ var mcpReadTools = map[string]bool{
 	"list_runs": true, "get_run": true, "get_step_log": true, "run_failure": true, "list_pipelines": true, "get_pipeline": true,
 	"aws_accounts": true, "aws_resources": true, "aws_summary": true, "k8s_clusters": true, "k8s_resources": true, "gcp_resources": true, "azure_resources": true,
 	"guard_findings": true, "list_agents": true, "search_audit": true, "environment_templates": true,
-	"request_environment": true, // propose-only: it never creates one without a different administrator
+	"request_environment": true, // propose-only: it never creates one without an administrator
 }
 
 const (
@@ -167,7 +167,7 @@ func (s *Server) mcpTools(ctx context.Context, role authn.Role) []mcpToolDef {
 		out = append(out, mcpToolDef{Name: t.name, Description: t.help, InputSchema: anyObject})
 	}
 	if role.AtLeast(authn.Developer) && !blocked(toolProposeCloud) {
-		out = append(out, mcpToolDef{Name: toolProposeCloud, Description: "files a change proposal for a stack deploy, stack deletion or instance start/stop/reboot; nothing runs until a different administrator approves it in the console",
+		out = append(out, mcpToolDef{Name: toolProposeCloud, Description: "files a change proposal for a stack deploy, stack deletion or instance start/stop/reboot; nothing runs until an administrator approves it in the console",
 			InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"kind", "reason"}, "properties": map[string]any{
 				"kind":        map[string]any{"type": "string", "enum": []string{kindStackDeploy, kindStackDelete, kindInstanceAction}},
 				"reason":      map[string]any{"type": "string", "description": "why, 5 to 500 characters; the approver reads it"},
@@ -196,7 +196,7 @@ func (s *Server) lookupProposeCloud(ctx context.Context, raw json.RawMessage) (s
 	if herr != nil {
 		return "", errors.New(herr.msg)
 	}
-	return fmt.Sprintf("Change %s proposed: %s. Nothing has run. Its preview is being prepared; a different administrator must review and approve it in the console under Infrastructure → Cloud changes. Tell the person that.", c.ID, c.Title), nil
+	return fmt.Sprintf("Change %s proposed: %s. Nothing has run. Its preview is being prepared; an administrator must review and approve it in the console under Infrastructure → Cloud changes. Tell the person that.", c.ID, c.Title), nil
 }
 
 type mcpIPKey struct{}
@@ -313,7 +313,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			"protocolVersion": proto,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": mcpServerName, "version": "1"},
-			"instructions":    "Forgeline: read what runs and what Guard found, and propose changes. A proposal runs only after a different administrator approves it in the console.",
+			"instructions":    "Forgeline: read what runs and what Guard found, and propose changes. A proposal runs only after an administrator approves it in the console.",
 		}})
 	case "ping":
 		writeJSON(w, http.StatusOK, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{}})

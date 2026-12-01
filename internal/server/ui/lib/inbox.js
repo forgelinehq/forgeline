@@ -27,7 +27,7 @@ export function buildInbox(src, me) {
           detail: 'Proposed by ' + (p.proposed_by || 'someone') + where + (p.risk ? ' · ' + p.risk + ' risk' : ''), href: hrefFor(p), at: p.proposed_at });
       } else {
         items.push({ key: kind + ':' + p.id, rank: 3, tone: 'wait', title: 'Waiting for approval: ' + p.title,
-          detail: (mine ? 'You proposed it; a different administrator must approve' : 'Proposed by ' + (p.proposed_by || 'someone')) + where,
+          detail: (mine ? 'You proposed it; an administrator must approve' : 'Proposed by ' + (p.proposed_by || 'someone')) + where,
           href: hrefFor(p), at: p.proposed_at });
       }
     }

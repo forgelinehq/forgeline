@@ -51,7 +51,7 @@ func (s *Server) prepareRunWorkflow(ctx context.Context, id string, act *AssistA
 	act.Effects = []string{
 		fmt.Sprintf("Starts a run of the workflow %q (version %d, %s) now.", wf.Name, v.N, workflowShape(v)),
 		fmt.Sprintf("Its agents run with the %s role and use the model provider, so the run counts against their budgets.", v.RunAs),
-		"Nothing in the cloud changes: anything an agent proposes still waits for a different administrator to approve it.",
+		"Nothing in the cloud changes: anything an agent proposes still waits for an administrator to approve it.",
 	}
 	if act.Title == "" {
 		act.Title = "Run " + wf.Name

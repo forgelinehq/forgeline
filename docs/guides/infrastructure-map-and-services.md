@@ -49,7 +49,7 @@ To change something, draw it on the [cloud canvas](cloud-canvas.md) or ask the a
    filters by name, id or tag.
 2. Pick anything to see which stack made it, what it uses and what uses it.
 3. Open a flagged resource and, as a developer, choose **Ask the assistant to fix it** (**Ask the assistant about this**
-   when nothing is flagged). The assistant drafts a proposal; nothing changes until a different administrator approves
+   when nothing is flagged). The assistant drafts a proposal; nothing changes until an administrator approves
    it (see [Home and approvals](home-and-approvals.md)).
 
 ![The map: a rolled-back stack, the resources that need a look, and a side panel]({{ '/console/infrastructure-map.png' | relative_url }})

@@ -308,13 +308,7 @@ func TestProposedChangesNeedAnotherAdministratorAndRunExactlyWhatWasApproved(t *
 		t.Fatal("a refused approval ran the script")
 	}
 
-	// An administrator who proposed it cannot approve it.
-	_, own := m.propose(m.admin, changeCalls)
-	var ownP AIProposal
-	json.Unmarshal(m.admin.expect(200, "GET", "/v1/ai/proposals/"+own, nil), &ownP)
-	m.admin.expect(403, "POST", "/v1/ai/proposals/"+own+"/approve", map[string]any{"hash": ownP.Hash})
-
-	// A different administrator approves; exactly the filed script runs.
+	// An administrator approves; exactly the filed script runs.
 	m.admin2.expect(202, "POST", "/v1/ai/proposals/"+id+"/approve", map[string]any{"hash": p.Hash, "note": "checked the service"})
 	done := m.waitProposal(id, apApplying)
 	if done.Status != apApplied || done.DecidedBy != "grace" || len(done.RanCalls) != 1 || done.RanCalls[0].Operation != "UpdateService" {
@@ -464,4 +458,22 @@ func TestAProposalWhoseCodeIsNotItsCallsIsNotApplied(t *testing.T) {
 	if m.mcp.count("aws___run_script") != 0 {
 		t.Error("it ran")
 	}
+}
+
+// An administrator approves a change the assistant drafted for them: with one administrator there is nobody else.
+func TestAnAdministratorApprovesTheirOwnAssistantProposal(t *testing.T) {
+	m := newMCPHarness(t)
+	m.turnOn()
+	_, own := m.propose(m.admin, changeCalls)
+	var p AIProposal
+	json.Unmarshal(m.admin.expect(200, "GET", "/v1/ai/proposals/"+own, nil), &p)
+	m.admin.expect(202, "POST", "/v1/ai/proposals/"+own+"/approve", map[string]any{"hash": p.Hash})
+	done := m.waitProposal(own, apApplying)
+	if done.Status != apApplied || done.DecidedBy != "ada" {
+		t.Errorf("their own proposal: %+v", done)
+	}
+	// A developer's proposal still needs an administrator, and a developer cannot approve.
+	_, theirs := m.propose(m.dev, changeCalls)
+	json.Unmarshal(m.admin.expect(200, "GET", "/v1/ai/proposals/"+theirs, nil), &p)
+	m.dev.expect(403, "POST", "/v1/ai/proposals/"+theirs+"/approve", map[string]any{"hash": p.Hash})
 }

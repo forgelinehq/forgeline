@@ -1,7 +1,7 @@
 // Settings › AI › Assistant permissions (design note 052, slice 2): what the assistant may do as you. A read runs. A
 // change shows you the exact command and waits. Here you set rules ahead of time (allow, ask, deny), and an
 // administrator says which AWS accounts the assistant may change with a person's own approval; every other account is
-// protected, so a change to it is a proposal that a different administrator approves.
+// protected, so a change to it is a proposal that an administrator approves.
 import { h, icon, mount, pageHeader, spinner, errorBox, notice, toast, field, relTime, pill, confirmDialog } from '../lib/dom.js';
 import { get, post, put, del, atLeast } from '../lib/api.js';
 import { session } from '../app.js';
@@ -18,17 +18,39 @@ export async function assistantPermissionsPage() {
     try { sb = await get('/v1/assistant/sandbox'); } catch { /* the page still works without it */ }
     let ap = null;
     try { ap = await get('/v1/assistant/autopilot'); } catch { /* the page still works without it */ }
+    let hs = null;
+    try { hs = await get('/v1/assistant/host-shell'); } catch { /* the page still works without it */ }
     mount(el,
       pageHeader('Assistant permissions', 'What the assistant may do as you. A read runs. A change shows you the exact command and waits for your answer.'),
       notice('info', 'Only an administrator can have the assistant change AWS, only in the chat (never in a background run or by an agent), and only on an account marked below. Everything else about a change stays as it was: the service switches under Connections still apply.'),
       sb ? sandboxCard(sb, admin, load) : null,
       ap ? autopilotCard(ap, admin, load) : null,
+      hs ? hostShellCard(hs, admin, load) : null,
       accountsCard(d.accounts, admin, load),
       rulesCard(d.rules, admin, load));
   }
   mount(el, spinner());
   await load();
   return el;
+}
+
+// The server shell (design note 057): the assistant runs a command on the machine Forgeline runs on, not in the sandbox.
+function hostShellCard(hs, admin, reload) {
+  const devs = h('input', { class: 'input w-64 text-sm', id: 'hostshell-developers', value: (hs.developers || []).join(', '), placeholder: 'developers, by username', 'aria-label': 'Developers who may use the server shell', spellcheck: 'false' });
+  const names = () => devs.value.split(/[,\s]+/).filter(Boolean);
+  const save = async (enabled, ok) => {
+    try { await put('/v1/assistant/host-shell', { enabled, developers: names() }); toast(ok, 'ok'); } catch (e) { toast(e.message, 'error'); }
+    reload();
+  };
+  return h('section', { class: 'card card-pad mt-4', id: 'perm-hostshell' },
+    h('h2', { class: 'h-section mb-1' }, 'Server shell'),
+    h('p', { class: 'muted mb-3 text-sm' }, 'Lets the assistant run a command on the machine Forgeline runs on, as ' + hs.user + ', not inside its sandbox. That user can read the files it can read. Every command shows you exactly what it is and asks first; a command that only looks (ls, df, cat) can be allowed for good. Autopilot, agents and background runs never have it. Off unless you turn it on, and the sandbox is the better answer for most work.'),
+    h('div', { class: 'flex flex-wrap items-center gap-2' }, pill(hs.enabled ? 'ok' : 'idle', hs.enabled ? 'on' : 'off'),
+      admin ? devs : null,
+      admin && !hs.enabled ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'hostshell-on', onclick: () => save(true, 'The server shell is on, for administrators and the developers named.') }, 'Turn on') : null,
+      admin && hs.enabled ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'hostshell-save', onclick: () => save(true, 'Saved.') }, 'Save developers') : null,
+      admin && hs.enabled ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'hostshell-off', onclick: () => save(false, 'The server shell is off.') }, 'Turn off') : null),
+    !admin ? h('p', { class: 'muted mt-2 text-sm' }, hs.enabled ? (hs.may_use ? 'It is on, and you may use it.' : 'It is on, but an administrator has not allowed you.') : 'It is off. An administrator turns it on.') : null);
 }
 
 function accountsCard(accounts, admin, reload) {
@@ -42,7 +64,7 @@ function accountsCard(accounts, admin, reload) {
   };
   return h('section', { class: 'card card-pad mt-4', id: 'perm-accounts' },
     h('h2', { class: 'h-section mb-1' }, 'AWS accounts'),
-    h('p', { class: 'muted mb-3 text-sm' }, 'Protected is the default: a change to the account is a proposal that a different administrator approves. Mark an account for your own approval when it is yours to change (a sandbox, a personal account), and an administrator can then approve each change in the chat. Open an account when the people who work in it should not be held up: administrators, and developers you name, change it without approval; destructive changes need the resource name typed, and administrators see what happened under Security → Notifications. What the AWS role allows is still the limit, and a production account should stay protected.'),
+    h('p', { class: 'muted mb-3 text-sm' }, 'Protected is the default: a change to the account is a proposal that an administrator approves. Mark an account for your own approval when it is yours to change (a sandbox, a personal account), and an administrator can then approve each change in the chat. Open an account when the people who work in it should not be held up: administrators, and developers you name, change it without approval; destructive changes need the resource name typed, and administrators see what happened under Security → Notifications. What the AWS role allows is still the limit, and a production account should stay protected.'),
     h('ul', { class: 'divide-y divide-slate-200 dark:divide-slate-800' }, accounts.map(a => {
       const devs = h('input', { class: 'input w-56 text-sm', 'data-developers': a.id, value: (a.developers || []).join(', '), placeholder: 'developers, by username', 'aria-label': 'Developers who may change ' + a.name, spellcheck: 'false' });
       const names = () => devs.value.split(/[,\s]+/).filter(Boolean);

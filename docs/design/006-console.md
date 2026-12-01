@@ -115,3 +115,12 @@ lock use in-process locks), and single sign-on (not built).
 Known limits: the audit log lists up to 5000 recent events when filtered; sessions last 12 hours
 and are not sliding; the login throttle is in memory and per process; the vault key is a single
 key with no rotation tool; masking in logs is exact-match only.
+
+## Changed 2026-12-02: an administrator approves their own
+
+The maintainer's rule: nobody is asked to approve something they may already write and run, and a setup with one
+administrator must work. The "a different administrator approves" rule of this note no longer applies: an administrator
+may approve a proposal, a push, a blueprint apply or a runbook they proposed themselves. A developer's proposal, and one
+an agent or workflow files, still waits for an administrator. The approval counts in note 032 are unchanged: if an
+administrator sets two approvals for a kind of change, two different people give them.
+

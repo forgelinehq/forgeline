@@ -170,7 +170,7 @@ function build(close, role, who) {
           calls.length ? h('ul', { class: 'space-y-0.5 font-mono' }, calls.slice(0, 6).map(c => h('li', { class: 'truncate' }, h('span', { class: 'font-semibold' }, c.service + ' ' + c.operation), c.args ? h('span', { class: 'muted' }, ' ' + c.args) : null)),
             calls.length > 6 ? h('li', { class: 'muted' }, `and ${calls.length - 6} more`) : null) : null,
           h('p', { class: 'muted' }, p.status === 'proposed'
-            ? `Drafted for ${who}. Nothing has run. A different administrator must approve it on the Proposals page.`
+            ? `Drafted for ${who}. Nothing has run. An administrator must approve it on the Proposals page.`
             : p.decided_by ? `${p.status === 'rejected' ? 'Rejected' : p.status === 'cancelled' ? 'Withdrawn' : 'Approved'} by ${p.decided_by}.` : `Status: ${p.status}.`),
           h('a', { href: '#/proposals/' + encodeURIComponent(id), class: 'inline-block font-semibold underline' }, 'Open the full proposal')));
       clearInterval(timer);
@@ -457,7 +457,7 @@ function build(close, role, who) {
       h('ul', { class: 'space-y-3' },
         can('search', 'Explain', 'Why a run failed, what is running in your cloud, what needs attention.'),
         can('flow', 'Prepare', 'Pipelines, runs and environments. Nothing happens until you press Confirm.'),
-        can('shield', 'Change', 'On an account you marked for it, I show you the exact command and wait for your yes. On every other account a change is a proposal that a different administrator approves.')),
+        can('shield', 'Change', 'On an account you marked for it, I show you the exact command and wait for your yes. On every other account a change is a proposal that an administrator approves.')),
       h('div', {}, h('div', { class: 'h-section mb-2' }, 'Try asking'),
         h('div', { class: 'flex flex-col gap-2' }, (SUGGESTIONS[c.kind] || SUGGESTIONS.none).map(q =>
           h('button', { class: 'flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm transition-colors hover:border-brand-300 hover:bg-brand-50/50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-brand-500/50', type: 'button', onclick: () => ask(q) },

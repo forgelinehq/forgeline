@@ -138,7 +138,7 @@ async function aws(body) {
       admin && h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'add-account', onclick: addAccountModal }, icon('plus', 'size-3.5'), 'Add account'),
       admin && cur && !cur.primary && h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'account-writes', onclick: async () => {
         const on = !cur.writes;
-        if (!await confirmDialog({ title: (on ? 'Allow changes for ' : 'Stop changes for ') + cur.name + '?', body: on ? 'People can then propose changes for this account. Each still needs a different administrator to approve it.' : 'Proposals waiting for this account are canceled.', confirmLabel: on ? 'Allow changes' : 'Stop changes' })) return;
+        if (!await confirmDialog({ title: (on ? 'Allow changes for ' : 'Stop changes for ') + cur.name + '?', body: on ? 'People can then propose changes for this account. Each still needs an administrator to approve it.' : 'Proposals waiting for this account are canceled.', confirmLabel: on ? 'Allow changes' : 'Stop changes' })) return;
         try { await patch('/v1/aws/accounts/' + encodeURIComponent(cur.id), { writes: on }); toast(on ? 'Changes allowed' : 'Changes stopped', 'ok'); load(false); } catch (e) { toast(e.message, 'error'); }
       } }, cur.writes ? 'Stop allowing changes' : 'Allow changes'),
       admin && cur && !cur.primary && h('button', { class: 'btn-ghost btn-sm text-rose-600 dark:text-rose-400', type: 'button', onclick: async () => {
@@ -182,7 +182,7 @@ async function aws(body) {
       } }, m.enabled ? 'Turn off' : 'Turn on');
       mount(box, h('div', { class: 'flex flex-wrap items-start justify-between gap-3' },
         h('div', {}, h('div', { class: 'flex items-center gap-2' }, h('h2', { class: 'h-section' }, 'AWS MCP Server'), m.enabled ? h('span', { class: 'pill-ok' }, 'On') : h('span', { class: 'pill-idle' }, 'Off')),
-          h('p', { class: 'muted mt-1 max-w-2xl text-sm' }, 'Lets the assistant read this account through AWS\'s managed MCP endpoint, and apply a change that a different administrator approved. The assistant itself can only read and file proposals (see Proposals).')),
+          h('p', { class: 'muted mt-1 max-w-2xl text-sm' }, 'Lets the assistant read this account through AWS\'s managed MCP endpoint, and apply a change that an administrator approved. The assistant itself can only read and file proposals (see Proposals).')),
         toggle),
         m.enabled && m.tools.length ? h('p', { class: 'muted mt-3 text-xs' }, 'Tools offered: ', h('span', { class: 'font-mono' }, m.tools.join(', '))) : null,
         h('p', { class: 'muted mt-1 text-xs' }, 'Through ', h('code', {}, m.proxy), ' to ', h('code', {}, m.endpoint)), err);
@@ -286,7 +286,7 @@ async function aws(body) {
   }
 
   function proposeInstance(i, action) {
-    proposalForm(`${action[0].toUpperCase() + action.slice(1)} ${i.name || i.id}`, `This only proposes it. Nothing changes in AWS until a different administrator approves. ${action === 'stop' ? 'A stopped instance stops serving, and its disk keeps costing a little.' : ''}`,
+    proposalForm(`${action[0].toUpperCase() + action.slice(1)} ${i.name || i.id}`, `This only proposes it. Nothing changes in AWS until an administrator approves. ${action === 'stop' ? 'A stopped instance stops serving, and its disk keeps costing a little.' : ''}`,
       () => ({ el: null, get: () => ({ kind: 'instance-action', instance_id: i.id, action }) }));
   }
 
@@ -330,7 +330,7 @@ async function changes(body) {
       h('td', {}, h('div', { class: 'font-medium' }, c.title), h('div', { class: 'muted max-w-lg truncate text-xs' }, c.reason)), h('td', {}, pill(c.status)),
       h('td', { class: 'text-sm' }, c.proposed_by), h('td', { class: 'muted whitespace-nowrap text-sm', title: absTime(c.proposed_at) }, relTime(c.proposed_at)),
       h('td', { class: 'text-sm' }, c.decided_by || h('span', { class: 'muted' }, '–'))));
-    mount(body, notice('info', 'Nothing here changes AWS by itself. A person proposes a change, the preview shows what would happen, and a different administrator approves it. Every step is in the audit log.'),
+    mount(body, notice('info', 'Nothing here changes AWS by itself. A person proposes a change, the preview shows what would happen, and an administrator approves it. Every step is in the audit log.'),
       h('div', { class: 'card mt-4 overflow-x-auto' }, list.length ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Change', 'Status', 'Proposed by', 'When', 'Decided by'].map(x => h('th', {}, x)))), h('tbody', {}, rows))
         : emptyState('cloud', 'No changes yet', 'Propose one from the AWS account tab.')));
     return list;
@@ -358,9 +358,8 @@ async function changes(body) {
         c.result && (c.status === 'failed' ? errorBox(c.result) : notice('ok', c.result)),
         c.decided_by && h('p', { class: 'muted text-sm' }, `${c.status === 'rejected' ? 'Rejected' : c.status === 'canceled' ? 'Canceled' : 'Approved'} by ${c.decided_by} ${relTime(c.decided_at)}${c.decision_note ? ': ' + c.decision_note : ''}`),
         canDecide && av.line ? notice('info', av.line + '.') : null,
-        canDecide && admin && c.proposed_by !== me && !av.may ? notice('warn', av.why) : null,
+        canDecide && admin && !av.may ? notice('warn', av.why) : null,
         canDecide && h('div', {}, note, h('div', { class: 'mt-3 flex flex-wrap justify-end gap-2' },
-          c.proposed_by === me && h('span', { class: 'muted mr-auto self-center text-xs' }, 'You proposed this, so someone else must approve it.'),
           (c.proposed_by === me || admin) && h('button', { class: 'btn-secondary', type: 'button', onclick: () => act('cancel', 'Canceled') }, 'Cancel proposal'),
           admin && h('button', { class: 'btn-secondary', type: 'button', onclick: () => act('reject', 'Rejected') }, 'Reject'),
           admin && h('button', { class: 'btn-primary', type: 'button', disabled: !av.may, title: av.why || null, onclick: async () => {

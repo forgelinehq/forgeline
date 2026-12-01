@@ -9,7 +9,7 @@ import { KINDS, blockFacts, linkWords, STARTERS } from '../lib/blueprint.js';
 
 export async function blueprintsPage() {
   const el = h('div', {});
-  const header = () => pageHeader('Blueprints', 'Designs of what should exist in your cloud. Nothing is built until a different administrator approves it.',
+  const header = () => pageHeader('Blueprints', 'Designs of what should exist in your cloud. Nothing is built until an administrator approves it.',
     h('button', { class: 'btn-primary', type: 'button', id: 'new-blueprint', onclick: newBlueprint }, icon('plus', 'size-4'), 'New blueprint'));
   mount(el, header(), spinner());
   let list;

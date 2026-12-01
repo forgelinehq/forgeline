@@ -360,8 +360,7 @@ func TestBlueprintFailedApplyKeepsItsState(t *testing.T) {
 		json.Unmarshal(m.admin.expect(200, "GET", "/v1/cloud/changes/"+c.ID, nil), &c)
 		return c.Status == stProposed
 	})
-	// The administrator who proposed it cannot approve it; another one can.
-	m.admin.expect(403, "POST", "/v1/cloud/changes/"+c.ID+"/approve", map[string]any{})
+	// An administrator approves it, whoever proposed it.
 	m.admin2.expect(202, "POST", "/v1/cloud/changes/"+c.ID+"/approve", map[string]any{})
 	waitFor(t, "the apply", func() bool {
 		json.Unmarshal(m.admin.expect(200, "GET", "/v1/cloud/changes/"+c.ID, nil), &c)

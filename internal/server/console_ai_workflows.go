@@ -23,7 +23,7 @@ import (
 // parallel, a stage can wait for an administrator, and a workflow can run on an interval. Each step
 // runs one agent at a version pinned when the workflow was saved, with the role the workflow was
 // given (never above developer when nobody is watching). Anything a step proposes still needs a
-// different administrator, exactly as when a person asks the assistant.
+// administrator, exactly as when a person asks the assistant.
 
 const (
 	kindWorkflow    = "aiworkflow"

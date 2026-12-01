@@ -92,7 +92,7 @@ another agent first`.
 
 - **As the asker.** An agent's tools run as the person who started it, with their role.
 - **Versions are pinned.** A version cannot gain a tool or a higher tier without a new saved version, which is audited.
-- **Tiers.** Only T1 agents can draft changes, and a different administrator approves them. In the builder's playground, a T1
+- **Tiers.** Only T1 agents can draft changes, and an administrator approves them. In the builder's playground, a T1
   agent's proposal is shown as a draft, never filed.
 - **Budgets.** An agent over its [budget](ai-use-and-budgets.md) stops before its next model call.
 

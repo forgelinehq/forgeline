@@ -76,14 +76,17 @@ func TestTwoApprovalsRunOnlyAtTheSecondFromAnotherAdministrator(t *testing.T) {
 	if p.Status != apProposed || len(p.Approvals) != 1 || p.Approvals[0].By != "grace" || p.Approvals[0].Note != "looks right" || m.mcp.count("aws___run_script") != 0 {
 		t.Fatalf("after one approval: status %s, approvals %+v, runs %d", p.Status, p.Approvals, m.mcp.count("aws___run_script"))
 	}
-	// The same person cannot approve twice; the proposer still cannot approve at all.
+	// The same person cannot approve twice. The proposer may approve like any administrator: their approval is the first of two.
 	m.admin2.expect(409, "POST", "/v1/ai/proposals/"+id+"/approve", map[string]any{"hash": p.Hash})
 	if m.mcp.count("aws___run_script") != 0 {
 		t.Fatal("a repeated approval ran the change")
 	}
 	own := mustProposeAs(t, m, m.admin)
-	m.admin.expect(403, "POST", "/v1/ai/proposals/"+own+"/approve", map[string]any{"hash": approvalOf(t, m.v, own).Hash})
-	// A second, different administrator completes it, and it runs.
+	m.admin.expect(200, "POST", "/v1/ai/proposals/"+own+"/approve", map[string]any{"hash": approvalOf(t, m.v, own).Hash})
+	if m.mcp.count("aws___run_script") != 0 {
+		t.Fatal("one approval of two ran the change")
+	}
+	// A second, administrator completes it, and it runs.
 	lin.expect(202, "POST", "/v1/ai/proposals/"+id+"/approve", map[string]any{"hash": p.Hash})
 	done := m.waitProposal(id, apApplying)
 	if done.Status != apApplied || done.DecidedBy != "lin" || len(done.Approvals) != 2 {

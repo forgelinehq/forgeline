@@ -20,7 +20,7 @@ import (
 //
 // What is not decided here, and cannot be changed by a rule: who may change anything at all (administrators), which
 // accounts (only the ones an administrator marked "allow with my own approval"; the rest keep a proposal and a
-// different administrator, note 006), and the AWS service switches. A rule can only narrow what those allow.
+// administrator, note 006), and the AWS service switches. A rule can only narrow what those allow.
 
 const (
 	idPermissions  = "assistant-permissions"
@@ -55,7 +55,7 @@ type PermRule struct {
 type permissionsDoc struct {
 	Rules []PermRule `json:"rules"`
 	// OwnApproval holds the accounts an administrator marked "allow with my own approval", by account id. An account not
-	// listed is protected: a change to it is a proposal that a different administrator approves.
+	// listed is protected: a change to it is a proposal that an administrator approves.
 	OwnApproval map[string]bool `json:"own_approval,omitempty"`
 	// Open holds the accounts an administrator opened (note 056): account id to the ids of the developers granted on it.
 	// Administrators may always change an open account. Open wins over OwnApproval.
@@ -94,14 +94,24 @@ var permAlwaysAsk = map[string]bool{"iam": true, "organizations": true, "account
 // ruleProblem says why a rule is not acceptable, or "".
 func ruleProblem(r PermRule) string {
 	switch {
-	case r.Tool != permToolAWS:
-		return "tool: only call_aws has rules so far"
+	case r.Tool != permToolAWS && r.Tool != permToolHost:
+		return "tool: call_aws or run_host"
 	case r.Effect != permAllow && r.Effect != permAsk && r.Effect != permDeny:
 		return "effect: allow, ask or deny"
 	case r.Pattern == "" || len(r.Pattern) > maxPermPattern || strings.ContainsAny(r.Pattern, "\n\r\x00"):
 		return fmt.Sprintf("pattern: 1 to %d characters on one line", maxPermPattern)
-	case !strings.HasPrefix(r.Pattern, "aws "):
+	case r.Tool == permToolAWS && !strings.HasPrefix(r.Pattern, "aws "):
 		return `pattern: starts with "aws ", for example "aws ecs update-service *"`
+	}
+	if r.Tool == permToolHost {
+		// Only a command that only looks may be allowed ahead of time, and only by naming it: "* " would allow anything.
+		if r.Effect == permAllow {
+			first := strings.Fields(r.Pattern)
+			if len(first) == 0 || strings.Contains(first[0], "*") || !readOnlyCommands[first[0]] {
+				return "pattern: only a command that just looks (ls, df, cat, ps and the like) can be allowed ahead of time; name it first, for example \"df *\""
+			}
+		}
+		return ""
 	}
 	if r.Effect == permAllow {
 		// An allow must name its service and operation: "aws *" would let the assistant change anything.
@@ -146,7 +156,7 @@ func (d permissionsDoc) decide(p Principal, tool, command string) permDecision {
 		}
 	}
 	toks := strings.Fields(command)
-	always := len(toks) >= 2 && permAlwaysAsk[toks[1]]
+	always := tool == permToolAWS && len(toks) >= 2 && permAlwaysAsk[toks[1]]
 	for _, r := range matched {
 		if r.Effect == permAllow && !always {
 			return permDecision{permAllow, fmt.Sprintf("allowed by your rule %q", r.Pattern), r.ID}
@@ -391,6 +401,6 @@ func (s *Server) handlePutPermissionAccount(w http.ResponseWriter, r *http.Reque
 		s.internalError(w, "saving the account setting", err)
 		return
 	}
-	s.auditReq(r, "assistant.permission.account", "integration/aws/"+id, fmt.Sprintf("%s: %s", name, map[bool]string{true: "the assistant may change it with a person's own approval", false: "protected: a change is a proposal a different administrator approves"}[*q.OwnApproval]), true)
+	s.auditReq(r, "assistant.permission.account", "integration/aws/"+id, fmt.Sprintf("%s: %s", name, map[bool]string{true: "the assistant may change it with a person's own approval", false: "protected: a change is a proposal an administrator approves"}[*q.OwnApproval]), true)
 	writeJSON(w, http.StatusOK, permAccountJSON{ID: id, Name: name, OwnApproval: *q.OwnApproval})
 }

@@ -103,7 +103,7 @@ export async function designPage({ params }) {
         h('span', {}, h('span', { class: 'block text-sm font-medium' }, title), h('span', { class: 'muted block text-xs' }, text)));
       const snap = h('input', { type: 'checkbox', id: 'remove-snapshot', checked: true });
       return h('div', { class: 'space-y-3', id: 'remove-dialog' },
-        h('p', { class: 'text-sm' }, 'Nothing is removed yet. This makes a preview; a different administrator approves it, then exactly that preview is applied. The blueprint itself is kept, so you can build it again.'),
+        h('p', { class: 'text-sm' }, 'Nothing is removed yet. This makes a preview; an administrator approves it, then exactly that preview is applied. The blueprint itself is kept, so you can build it again.'),
         opt('keep-data', 'Keep the data', 'Removes apps, front doors, queues, caches and logs. Tables, buckets, databases and secrets stay, still protected (they keep costing what they cost).'),
         opt('everything', 'Remove everything, data included', 'Takes two approvals when something is protected: first deletion protection is turned off and the rest removed, then the data is deleted. What tables, buckets and databases hold is lost.'),
         h('label', { class: 'flex items-center gap-2 text-sm' }, snap, 'Keep a final snapshot of each database (it costs a little storage until you delete it in AWS)'),
@@ -128,7 +128,7 @@ export async function designPage({ params }) {
       const reason = h('textarea', { id: 'send-reason', class: 'input', rows: '3', maxlength: '500', placeholder: plan.removal ? 'Why this should be removed' : 'Why this should be built' });
       const err = h('div', {});
       return h('div', { class: 'space-y-4' },
-        h('p', { class: 'text-sm' }, planWords(plan) + ' in ' + bp.target.account + ' · ' + bp.target.region + '. A different administrator approves it; then exactly this preview is applied.'),
+        h('p', { class: 'text-sm' }, planWords(plan) + ' in ' + bp.target.account + ' · ' + bp.target.region + '. An administrator approves it; then exactly this preview is applied.'),
         field('Why', reason, 'The approver reads this.'), err,
         h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'),
           h('button', { class: 'btn-primary', type: 'button', id: 'send-go', onclick: async () => {
@@ -171,7 +171,7 @@ export async function designPage({ params }) {
       built?.built ? h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'design-remove', disabled: dirty() || ps === 'planning',
         title: 'Preview removing what this blueprint built in AWS', onclick: removal }, icon('trash', 'size-3.5'), 'Remove…') : null,
       h('button', { class: (ps === 'ready' ? 'btn-primary' : 'btn-secondary') + ' btn-sm', type: 'button', id: 'design-send', disabled: ps !== 'ready',
-        title: ps === 'ready' ? 'A different administrator approves; then exactly this preview is applied' : ps === 'blocked' ? 'The preview breaks a guardrail; change the blueprint first' : 'Preview the changes first', onclick: send }, 'Send for approval'),
+        title: ps === 'ready' ? 'An administrator approves; then exactly this preview is applied' : ps === 'blocked' ? 'The preview breaks a guardrail; change the blueprint first' : 'Preview the changes first', onclick: send }, 'Send for approval'),
       h('button', { class: 'btn-primary btn-sm', type: 'button', id: 'design-save', disabled: !can, onclick: save }, 'Save')));
   }
 
@@ -480,7 +480,7 @@ export async function designPage({ params }) {
         img.current ? h('span', { class: 'pill-ok' }, 'running now')
           : h('button', { class: 'btn-primary btn-sm', type: 'button', 'data-use-image': img.image, onclick: () => use(img) }, 'Use and preview')));
       return h('div', { class: 'space-y-3', id: 'images' },
-        h('p', { class: 'text-sm' }, 'Images pushed to ', h('code', { class: 'break-all font-mono text-xs' }, list.repository), '. Picking one saves the blueprint with it and previews the change; a different administrator approves it before it runs.'),
+        h('p', { class: 'text-sm' }, 'Images pushed to ', h('code', { class: 'break-all font-mono text-xs' }, list.repository), '. Picking one saves the blueprint with it and previews the change; an administrator approves it before it runs.'),
         rows.length ? h('ul', { class: 'divide-y divide-slate-200 dark:divide-slate-800' }, rows)
           : notice('info', 'Nothing has been pushed yet. Use “Build from GitHub…” to set up the build.'),
         err);

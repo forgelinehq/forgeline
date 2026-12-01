@@ -18,15 +18,15 @@ Everything below is built and tested with the race detector, and the console in 
 | Templates | Reviewed, versioned OpenTofu modules added like blocks: Lambda function, Step Functions workflow, data pipeline (Firehose to S3 with Athena), EKS cluster with namespaces; a Resource block for any AWS resource type an administrator allows |
 | Guardrails | Every preview is checked before it can be sent: built-in deny and warn rules, plus policy packs (Trivy, Checkov, your own Conftest rules) |
 | Cloud | AWS sign-in (IAM Identity Center, profiles, IAM Roles Anywhere), several accounts, the Watch map, a page per AWS service, Google Cloud and Azure read-only, Kubernetes read-only, what Forgeline built checked against AWS |
-| Changes | Every change is a proposal a different administrator approves: stacks, environments, blueprints and the AWS calls an agent drafted, with approval rules (two approvals, named approvers) |
+| Changes | Every change is a proposal an administrator approves: stacks, environments, blueprints and the AWS calls an agent drafted, with approval rules (two approvals, named approvers) |
 | Models | Providers: Anthropic, OpenAI, Gemini, Azure OpenAI, AWS Bedrock and OpenAI-compatible servers (Ollama, vLLM, OpenRouter…), with keys in the vault, prices, a monthly limit and a fallback per provider, and a live call log. Each agent can have its own `provider/model` |
 | AI | The assistant (with lookups, memory, and cards that write skills, agents and workflows for you to confirm), agents with skills, tools and versions, teams with a lead that splits the work, workflows drawn on a canvas (agents, lookups, decisions, questions for people, merges and loops), missions, MCP servers, per-service switches for the AI, an access policy per tool, budgets per agent, deleted agents kept 30 days |
 | Assistant | Writes and uses its own tools (an administrator approves them), saves and previews blueprints from a card, takes AWS actions as a list that Forgeline turns into the script, plans and asks, runs commands in a sandbox container (off until an administrator turns it on), autopilot, memory as files, Claude Code or another agent over the Agent Client Protocol as its engine |
 | Quality and traces | Evals with a publish gate, ready-made attack cases and an `eval` pipeline step; every run as a trace, sent to an OpenTelemetry backend |
-| Operations | Runbooks: reviewed scripts run on servers through SSM, every fix approved by a different administrator; a CloudWatch alarm can start a workflow |
+| Operations | Runbooks: reviewed scripts run on servers through SSM, every fix approved by an administrator; a CloudWatch alarm can start a workflow |
 | Agent sharing | Download an agent as a bundle or a Docker Agent file, import a bundle, push to a registry after approval |
 | Library | Ready-made agents, skills, teams, tools (MCP servers), guardrail packs and environment templates, installed as versions you can review |
-| People and security | Roles, single sign-on with OpenID Connect, approval rules, an audit log with export and retention that records every secret grant, a Notifications list with a Slack or Teams alert address, and open AWS accounts where administrators and granted developers change things without approval and destructive changes need the name typed (note 056), secrets that are write-only and masked |
+| People and security | Roles, single sign-on with OpenID Connect, approval rules, an audit log with export and retention that records every secret grant, a Notifications list with a Slack or Teams alert address, an Auto mode where the assistant chooses how to work, an optional server shell (off by default, every command asks), and open AWS accounts where administrators and granted developers change things without approval and destructive changes need the name typed (note 056), secrets that are write-only and masked |
 | Docs | This site, with search, a Markdown copy of each page and `llms.txt` |
 
 ## Checked on real services
@@ -34,7 +34,7 @@ Everything below is built and tested with the race detector, and the console in 
 - AWS sign-in, and an approved deploy and delete of a stack, on a real account.
 - A GitHub App created and installed on github.com.
 - The assistant on a real Claude Code login token, and its use counted from the real claude program's report.
-- AI-proposed changes in two real AWS accounts (2026-11-07), each approved by a different administrator and applied
+- AI-proposed changes in two real AWS accounts (2026-11-07), each approved by an administrator and applied
   exactly as approved.
 - The Watch map on two real accounts (2026-11-08).
 - Blueprints with real OpenTofu on a Raspberry Pi and a real account: a queue, a table and a bucket built and removed

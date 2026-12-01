@@ -36,7 +36,7 @@ reach the server from outside.
    as `alarm.refused`.
 3. When the alarm goes to `ALARM`, Forgeline starts every workflow whose trigger names it. A trigger is an exact alarm
    name or a pattern with `*`, such as `disk-*`.
-4. The workflow runs as the role it was saved with and files any fix as a proposal for a different administrator.
+4. The workflow runs as the role it was saved with and files any fix as a proposal for an administrator.
 
 ## Set it up
 
@@ -59,7 +59,7 @@ and its dimensions such as the instance id) as its `trigger`. Agents read it as 
 
 Worked example: an alarm `disk-jenkins` on `DiskUsedPercent` goes to `ALARM`. A workflow with the trigger `disk-*`
 starts, its agent runs the **Disk report** check on the instance named in the dimensions and files **Docker cleanup** as
-a fix. Nothing changes until a different administrator approves it.
+a fix. Nothing changes until an administrator approves it.
 
 ## Safeguards
 
