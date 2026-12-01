@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,18 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 )
-
-// A finished stream is never written to again: a tool still working when the run ended must not touch the response.
-func TestAClosedStreamIsNotWritten(t *testing.T) {
-	w := httptest.NewRecorder()
-	out := &sseStream{w: w, rc: nil}
-	out.close()
-	out.send("CUSTOM", map[string]any{"name": "late"})
-	out.keepAlive()
-	if w.Body.Len() != 0 || w.Flushed {
-		t.Errorf("written after the end: %q", w.Body.String())
-	}
-}
 
 // Time spent waiting for the person is not taken from the budget; overlapping waits count once, up to a limit; and when
 // the budget is gone the turn is over, so nothing can still be answered.

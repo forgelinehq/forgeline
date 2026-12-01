@@ -1,7 +1,7 @@
 // The assistant panel: a colleague that answers questions about the page you are on, looks things up, and changes
 // things only after you approve the exact action (or inside an autopilot envelope you set).
 import { h, append, icon, mount, errorBox, notice, copyButton, toast, pill, relTime, bytes } from './dom.js';
-import { get, post, del, atLeast, streamPost } from './api.js';
+import { get, post, del, atLeast, streamPost, streamGet } from './api.js';
 import { currentPath, navigate } from './router.js';
 import { pageContext as contextOf } from './pagectx.js';
 import { renderReply } from './mdview.js';
@@ -37,6 +37,10 @@ const SUGGESTIONS = {
 };
 
 const PREF_KEY = 'forgeline-assistant';
+const CONV_KEY = 'forgeline-assistant-conversation';
+// The conversation this person was in, so a reload brings it back (the run itself carries on in the server).
+const savedConversation = (who) => { try { const o = JSON.parse(localStorage.getItem(CONV_KEY) || '{}'); return o.who === who ? String(o.id || '') : ''; } catch { return ''; } };
+const saveConversation = (who, id) => { try { if (id) localStorage.setItem(CONV_KEY, JSON.stringify({ who, id })); else localStorage.removeItem(CONV_KEY); } catch { /* storage may be blocked */ } };
 const loadPrefs = () => { try { return readPrefs(localStorage.getItem(PREF_KEY)); } catch { return readPrefs(''); } };
 const savePrefs = (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* storage may be blocked */ } };
 
@@ -54,7 +58,7 @@ export function openAssistant(question) {
   return true;
 }
 
-export function assistantButton(role) {
+export function assistantButton(role, who = '') {
   if (!atLeast(role, 'developer')) { opener = null; return null; }
   let panel = null;
   const btn = h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'assistant-open', 'aria-haspopup': 'dialog', onclick: () => toggle() }, icon('sparkle'), h('span', { class: 'hidden sm:inline' }, 'Assistant'));
@@ -63,7 +67,7 @@ export function assistantButton(role) {
 
   function toggle() {
     if (panel) return close();
-    panel = build(close, role);
+    panel = build(close, role, who);
     document.body.append(panel);
     panel.layout();
     panel.querySelector('textarea')?.focus();
@@ -71,7 +75,7 @@ export function assistantButton(role) {
   return btn;
 }
 
-function build(close, role) {
+function build(close, role, who) {
   const history = []; // {role, content}
   let conversation = ''; // the saved conversation this panel continues; the server starts one on the first question
   const prefs = loadPrefs();
@@ -464,8 +468,8 @@ function build(close, role) {
   /** Sends your answers to cards as your next message, now or when the assistant has finished what it is saying. */
   function follow(text) { if (busy) queued = (queued ? queued + ' ' : '') + text; else ask(text); }
 
-  async function ask(question) {
-    const q = (question ?? input.value).trim();
+  async function ask(question, join) {
+    const q = join ? join.question : (question ?? input.value).trim();
     if (!q || busy) return;
     if (!history.length) list.replaceChildren();
     list.querySelector('[data-carry-out]')?.remove();
@@ -474,17 +478,28 @@ function build(close, role) {
     const run = newRun(), opened = new Set(), cards = new Map(), ctl = new AbortController();
     const host = h('div', { 'data-turn': 'assistant' });
     list.append(userBubble(q), host);
+    // Stopping is something you ask the server for: closing or reloading the page does not end what it is doing.
+    const stop = async () => {
+      const id = run.conversation || (join && join.conversation) || conversation;
+      if (id) { try { await post('/v1/assistant/runs/' + encodeURIComponent(id) + '/stop'); } catch { /* it may have just finished */ } }
+      ctl.abort();
+    };
     const draw = () => {
       const near = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
-      mount(host, runNode(run, opened, cards, () => ctl.abort()));
+      mount(host, runNode(run, opened, cards, stop));
       if (near) list.scrollTop = list.scrollHeight;
     };
     draw(); list.scrollTop = list.scrollHeight;
     const c = pageContext();
     try {
-      const body = { message: q, history, conversationId: conversation, context: { kind: c.kind, id: c.id, path: c.path, label: c.where } };
-      Object.assign(body, modeFields(workMode, apOn, limitsBody()));
-      await streamPost('/v1/assistant/runs', body, (ev) => { applyEvent(run, ev); if (run.autopilot) { apLeft = run.autopilot; if (run.autopilot.state === 'off') apOn = false; drawAutopilot(); } draw(); }, ctl.signal);
+      const onEvent = (ev) => { applyEvent(run, ev); if (run.autopilot) { apLeft = run.autopilot; if (run.autopilot.state === 'off') apOn = false; drawAutopilot(); } draw(); };
+      if (join) {
+        await streamGet('/v1/assistant/runs/' + encodeURIComponent(join.conversation) + '/stream', onEvent, ctl.signal);
+      } else {
+        const body = { message: q, history, conversationId: conversation, context: { kind: c.kind, id: c.id, path: c.path, label: c.where } };
+        Object.assign(body, modeFields(workMode, apOn, limitsBody()));
+        await streamPost('/v1/assistant/runs', body, onEvent, ctl.signal);
+      }
       if (run.status === 'running') { run.status = 'error'; run.error = 'The connection closed before the assistant finished.'; }
     } catch (e) {
       if (e && e.name === 'AbortError') run.status = 'stopped';
@@ -492,7 +507,7 @@ function build(close, role) {
     }
     closeRun(run);
     draw();
-    if (run.conversation) conversation = run.conversation;
+    if (run.conversation) { conversation = run.conversation; saveConversation(who, conversation); }
     if (run.status === 'finished') history.push({ role: 'user', content: q }, { role: 'assistant', content: run.text });
     busy = false; sendBtn.disabled = false; input.focus();
     const choices = carryOutChoices(sentMode, run.status);
@@ -516,7 +531,7 @@ function build(close, role) {
           h('div', { class: 'truncate font-medium' }, c.title || 'Untitled'),
           h('div', { class: 'muted text-xs' }, relTime(c.updated) + (c.refs && c.refs.length ? ' · filed ' + c.refs.length : ''))),
         h('button', { class: 'btn-ghost btn-sm', type: 'button', 'aria-label': 'Delete this conversation', onclick: async () => {
-          try { await del('/v1/assistant/conversations/' + encodeURIComponent(c.id)); if (conversation === c.id) { history.length = 0; conversation = ''; } showHistory(); } catch (e) { toast(e.message, 'error'); }
+          try { await del('/v1/assistant/conversations/' + encodeURIComponent(c.id)); if (conversation === c.id) { history.length = 0; conversation = ''; saveConversation(who, ''); } showHistory(); } catch (e) { toast(e.message, 'error'); }
         } }, icon('trash', 'size-4')))) : h('p', { class: 'muted text-sm' }, 'Nothing yet. Conversations are saved as you have them.')));
   }
 
@@ -530,13 +545,28 @@ function build(close, role) {
     list.scrollTop = list.scrollHeight;
   }
 
-  async function openConversation(id) {
+  async function openConversation(id, quiet) {
     let c;
-    try { c = await get('/v1/assistant/conversations/' + encodeURIComponent(id)); } catch (e) { return toast(e.message, 'error'); }
+    try { c = await get('/v1/assistant/conversations/' + encodeURIComponent(id)); } catch (e) { if (!quiet) toast(e.message, 'error'); return false; }
     history.length = 0;
     for (const m of c.messages) history.push({ role: m.role, content: m.text });
-    conversation = c.id; apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); // a mode never carries over to another conversation
+    conversation = c.id; saveConversation(who, c.id); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); // a mode never carries over to another conversation
     restore();
+    return true;
+  }
+
+  /** A reload, or closing and opening the panel, brings back the conversation, and joins what the assistant is still working on. */
+  async function resume() {
+    let active = [];
+    try { active = (await get('/v1/assistant/runs/active')).runs || []; } catch { /* nothing to join */ }
+    const saved = savedConversation(who);
+    const run = active.find(r => r.conversation === saved) || active[0];
+    if (run) {
+      if (!await openConversation(run.conversation, true)) { history.length = 0; list.replaceChildren(); conversation = run.conversation; }
+      return ask(null, { conversation: run.conversation, question: run.question });
+    }
+    if (saved && await openConversation(saved, true)) return;
+    empty();
   }
 
   // Autopilot has no limit unless you set one here (minutes and/or steps). It can be switched on at any time, also while the
@@ -612,7 +642,7 @@ function build(close, role) {
       h('span', { class: 'flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white' }, icon('sparkle', 'size-4')),
       h('div', { class: 'min-w-0' }, h('div', { class: 'font-display text-[15px] font-bold leading-tight' }, 'Assistant'), h('div', { class: 'muted truncate text-xs' }, 'Looking at ', ctxLabel))),
     h('div', { class: 'flex items-center gap-0.5' },
-      h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'assistant-new', title: 'Start a new conversation', onclick: () => { history.length = 0; conversation = ''; apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); } }, icon('plus', 'size-3.5'), h('span', { class: 'hidden sm:inline' }, 'New')),
+      h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'assistant-new', title: 'Start a new conversation', onclick: () => { history.length = 0; conversation = ''; saveConversation(who, ''); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); } }, icon('plus', 'size-3.5'), h('span', { class: 'hidden sm:inline' }, 'New')),
       hdrBtn({ id: 'assistant-history', 'aria-label': 'Your past conversations', onclick: showHistory }, 'history'),
       h('span', { class: 'mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700', 'aria-hidden': 'true' }),
       fullBtn, wideBtn, modeBtn,
@@ -696,7 +726,7 @@ function build(close, role) {
     if (!cfg.ready) {
       form.classList.add('hidden');
       mount(list, notice('info', 'The assistant is not set up yet. ', atLeast(role, 'admin') ? h('a', { href: '#/integrations/claude/settings', class: 'underline', onclick: close }, 'Turn it on under Settings › Connections.') : 'Ask an administrator to turn it on.'));
-    } else if (!history.length && !busy) empty();
+    } else if (!history.length && !busy) resume();
   }).catch(e => mount(list, errorBox(e.message)));
   panel.ask = (q) => checked.then(() => { if (ready) ask(q); });
   return panel;

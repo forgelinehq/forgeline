@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -66,49 +65,6 @@ func argsPreview(c lookupCall) string {
 	return truncate(buf.String(), argsMax)
 }
 
-// sseStream writes AG-UI style events. One goroutine keeps the connection alive while the model is
-// thinking, so writes are serialised.
-type sseStream struct {
-	mu     sync.Mutex
-	w      http.ResponseWriter
-	rc     *http.ResponseController
-	closed bool // the request is over: its writer must not be touched again
-}
-
-// close ends the stream. A tool still working when the run ends reports to nobody instead of writing to a finished
-// response, which crashes.
-func (e *sseStream) close() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.closed = true
-}
-
-func (e *sseStream) send(typ string, fields map[string]any) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.closed {
-		return
-	}
-	if fields == nil {
-		fields = map[string]any{}
-	}
-	fields["type"] = typ
-	fields["timestamp"] = time.Now().UnixMilli()
-	b, _ := json.Marshal(fields)
-	fmt.Fprintf(e.w, "data: %s\n\n", b)
-	_ = e.rc.Flush()
-}
-
-func (e *sseStream) keepAlive() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.closed {
-		return
-	}
-	fmt.Fprint(e.w, ": keep-alive\n\n")
-	_ = e.rc.Flush()
-}
-
 func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 	job, ok := s.prepareChat(w, r)
 	if !ok {
@@ -118,33 +74,6 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "an administrator has turned autopilot off")
 		return
 	}
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("X-Accel-Buffering", "no") // ask reverse proxies not to buffer the stream
-	w.WriteHeader(http.StatusOK)
-	out := &sseStream{w: w, rc: http.NewResponseController(w)}
-	_ = out.rc.Flush()
-
-	done := make(chan struct{})
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		t := time.NewTicker(keepAliveEvery)
-		defer t.Stop()
-		for {
-			select {
-			case <-t.C:
-				out.keepAlive()
-			case <-done:
-				return
-			}
-		}
-	}()
-	defer func() { close(done); wg.Wait(); out.close() }()
-
-	runID := randomID()
 	thread := "assistant"
 	// A person with an account keeps a history. The conversation id is the one they sent, if it is theirs.
 	conv := job.conv
@@ -157,6 +86,35 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 		}
 		thread = conv
 	}
+	// The run belongs to the server: the page may go away and come back (a reload, a lost connection) without ending it.
+	// Only the server stopping, or the person asking it to stop, does.
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
+	out, started := s.feeds.start(job.p.Name, thread, job.message, cancel)
+	if !started {
+		cancel()
+		writeError(w, http.StatusConflict, "this conversation is still working on your last message: wait for it, or stop it")
+		return
+	}
+	ip := clientIP(r)
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		defer s.feeds.retire(out)
+		defer out.finish()
+		defer cancel()
+		if s.baseCtx != nil {
+			stop := context.AfterFunc(s.baseCtx, cancel)
+			defer stop()
+		}
+		s.runAssistant(runCtx, job, thread, conv, ip, out)
+	}()
+	out.follow(r.Context(), w)
+}
+
+// runAssistant does the work of one message and reports it as events on the feed.
+func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, ip string, out *runFeed) {
+	audit := func(action, detail string, ok bool) { _ = s.audit(base, job.p, ip, action, "assistant", detail, ok) }
+	runID := randomID()
 	out.send("RUN_STARTED", map[string]any{"threadId": thread, "runId": runID})
 
 	sink := &lookupSink{}
@@ -169,13 +127,13 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 		ap.notify = func(v map[string]any) { out.send("CUSTOM", map[string]any{"name": "forgeline.autopilot", "value": v}) }
 		ap.mu.Unlock()
 		if started {
-			s.auditReq(r, "assistant.autopilot.start", "assistant", fmt.Sprintf("%d steps until %s", ap.steps, ap.until.UTC().Format(time.RFC3339)), true)
+			audit("assistant.autopilot.start", fmt.Sprintf("%d steps until %s", ap.steps, ap.until.UTC().Format(time.RFC3339)), true)
 		}
 		ap.tell("on")
 		defer func() {
 			if why := ap.ended(); why != "" {
 				if endAutopilot(key) && why != "stopped" {
-					s.auditReq(r, "assistant.autopilot.end", "assistant", fmt.Sprintf("ended: %s, %d steps used", why, ap.used), true)
+					audit("assistant.autopilot.end", fmt.Sprintf("ended: %s, %d steps used", why, ap.used), true)
 				}
 				ap.tell("off")
 			}
@@ -245,9 +203,9 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 			flush() // a card prepared outside a tool call, such as the offer to install a missing agent
 		}
 	})
-	ctx := context.WithValue(context.WithValue(r.Context(), lookupSinkKey{}, sink), assistObserverKey{}, obs)
+	ctx := context.WithValue(context.WithValue(base, lookupSinkKey{}, sink), assistObserverKey{}, obs)
 	// What is asked of the person waits on the turn, and their thinking time is not the assistant's.
-	turn := newTurn(r.Context())
+	turn := newTurn(base)
 	defer turn.end()
 	ctx = context.WithValue(ctx, turnKey{}, turn)
 	if ap != nil {
@@ -310,11 +268,11 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 		reply, err = s.askEngine(ctx, job.p, conv, job.message, job.ctxText, s.lookupLines(ctx, job.p.Role), obs)
 	} else {
 		reply, lookups, err = s.askWithLookups(ctx, job.p, job.turns, job.ctxText, func(tool string, ok bool) {
-			s.auditReq(r, "assistant.lookup", "assistant", tool, ok)
+			audit("assistant.lookup", tool, ok)
 		})
 	}
 	turn.end() // nothing asked during the work can be answered now
-	s.auditReq(r, "assistant.chat", "assistant", fmt.Sprintf("%s, %d chars asked, %d lookups, %v", job.ctxNote, job.asked, len(lookups), err == nil), err == nil)
+	audit("assistant.chat", fmt.Sprintf("%s, %d chars asked, %d lookups, %v", job.ctxNote, job.asked, len(lookups), err == nil), err == nil)
 	if err != nil {
 		if streaming {
 			out.send("TEXT_MESSAGE_END", map[string]any{"messageId": msgID}) // close what was already shown
@@ -334,7 +292,7 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 	for _, id := range sink.environments {
 		refs = append(refs, chatRef{Kind: "environment", ID: id})
 	}
-	s.saveTurn(r.Context(), job.p, conv, job.message, reply, lookups, refs)
+	s.saveTurn(base, job.p, conv, job.message, reply, lookups, refs)
 	if !streaming { // nothing was streamed: the answer arrives whole
 		out.send("TEXT_MESSAGE_START", map[string]any{"messageId": msgID, "role": "assistant"})
 		out.send("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": msgID, "delta": reply})
