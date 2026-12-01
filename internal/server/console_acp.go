@@ -437,11 +437,11 @@ func (s *Server) acpFail(what string, err error, stderr string) error {
 const geminiKeyName = "GEMINI_API_KEY"
 
 func (s *Server) acpSession(ctx context.Context, conv, harness string) string {
-	return s.engineSession(ctx, "acp-"+harness+"-"+conv)
+	return s.engineSession(ctx, "acp-"+harness+"-"+conv, "container")
 }
 
 func (s *Server) saveACPSession(ctx context.Context, conv, harness, sid string) {
-	s.saveEngineSession(ctx, "acp-"+harness+"-"+conv, sid)
+	s.saveEngineSession(ctx, "acp-"+harness+"-"+conv, sid, "container")
 }
 
 // engineInstructions is what the agent is told about Forgeline, the person's notes and the page they are on, sent with the

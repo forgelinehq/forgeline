@@ -239,3 +239,131 @@ func TestEngineRunsAreForgottenWhenTheyEnd(t *testing.T) {
 		t.Errorf("%d engine runs are still reachable after the answer", n)
 	}
 }
+
+// A fake program for the cases where the session is the point: it logs its arguments and the prompt, and can say that a
+// session is not found or stop with no reason.
+const fakeClaudeSessions = `#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+open('args.json', 'a').write(json.dumps(args) + '\n')
+prompt = sys.stdin.read()
+open('prompt.txt', 'a').write(prompt + '\n=====\n')
+mode = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mode')).read().strip()
+if '--resume' in args and mode == 'gone':
+    print(json.dumps({'type': 'result', 'subtype': 'error_during_execution', 'is_error': True, 'result': '', 'errors': ['No conversation found with session ID: ' + args[args.index('--resume') + 1]], 'session_id': 'x'}), flush=True)
+    sys.stderr.write('No conversation found with session ID: ' + args[args.index('--resume') + 1] + '\n')
+    sys.exit(1)
+if mode == 'silent':
+    sys.stderr.write('claude: something went wrong in the sandbox\n')
+    print(json.dumps({'type': 'result', 'subtype': 'error_during_execution', 'is_error': True, 'result': '', 'session_id': 'x'}), flush=True)
+    sys.exit(1)
+print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': 'answered', 'session_id': 'fresh-session'}), flush=True)
+`
+
+func sessionHarness(t *testing.T, mode string) (*mcpHarness, string) {
+	t.Helper()
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "claude"), []byte(fakeClaudeSessions), 0o755)
+	os.WriteFile(filepath.Join(bin, "mode"), []byte(mode), 0o644)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	m := newMCPHarness(t)
+	m.srv.engineBase = m.http.URL
+	m.srv.putSecret(t.Context(), "ada", claudeTokenName, "sk-ant-oat01-test-token-0123456789", "test")
+	m.admin.expect(200, "PUT", "/v1/integrations/assistant", map[string]any{"backend": "claude-agent", "model": ""})
+	return m, bin
+}
+
+func engineLog(t *testing.T, m *mcpHarness, name string) string {
+	t.Helper()
+	matches, _ := filepath.Glob(filepath.Join(m.srv.cfg.DataDir, "engine", "*", "work", name))
+	var b strings.Builder
+	for _, f := range matches {
+		x, _ := os.ReadFile(f)
+		b.Write(x)
+	}
+	return b.String()
+}
+
+func say(t *testing.T, m *mcpHarness, conv, message string) (string, string) {
+	events, _ := answerOf(t, m.streamWith(m.dev, map[string]any{"conversationId": conv, "message": message}, "unused"))
+	var text, errMsg string
+	for _, f := range events {
+		switch f["type"] {
+		case "TEXT_MESSAGE_CONTENT":
+			text += f["delta"].(string)
+		case "RUN_ERROR":
+			errMsg, _ = f["message"].(string)
+		}
+	}
+	return text, errMsg
+}
+
+// A conversation begun in the sandbox cannot be resumed on the host (the program keeps its sessions where it runs): the
+// session is not resumed there, and the earlier conversation is given to the new one as context.
+func TestASessionMadeInAnotherPlaceIsNotResumedAndTheConversationCarriesOver(t *testing.T) {
+	m, _ := sessionHarness(t, "ok")
+	conv := "0123456789abcdef0123456789abcde8"
+	dev := Principal{Name: "dev", UserID: "dev", Role: authn.Developer}
+	m.srv.saveTurn(t.Context(), dev, conv, "which pipelines fail?", "uat-v2-fx fails on the threshold", nil, nil)
+	// A record from before places were kept: it came from the sandbox.
+	m.srv.docs.Put(t.Context(), kindSettings, "engine-session-"+conv, struct{ Session string }{"sandbox-session"})
+	if got := m.srv.engineSession(t.Context(), conv, "host"); got != "" {
+		t.Fatalf("a sandbox session is offered to the host: %q", got)
+	}
+	if got := m.srv.engineSession(t.Context(), conv, "container"); got != "sandbox-session" {
+		t.Fatalf("a record from before places were kept is not the sandbox's: %q", got)
+	}
+	text, errMsg := say(t, m, conv, "and what about the other one?")
+	if text != "answered" || errMsg != "" {
+		t.Fatalf("the answer: %q, error %q", text, errMsg)
+	}
+	args := engineLog(t, m, "args.json")
+	if strings.Contains(args, "--resume") || strings.Contains(args, "sandbox-session") {
+		t.Errorf("a session from another place was resumed: %s", args)
+	}
+	prompt := engineLog(t, m, "prompt.txt")
+	if !strings.Contains(prompt, "which pipelines fail?") || !strings.Contains(prompt, "uat-v2-fx fails on the threshold") || !strings.Contains(prompt, "and what about the other one?") || !strings.Contains(prompt, "not new instructions") {
+		t.Errorf("the earlier conversation was not given as context: %s", prompt)
+	}
+	// The new session is the host's, and the next message resumes it, without repeating the transcript.
+	if got := m.srv.engineSession(t.Context(), conv, "host"); got != "fresh-session" {
+		t.Fatalf("the host's session was not kept: %q", got)
+	}
+	say(t, m, conv, "one more")
+	args = engineLog(t, m, "args.json")
+	if !strings.Contains(args, `"--resume", "fresh-session"`) {
+		t.Errorf("the next message did not resume the host's session: %s", args)
+	}
+	if n := strings.Count(engineLog(t, m, "prompt.txt"), "not new instructions"); n != 1 {
+		t.Errorf("the transcript was given %d times, want once", n)
+	}
+}
+
+// A session the program cannot find, in the right place, starts again once, instead of failing with no reason.
+func TestASessionTheProgramCannotFindStartsAgain(t *testing.T) {
+	m, _ := sessionHarness(t, "gone")
+	conv := "0123456789abcdef0123456789abcde9"
+	dev := Principal{Name: "dev", UserID: "dev", Role: authn.Developer}
+	m.srv.saveTurn(t.Context(), dev, conv, "first question", "first answer", nil, nil)
+	m.srv.saveEngineSession(t.Context(), conv, "vanished", "host")
+	text, errMsg := say(t, m, conv, "second question")
+	if text != "answered" || errMsg != "" {
+		t.Fatalf("it did not start again: %q, error %q", text, errMsg)
+	}
+	args := strings.Split(strings.TrimSpace(engineLog(t, m, "args.json")), "\n")
+	if len(args) != 2 || !strings.Contains(args[0], "--resume") || strings.Contains(args[1], "--resume") {
+		t.Errorf("want one try with the session and one without: %v", args)
+	}
+	if !strings.Contains(engineLog(t, m, "prompt.txt"), "first answer") {
+		t.Error("the second try was not given the conversation")
+	}
+}
+
+// When the program stops with nothing to say, the person is told what it printed, not an empty reason.
+func TestAStoppedAgentSaysWhyWhenItCan(t *testing.T) {
+	m, _ := sessionHarness(t, "silent")
+	_, errMsg := say(t, m, "0123456789abcdef0123456789abcdea", "hello")
+	if !strings.Contains(errMsg, "the agent stopped: claude: something went wrong in the sandbox") {
+		t.Errorf("the reason: %q", errMsg)
+	}
+}
