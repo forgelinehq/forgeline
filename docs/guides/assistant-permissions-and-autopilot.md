@@ -74,6 +74,13 @@ with no more than it needs, and choose the host only where that is acceptable.
 - With **Ask** ticked, every command shows a card with the exact command and where it runs. **Always allow** is offered only
   for a command that just looks (`ls`, `df`, `cat`, `ps`), as your own rule, and never covers a longer command chained to
   something else.
+- **Work as the server user** (ticked by default when you first choose the host) gives Claude Code's own tools that user's
+  real home and environment, so `aws`, `gh`, `git` and `ssh` find their credentials, as they would in a terminal on the
+  server. Forgeline's own settings (`FORGELINE_*`: the server token, the master key, the database address) are never
+  passed. Be clear about the tradeoff: the model reads what Claude Code's commands print, so a command that prints a
+  secret (`printenv`, `cat ~/.aws/credentials`) shows it to the model. Forgeline hides credential-like values from what it
+  shows *you* and from `run_host`'s output, not from the program's own tools. Untick it to run Claude Code with a clean
+  environment and its own home, as before.
 - Never for agents, workflows or background runs, whatever the choice. **Plan only** still changes nothing. An
   administrator's own `deny` rule (for example on `shutdown *`) still applies. Cloud accounts keep their protection level
   (protected, own approval, open) either way.

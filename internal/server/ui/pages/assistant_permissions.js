@@ -41,15 +41,18 @@ function hostShellCard(hs, admin, reload) {
   let where = hs.enabled ? 'host' : 'sandbox';
   const devs = h('input', { class: 'input w-64 text-sm', id: 'hostshell-developers', value: (hs.developers || []).join(', '), placeholder: 'developers, by username', 'aria-label': 'Developers who work on the host too', spellcheck: 'false' });
   const ask = h('input', { type: 'checkbox', id: 'hostshell-ask', class: 'size-4 rounded', checked: !!hs.ask });
+  // Offered ticked the first time the host is chosen: the maintainer wants aws, gh and git to work from Claude Code's tools.
+  const env = h('input', { type: 'checkbox', id: 'hostshell-env', class: 'size-4 rounded', checked: hs.enabled ? !!hs.env : true });
   const names = () => devs.value.split(/[,\s]+/).filter(Boolean);
   const options = h('div', { class: 'mt-3 space-y-2' + (where === 'host' ? '' : ' hidden'), id: 'hostshell-options' },
     h('label', { class: 'flex items-center gap-2 text-sm' }, ask, 'Ask me before each command (off: nothing blocks the assistant on the host)'),
+    h('label', { class: 'flex items-start gap-2 text-sm' }, env, h('span', {}, 'Claude Code works as ' + hs.user + ': that user\'s home and environment, so aws, gh, git and ssh find their credentials. Forgeline\'s own settings are not passed, but the model sees what its commands print, secrets included.')),
     h('div', { class: 'flex flex-wrap items-center gap-2 text-sm' }, h('span', { class: 'muted' }, 'Developers who also work on the host (administrators always do):'), devs));
   const choose = admin ? choiceCards({ id: 'hostshell-where', value: where, onchange: (v) => { where = v; options.classList.toggle('hidden', v !== 'host'); }, options: [
     { value: 'sandbox', label: 'Sandbox', icon: 'shield', note: 'A container with limited access: guarded, and the safe default.' },
     { value: 'host', label: 'Host', icon: 'terminal', note: 'This server itself, as ' + hs.user + ', with full access to what that user can reach.' }] }) : null;
   const save = h('button', { type: 'button', class: 'btn-primary btn-sm mt-3', id: 'hostshell-save', onclick: async () => {
-    try { await put('/v1/assistant/host-shell', { enabled: where === 'host', ask: ask.checked, developers: names() }); toast(where === 'host' ? 'The assistant now works on the host.' : 'The assistant works in its sandbox.', 'ok'); } catch (e) { toast(e.message, 'error'); }
+    try { await put('/v1/assistant/host-shell', { enabled: where === 'host', ask: ask.checked, env: env.checked, developers: names() }); toast(where === 'host' ? 'The assistant now works on the host.' : 'The assistant works in its sandbox.', 'ok'); } catch (e) { toast(e.message, 'error'); }
     reload();
   } }, 'Save');
   return h('section', { class: 'card card-pad mt-4', id: 'perm-hostshell' },

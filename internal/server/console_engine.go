@@ -313,9 +313,12 @@ func (s *Server) askEngine(ctx context.Context, p Principal, conv, message, page
 var errSessionGone = errors.New("the program has no session for this conversation")
 
 // enginePlace says where the program runs, because its sessions live there and nowhere else.
-func enginePlace(inContainer bool) string {
-	if inContainer {
+func enginePlace(inContainer, asServer bool) string {
+	switch {
+	case inContainer:
 		return "container"
+	case asServer:
+		return "host-as-server-user" // its sessions are under the server user's own home
 	}
 	return "host"
 }
@@ -409,8 +412,9 @@ func (s *Server) askEngineOnce(ctx context.Context, p Principal, conv, message, 
 		"--allowedTools", "Read", "Glob", "Grep", "TodoWrite", "mcp__forgeline",
 		"--disallowedTools"}
 	args = append(append(args, engineUnused...), "--append-system-prompt-file", sysArg)
+	asServer := !inContainer && s.hostEnv(ctx, p)
 	resumed := false
-	if sid := s.engineSession(ctx, conv, enginePlace(inContainer)); sid != "" && !noResume {
+	if sid := s.engineSession(ctx, conv, enginePlace(inContainer, asServer)); sid != "" && !noResume {
 		args = append(args, "--resume", sid)
 		resumed = true
 	} else if prior := s.priorTranscript(ctx, p, conv); prior != "" {
@@ -435,15 +439,22 @@ func (s *Server) askEngineOnce(ctx context.Context, p Principal, conv, message, 
 	} else {
 		cmd = s.engineCmd(cctx, "claude", args...)
 		cmd.Dir = work
-		// A clean environment: nothing of the server's token, master key or cloud credentials. The program's own home is the
-		// person's engine home, so its sessions persist and none of the server user's settings or hooks load.
-		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8", engineEnv}
+		if asServer {
+			// The administrator chose to have it work as the server user (design note 057): that user's own home and
+			// environment, so aws, gh, git and ssh find their credentials. Forgeline's own settings are not passed. No settings
+			// file is read (--setting-sources is empty), so that user's hooks and MCP servers still do not load.
+			cmd.Env = hostEngineEnvironment()
+		} else {
+			// A clean environment: nothing of the server's token, master key or cloud credentials. The program's own home is
+			// the person's engine home, so its sessions persist and none of the server user's settings or hooks load.
+			cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8", engineEnv}
+		}
 	}
 	if inContainer {
 		// the environment was set with the container command
 	} else if haveToken {
 		cmd.Env = append(cmd.Env, claudeTokenName+"="+token)
-	} else if real := os.Getenv("HOME"); real != "" {
+	} else if real := os.Getenv("HOME"); real != "" && !asServer {
 		// No token in the vault: use the server user's own login, by copying only its credentials into the engine home, so
 		// none of that user's settings, hooks, plugins or MCP servers are loaded.
 		if b, err := os.ReadFile(filepath.Join(real, ".claude", ".credentials.json")); err == nil {
@@ -462,10 +473,21 @@ func (s *Server) askEngineOnce(ctx context.Context, p Principal, conv, message, 
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
+	if asServer && obs != nil {
+		// What its commands print is shown to the person without the server's credential-like values. The model has already
+		// seen it: Forgeline cannot hide anything from the program's own tools, and the setting says so.
+		raw := obs
+		obs = func(ev assistEvent) {
+			if ev.Kind == evToolResult {
+				ev.Content = shellOutput(ev.Content, hostSecretValues())
+			}
+			raw(ev)
+		}
+	}
 	final, sid, isErr, perr := s.readEngineStream(stdout, obs)
 	werr := cmd.Wait()
 	if sid != "" {
-		s.saveEngineSession(ctx, conv, sid, enginePlace(inContainer))
+		s.saveEngineSession(ctx, conv, sid, enginePlace(inContainer, asServer))
 	}
 	switch {
 	case cctx.Err() != nil && ctx.Err() == nil:
