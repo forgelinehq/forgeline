@@ -121,3 +121,10 @@ alarm → SNS topic → SQS queue, and Forgeline polls the queue with the AWS co
   stop it, an erroring queue, the test button); removing each protection failed a test. **Not checked:** a real alarm through real SNS and
   SQS, and the runbook that follows (the disk report, the fixes, the approval) on a real instance.
 
+## Changed 2026-12-01: nobody asks an administrator who may already do it
+
+The maintainer's rule: if a person may write something and run it, there is no approval step. So an administrator's
+version is in use at once, an administrator may review a developer's version or approve a fix that an agent or workflow
+filed for them (the same person), and a fix an administrator asks for in person runs at once. What a developer writes or
+asks for still waits for an administrator, and where nobody is present (an agent, a workflow, a schedule) a fix is still
+filed. The earlier "a different administrator" rule above no longer applies.

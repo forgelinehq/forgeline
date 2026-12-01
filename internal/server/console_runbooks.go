@@ -338,7 +338,8 @@ func (s *Server) handleGetRunbook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rb)
 }
 
-// handleSaveRunbook creates a runbook, or adds a version to one. A new version waits for review before it runs.
+// handleSaveRunbook creates a runbook, or adds a version to one. A version an administrator writes is in use at once; one a
+// developer writes waits for an administrator to review it.
 func (s *Server) handleSaveRunbook(w http.ResponseWriter, r *http.Request) {
 	var q runbookRequest
 	if !readJSON(w, r, &q) {
@@ -385,12 +386,22 @@ func (s *Server) handleSaveRunbook(w http.ResponseWriter, r *http.Request) {
 	}
 	v.N = len(rb.Versions) + 1
 	v.Hash = v.hash(rb.ID, rb.Kind)
+	// An administrator may write and run it: there is nobody to ask. What a developer writes waits for an administrator.
+	inUse := who.Role.AtLeast(authn.Admin)
+	if inUse {
+		v.Review = &RunbookReview{By: who.Name, At: v.At, Note: "written by an administrator, so it is in use at once"}
+		rb.Current = v.N
+	}
 	rb.Versions = append(rb.Versions, v)
 	if err := s.docs.Put(ctx, kindRunbook, rb.ID, rb); err != nil {
 		s.internalError(w, "saving the runbook", err)
 		return
 	}
-	s.auditReq(r, "runbook.version", "runbook/"+rb.ID, fmt.Sprintf("%s (%s) v%d %.12s, waits for review by another administrator", rb.Name, rb.Kind, v.N, v.Hash), true)
+	waits := ", waits for an administrator to review it"
+	if inUse {
+		waits = ", in use at once (written by an administrator)"
+	}
+	s.auditReq(r, "runbook.version", "runbook/"+rb.ID, fmt.Sprintf("%s (%s) v%d %.12s%s", rb.Name, rb.Kind, v.N, v.Hash, waits), true)
 	status := http.StatusOK
 	if id == "" {
 		status = http.StatusCreated
@@ -398,7 +409,7 @@ func (s *Server) handleSaveRunbook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, rb)
 }
 
-// handleReviewRunbook is a different administrator approving one version's exact text; it becomes what runs.
+// handleReviewRunbook is an administrator approving the exact text of a version a developer wrote; it becomes what runs.
 func (s *Server) handleReviewRunbook(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Version int    `json:"version"`
@@ -420,10 +431,6 @@ func (s *Server) handleReviewRunbook(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case i < 0 || i >= len(rb.Versions):
 		writeError(w, http.StatusNotFound, "no such version")
-		return
-	case rb.Versions[i].By == who.Name:
-		s.auditReq(r, "runbook.review", "runbook/"+rb.ID, fmt.Sprintf("refused: v%d was written by the reviewer", q.Version), false)
-		writeError(w, http.StatusForbidden, "you wrote this version; a different administrator reviews it")
 		return
 	case q.Hash != rb.Versions[i].Hash || rb.Versions[i].hash(rb.ID, rb.Kind) != q.Hash:
 		writeError(w, http.StatusConflict, "the text you reviewed is not this version's; reload and read it again")
@@ -472,7 +479,7 @@ func (s *Server) askRunbook(ctx context.Context, p Principal, ip, id string, par
 		return RunbookRun{}, http.StatusNotFound, fmt.Sprintf("there is no runbook %q", id)
 	}
 	if rb.Current == 0 {
-		return RunbookRun{}, http.StatusConflict, "no version of this runbook has been reviewed yet, so it cannot run"
+		return RunbookRun{}, http.StatusConflict, "this runbook has no version in use yet: a version a developer wrote waits for an administrator to review it under Operations › Runbooks"
 	}
 	v, _ := rb.version(rb.Current)
 	reason = strings.TrimSpace(reason)
@@ -506,7 +513,10 @@ func (s *Server) askRunbook(ctx context.Context, p Principal, ip, id string, par
 	if sp := trace.From(ctx); sp != nil {
 		run.TraceID = sp.TraceID()
 	}
-	if rb.Kind == rbFix {
+	// An administrator who asks in person needs nobody else's approval. Where nobody is present (an agent, a workflow, a
+	// schedule) or the person is a developer, a fix waits for an administrator as before.
+	inPerson := p.Role.AtLeast(authn.Admin) && scopeFrom(ctx) == nil
+	if rb.Kind == rbFix && !inPerson {
 		run.Status = apProposed
 		if err := s.docs.Put(ctx, kindRunbookRun, run.ID, run); err != nil {
 			return RunbookRun{}, http.StatusInternalServerError, "internal error: saving the run"
@@ -516,10 +526,13 @@ func (s *Server) askRunbook(ctx context.Context, p Principal, ip, id string, par
 		return run, http.StatusAccepted, ""
 	}
 	run.Status = "running"
+	if rb.Kind == rbFix {
+		run.DecidedBy = p.Name
+	}
 	if err := s.docs.Put(ctx, kindRunbookRun, run.ID, run); err != nil {
 		return RunbookRun{}, http.StatusInternalServerError, "internal error: saving the run"
 	}
-	s.audit(ctx, p, ip, "runbook.run", "runbook/"+rb.ID, fmt.Sprintf("check %s v%d on %s, params %v (run %s)", rb.Name, v.N, strings.Join(targets, ","), clean, run.ID), true)
+	s.audit(ctx, p, ip, "runbook.run", "runbook/"+rb.ID, fmt.Sprintf("%s %s v%d on %s, params %v (run %s)", rb.Kind, rb.Name, v.N, strings.Join(targets, ","), clean, run.ID), true)
 	if !wait {
 		s.startRunbook(ctx, p, st, run, v.Timeout)
 		return run, http.StatusAccepted, ""
@@ -724,8 +737,8 @@ func (s *Server) handleGetRunbookRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, run)
 }
 
-// handleApproveRunbookRun is a different administrator approving a fix exactly as proposed; the approval that
-// completes the count runs it.
+// handleApproveRunbookRun is an administrator approving a fix exactly as proposed (one a developer, an agent or a
+// workflow asked for); the approval that completes the count runs it.
 func (s *Server) handleApproveRunbookRun(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Hash string `json:"hash"`
@@ -754,9 +767,6 @@ func (s *Server) handleApproveRunbookRun(w http.ResponseWriter, r *http.Request)
 		return
 	case run.Status != apProposed:
 		refuse(http.StatusConflict, "this run is "+run.Status+", not waiting for approval")
-		return
-	case run.By == who.Name:
-		refuse(http.StatusForbidden, "you asked for this fix; a different administrator approves it")
 		return
 	case q.Hash != run.Hash || runHash(run) != run.Hash:
 		refuse(http.StatusConflict, "what you approved is not this run; reload and read it again")
@@ -850,12 +860,12 @@ func (s *Server) lookupRunRunbook(ctx context.Context, raw json.RawMessage) (str
 	if msg != "" {
 		return "", errors.New(msg)
 	}
-	if run.Kind == rbFix {
-		return fmt.Sprintf("Fix %s filed as run %s for %s, with %v. Nothing has run: a different administrator must approve it under Approvals; tell the person that.",
+	if run.Kind == rbFix && run.Status == apProposed {
+		return fmt.Sprintf("Fix %s filed as run %s for %s, with %v. Nothing has run: an administrator must approve it under Approvals; tell the person that.",
 			run.RunbookName, run.ID, strings.Join(run.Targets, ", "), run.Params), nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Check %s (run %s) %s on %d instance(s).\n", run.RunbookName, run.ID, run.Status, len(run.Instances))
+	fmt.Fprintf(&b, "%s %s (run %s) %s on %d instance(s).\n", strings.ToUpper(run.Kind[:1])+run.Kind[1:], run.RunbookName, run.ID, run.Status, len(run.Instances))
 	for _, in := range run.Instances {
 		fmt.Fprintf(&b, "\n== %s: %s (exit %d)\n%s\n", in.ID, in.Status, in.ExitCode, truncate(in.Output, maxLookupResult/max(1, len(run.Instances))-200))
 	}
@@ -865,9 +875,11 @@ func (s *Server) lookupRunRunbook(ctx context.Context, raw json.RawMessage) (str
 // runbookMenu lists the reviewed runbooks with their parameters, for an agent that asks without an id.
 func (s *Server) runbookMenu(ctx context.Context) string {
 	all, _ := s.listRunbooks(ctx)
-	var b strings.Builder
+	var b, waiting strings.Builder
 	for _, rb := range all {
 		if rb.Current == 0 {
+			// Say so, rather than let an empty list look like "there are none".
+			fmt.Fprintf(&waiting, "- %q (%s): written, but no version is in use yet; an administrator reviews it under Operations › Runbooks.\n", rb.ID, rb.Kind)
 			continue
 		}
 		v, _ := rb.version(rb.Current)
@@ -881,8 +893,17 @@ func (s *Server) runbookMenu(ctx context.Context) string {
 		}
 		b.WriteString("\n")
 	}
-	if b.Len() == 0 {
-		return "There are no reviewed runbooks yet."
+	if b.Len() == 0 && waiting.Len() == 0 {
+		return "There are no runbooks yet. An administrator writes them under Operations › Runbooks."
 	}
-	return "Runbooks (a check runs now; a fix is filed for a different administrator to approve):\n" + b.String()
+	out := ""
+	if b.Len() > 0 {
+		out = "Runbooks you can run (a check runs now; a fix runs now when an administrator asks in person, and otherwise is filed for an administrator to approve):\n" + b.String()
+	} else {
+		out = "No runbook can run yet.\n"
+	}
+	if waiting.Len() > 0 {
+		out += "\nWaiting for an administrator's review, so they cannot run:\n" + waiting.String()
+	}
+	return out
 }
