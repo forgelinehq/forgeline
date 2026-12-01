@@ -1,5 +1,6 @@
-// Runbooks (design note 051): scripts a developer or administrator writes and a different administrator reviews, run on servers
-// through SSM. A check (it only reads) runs when asked; a fix waits for a different administrator each time.
+// Runbooks (design note 051): scripts a developer or administrator writes, run on servers through SSM. What an administrator
+// writes is in use at once; what a developer writes waits for an administrator to review it. A check (it only reads) runs when
+// asked; a fix an administrator asks for runs at once, and one a developer or an agent asks for waits for an administrator.
 import { h, icon, mount, pageHeader, relTime, absTime, pill, spinner, errorBox, notice, toast, confirmDialog, drawer, field, emptyState } from '../lib/dom.js';
 import { chipInput, choiceCards } from '../lib/controls.js';
 import { approvalView } from '../lib/approval.js';
@@ -10,7 +11,7 @@ import { session } from '../app.js';
 const STATUS_LABEL = { proposed: 'waiting', running: 'running', succeeded: 'succeeded', failed: 'failed', rejected: 'rejected', cancelled: 'withdrawn', expired: 'expired' };
 const KIND = {
   check: { label: 'Check', icon: 'health', note: 'Only reads: disk use, folder sizes, backup ages. Runs when asked, by people and agents.' },
-  fix: { label: 'Fix', icon: 'wand', note: 'Changes something: prune Docker, delete old backups. A different administrator approves every run.' },
+  fix: { label: 'Fix', icon: 'wand', note: 'Changes something: prune Docker, delete old backups. It runs at once when an administrator asks; a developer\'s or an agent\'s request waits for an administrator.' },
 };
 
 const kindPill = (k) => h('span', { class: 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ' +
@@ -43,14 +44,14 @@ export async function runbooksPage() {
     : emptyState('steps', 'No runbooks yet', 'A runbook is a script that fixes or checks something on your servers, run through AWS Systems Manager. Start from an example below.', add || null);
   const examples = h('section', { class: 'mt-6', id: 'runbook-examples' },
     h('h2', { class: 'h-section mb-1' }, 'Examples'),
-    h('p', { class: 'muted mb-3 text-sm' }, 'For a build server whose disk keeps filling up. Read them, change them, and have another administrator review them; none is installed by itself.'),
+    h('p', { class: 'muted mb-3 text-sm' }, 'For a build server whose disk keeps filling up. Read them and change them; none is installed by itself.'),
     h('div', { class: 'grid gap-3 md:grid-cols-3' }, d.examples.map(ex => h('div', { class: 'card card-pad flex flex-col gap-2', 'data-example': ex.name },
       h('div', { class: 'flex items-center justify-between gap-2' }, h('span', { class: 'font-medium' }, ex.name), kindPill(ex.kind)),
       h('p', { class: 'muted flex-1 text-sm' }, ex.description),
       writer ? h('button', { class: 'btn-secondary btn-sm self-start', type: 'button', onclick: () => editDrawer(null, ex) }, icon('copy', 'size-4'), 'Start from this') : null))));
   mount(el,
     pageHeader('Runbooks', 'Scripts that check or fix things on your servers through AWS Systems Manager. Agents choose a runbook and its values; they never write commands.', add || null),
-    notice('info', 'A developer or an administrator writes a runbook and a different administrator reviews it. Checks then run when asked; every fix waits for a different administrator to approve it.'),
+    notice('info', 'What an administrator writes is in use at once. What a developer writes waits for an administrator to review it. Checks run when asked. A fix an administrator asks for runs at once; one a developer or an agent asks for waits for an administrator.'),
     h('div', { class: 'mt-4' }, list), examples);
   return el;
 }
@@ -84,10 +85,10 @@ async function editDrawer(rb, from) {
         const saved = rb
           ? await post('/v1/runbooks/' + encodeURIComponent(rb.id) + '/versions', body)
           : await post('/v1/runbooks', { ...body, name: name.value.trim(), description: desc.value.trim(), kind });
-        toast('Saved. A different administrator reviews it before it runs.', 'ok');
+        toast(saved.current === saved.versions.length ? 'Saved. It is in use now.' : 'Saved. An administrator reviews it before it runs.', 'ok');
         close(); navigate('/runbooks/' + saved.id);
       } catch (e) { mount(out, errorBox(e.message)); save.disabled = false; }
-    } }, icon('check', 'size-4'), 'Save for review');
+    } }, icon('check', 'size-4'), atLeast(session.role, 'admin') ? 'Save' : 'Save for review');
     return h('div', { class: 'space-y-4' },
       rb ? null : field('Name', name, null, 'rb-name'),
       rb ? null : field('What it does', desc, 'Agents read this to choose a runbook.', 'rb-desc'),
@@ -101,7 +102,7 @@ async function editDrawer(rb, from) {
       field('Note', note, null, 'rb-note'),
       out,
       h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'), save));
-  }, { subtitle: 'Saved versions wait for a different administrator to review them.' });
+  }, { subtitle: atLeast(session.role, 'admin') ? 'A version you save is in use at once.' : 'A saved version waits for an administrator to review it.' });
 }
 
 function cleanParam(p) {
@@ -167,21 +168,20 @@ function versionCard(v, title) {
 }
 
 function reviewCard(rb, v, admin, reload) {
-  const mine = v.by === session.name;
   const note = h('input', { class: 'input', id: 'rb-review-note', placeholder: 'Optional note for the record', 'aria-label': 'Review note' });
   const btn = h('button', { class: 'btn-primary', type: 'button', id: 'rb-review', onclick: async () => {
     const ok = await confirmDialog({ title: 'Approve v' + v.n + '?', body: rb.kind === 'check'
       ? 'You confirm this script only reads. Once approved, people and agents can run it without asking each time.'
-      : 'Once approved, this script is what runs when a fix is approved. Every run still needs a different administrator.', confirmLabel: 'Approve this version' });
+      
+      : 'Once approved, this script is what runs when a fix is asked for.', confirmLabel: 'Approve this version' });
     if (!ok) return;
     try { await post('/v1/runbooks/' + encodeURIComponent(rb.id) + '/review', { version: v.n, hash: v.hash, note: note.value }); toast('Reviewed. v' + v.n + ' is what runs now.', 'ok'); } catch (e) { toast(e.message, 'error'); }
     reload();
   } }, icon('check', 'size-4'), 'Approve v' + v.n);
   return h('div', { class: 'mb-4 rounded-2xl border border-amber-300 bg-amber-50/60 p-1 dark:border-amber-500/40 dark:bg-amber-500/5', id: 'rb-pending-' + v.n },
     versionCard(v, 'v' + v.n + ' waits for review'),
-    h('div', { class: 'px-4 pb-3' }, !admin ? notice('info', 'An administrator other than ' + v.by + ' reviews it.')
-      : mine ? notice('info', 'You wrote this version, so a different administrator reviews it.')
-        : h('div', { class: 'flex flex-wrap items-end gap-3' }, h('div', { class: 'min-w-64 flex-1' }, note), btn)));
+    h('div', { class: 'px-4 pb-3' }, !admin ? notice('info', 'An administrator reviews it before it runs.')
+      : h('div', { class: 'flex flex-wrap items-end gap-3' }, h('div', { class: 'min-w-64 flex-1' }, note), btn)));
 }
 
 function runCard(rb, v, reload) {
@@ -199,13 +199,13 @@ function runCard(rb, v, reload) {
     go.disabled = true;
     try {
       const run = await post('/v1/runbooks/' + encodeURIComponent(rb.id) + '/run', { params: vals, reason: reason?.value.trim() || '' });
-      toast(rb.kind === 'fix' ? 'Filed. A different administrator approves it under Approvals.' : 'Started.', 'ok');
+      toast(rb.kind === 'fix' && run.status === 'proposed' ? 'Filed. An administrator approves it under Approvals.' : 'Started.', 'ok');
       navigate('/runbook-runs/' + run.id);
     } catch (e) { mount(out, errorBox(e.message)); go.disabled = false; }
-  } }, icon(rb.kind === 'fix' ? 'send' : 'play', 'size-4'), rb.kind === 'fix' ? 'Ask for this fix' : 'Run the check');
+  } }, icon(rb.kind === 'fix' ? 'send' : 'play', 'size-4'), rb.kind === 'fix' ? (atLeast(session.role, 'admin') ? 'Run this fix' : 'Ask for this fix') : 'Run the check');
   return h('section', { class: 'card card-pad mb-4', id: 'rb-run-card' },
-    h('h2', { class: 'h-section mb-1' }, rb.kind === 'fix' ? 'Ask for a fix' : 'Run it'),
-    h('p', { class: 'muted mb-3 text-sm' }, rb.kind === 'fix' ? 'Nothing runs until a different administrator approves the exact script, values and instances.' : 'Runs now on ' + targetText(v.target) + '.'),
+    h('h2', { class: 'h-section mb-1' }, rb.kind === 'fix' ? (atLeast(session.role, 'admin') ? 'Run a fix' : 'Ask for a fix') : 'Run it'),
+    h('p', { class: 'muted mb-3 text-sm' }, rb.kind === 'fix' && !atLeast(session.role, 'admin') ? 'Nothing runs until an administrator approves the exact script, values and instances.' : 'Runs now on ' + targetText(v.target) + '.'),
     inputs.length ? h('div', { class: 'mb-3 grid gap-3 sm:grid-cols-2' }, inputs) : null,
     reason ? field('Why', reason, '10 to 800 characters.', 'rb-run-reason') : null,
     out, h('div', { class: 'mt-3 flex justify-end' }, go));
@@ -270,11 +270,10 @@ export async function runbookRunPage({ params }) {
         r.trace_id ? row('Trace', h('a', { class: 'text-brand-700 hover:underline dark:text-brand-200', href: '#/traces/' + r.trace_id }, 'Open the trace')) : null),
       waiting && av.line ? h('div', { class: 'mb-4', id: 'approval-state' }, notice('info', av.line + '.')) : null,
       waiting && (admin
-        ? (mine ? h('div', { class: 'mb-4' }, notice('info', 'You asked for this fix, so someone else must approve it.'))
-          : h('section', { class: 'card card-pad mb-4' }, !av.may && av.why ? h('div', { class: 'mb-3' }, notice('warn', av.why)) : null,
+        ? (h('section', { class: 'card card-pad mb-4' }, !av.may && av.why ? h('div', { class: 'mb-3' }, notice('warn', av.why)) : null,
             h('div', { class: 'flex flex-wrap items-end gap-3' }, h('div', { class: 'min-w-64 flex-1' }, note), approve,
               h('button', { class: 'btn-secondary', type: 'button', id: 'reject-runbook', onclick: () => act('reject', {}) }, 'Reject'))))
-        : h('div', { class: 'mb-4' }, notice('info', 'A different administrator will review this fix.'))),
+        : h('div', { class: 'mb-4' }, notice('info', 'An administrator will review this fix.'))),
       waiting && (mine || admin) ? h('button', { class: 'btn-ghost btn-sm mb-4', type: 'button', id: 'cancel-runbook', onclick: () => act('cancel', {}) }, 'Withdraw this fix') : null,
       r.decided_by && !waiting ? h('p', { class: 'muted mb-4 text-sm' }, (r.status === 'rejected' ? 'Rejected by ' : r.status === 'cancelled' ? 'Withdrawn by ' : 'Approved by ') + r.decided_by) : null,
       r.instances.length ? h('section', { class: 'mb-4 space-y-3', id: 'rbr-output' }, r.instances.map(i => h('div', { class: 'card card-pad', 'data-instance': i.id },
