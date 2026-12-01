@@ -147,7 +147,9 @@ func (s *Server) ensureEngineImage(ctx context.Context) error {
 }
 
 // engineInContainer says whether the engine should run in the sandbox: when the sandbox is on, it must.
-func (s *Server) engineInContainer(ctx context.Context) bool { return s.loadSandbox(ctx).Enabled }
+func (s *Server) engineInContainer(ctx context.Context) bool {
+	return s.loadSandbox(ctx).Enabled && !s.hostChosen(ctx) // the host, where an administrator chose it for this person, takes the sandbox's place
+}
 
 // containerEngine returns the command that runs claude in the person's sandbox, and the host directory holding the files it
 // reads (the system prompt, the socket).

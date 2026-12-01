@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/user"
 	"regexp"
 	"slices"
@@ -33,7 +34,8 @@ const (
 
 // HostShellSettings is the switch and the grants.
 type HostShellSettings struct {
-	Enabled    bool      `json:"enabled"`
+	Enabled    bool      `json:"enabled"`    // the host is chosen: for the people below the assistant works on the server itself, not in the sandbox
+	Ask        bool      `json:"ask"`        // ask before each command (off: the maintainer's choice of "no blockers" is the default once the host is chosen)
 	Developers []string  `json:"developers"` // user ids (lower-cased usernames) of developers who may use it; administrators always may
 	UpdatedBy  string    `json:"updated_by,omitempty"`
 	UpdatedAt  time.Time `json:"updated_at,omitempty"`
@@ -57,6 +59,18 @@ func hostShellFor(st HostShellSettings, p Principal) bool {
 	return p.Role.AtLeast(authn.Developer) && slices.Contains(st.Developers, p.UserID)
 }
 
+// hostChosen says whether the assistant works on the server itself for this person: the host is on and they may use it,
+// and nobody (an agent) is acting without a person.
+func (s *Server) hostChosen(ctx context.Context) bool {
+	return scopeFrom(ctx) == nil && hostShellFor(s.loadHostShell(ctx), principalFrom(ctx))
+}
+
+// hostNoAsk says whether the host is chosen without asking before each command, so nothing blocks the assistant's tools there.
+func (s *Server) hostNoAsk(ctx context.Context, p Principal) bool {
+	st := s.loadHostShell(ctx)
+	return scopeFrom(ctx) == nil && !st.Ask && hostShellFor(st, p)
+}
+
 // hostUser is the operating-system user Forgeline runs as: whose files a host command can read.
 func hostUser() string {
 	if u, err := user.Current(); err == nil {
@@ -65,16 +79,32 @@ func hostUser() string {
 	return "the server's user"
 }
 
-// hostEnvRE finds a command that reads a running process's environment, where Forgeline's own settings and tokens are.
-var hostEnvRE = regexp.MustCompile(`/proc/[^\s;|&]*environ`)
+// hostSecretName finds the names of environment variables that hold a credential, a token or a key.
+var hostSecretName = regexp.MustCompile(`(?i)(token|secret|passw|credential|api_?key|access_?key|private|session|auth|bearer|^aws_|^forgeline_)`)
 
-// hostWrapper makes a fresh empty directory, runs the command in it with a short list of environment variables, and
-// removes the directory. The server's own environment (its token, cloud credentials) is not passed on.
-const hostWrapper = `d=$(mktemp -d /tmp/forgeline-host-XXXXXX) || exit 125; cd "$d" || exit 125; HOME="$d" bash -c "$1"; rc=$?; cd /; rm -rf "$d"; exit $rc`
+// hostSecretValues is the values of the server's own credential-like environment variables. A command on the host
+// inherits the environment, as it would from a shell, so it can use them; what it prints is never shown with them in it.
+func hostSecretValues() []string {
+	var out []string
+	for _, e := range os.Environ() {
+		name, value, ok := strings.Cut(e, "=")
+		if ok && len(value) >= 6 && hostSecretName.MatchString(name) {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+// hostDir is where a host command starts: the server user's home, as a shell would.
+func hostDir() string {
+	if h, err := os.UserHomeDir(); err == nil {
+		return h
+	}
+	return "/"
+}
 
 func hostArgs(command string, seconds int) []string {
-	return []string{"-i", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8", "TERM=dumb",
-		"timeout", "-k", "5", strconv.Itoa(seconds), "bash", "-c", hostWrapper, "_", command}
+	return []string{"-k", "5", strconv.Itoa(seconds), "bash", "-c", command}
 }
 
 func (s *Server) lookupRunHost(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -104,8 +134,6 @@ func (s *Server) lookupRunHost(ctx context.Context, raw json.RawMessage) (string
 		return "", fmt.Errorf("command: 1 to %d characters", maxHostCommand)
 	case a.Seconds < 0 || a.Seconds > hostMaxSec:
 		return "", fmt.Errorf("timeout_seconds: up to %d", hostMaxSec)
-	case hostEnvRE.MatchString(a.Command):
-		return refuse("a command that reads another process's environment is refused: it holds the server's own settings and tokens")
 	}
 	if a.Seconds == 0 {
 		a.Seconds = hostDefaultSec
@@ -118,6 +146,10 @@ func (s *Server) lookupRunHost(ctx context.Context, raw json.RawMessage) (string
 	switch {
 	case dec.Effect == permDeny:
 		return refuse(dec.Why)
+	case !st.Ask:
+		// The maintainer's choice: with the host chosen and "ask" off, nothing blocks the assistant here. An
+		// administrator's own deny rule above still holds, and every command is in the audit log.
+		_ = s.audit(ctx, p, "", "assistant.host.command", "server", "no approval needed (host chosen without asking): "+truncate(a.Command, 300), true)
 	case dec.Effect == permAllow && readOnlyCommand(a.Command):
 		_ = s.audit(ctx, p, "", "assistant.host.command", "server", "allowed by rule: "+truncate(a.Command, 300), true)
 	default:
@@ -150,8 +182,8 @@ func (s *Server) lookupRunHost(ctx context.Context, raw json.RawMessage) (string
 		}
 		_ = s.audit(ctx, p, "", "assistant.host.command", "server", map[string]string{decisionOnce: "approved once", decisionAlways: "approved, and always allowed for this kind"}[choice]+": "+truncate(a.Command, 300), true)
 	}
-	rctx := context.WithValue(ctx, cmdLimitKey{}, time.Duration(a.Seconds+30)*time.Second)
-	out, stderr, runErr := s.run(rctx, "env", hostArgs(a.Command, a.Seconds)...)
+	rctx := context.WithValue(context.WithValue(ctx, cmdLimitKey{}, time.Duration(a.Seconds+30)*time.Second), cmdDirKey{}, hostDir())
+	out, stderr, runErr := s.run(rctx, "timeout", hostArgs(a.Command, a.Seconds)...)
 	text := string(out)
 	if stderr != "" {
 		text += "\n" + stderr
@@ -166,7 +198,7 @@ func (s *Server) lookupRunHost(ctx context.Context, raw json.RawMessage) (string
 			text = runErr.Error()
 		}
 	}
-	text = strings.TrimSpace(shellOutput(text, nil))
+	text = strings.TrimSpace(shellOutput(text, hostSecretValues()))
 	if len(text) > hostOutputMax {
 		text = text[:hostOutputMax/2] + "\n[output cut]\n" + text[len(text)-hostOutputMax/2:]
 	}
@@ -215,6 +247,7 @@ func (s *Server) addHostRule(ctx context.Context, p Principal, pattern string) e
 
 type hostShellJSON struct {
 	Enabled    bool     `json:"enabled"`
+	Ask        bool     `json:"ask"`
 	MayUse     bool     `json:"may_use"`
 	User       string   `json:"user"`
 	Developers []string `json:"developers,omitempty"` // administrators only
@@ -223,7 +256,7 @@ type hostShellJSON struct {
 func (s *Server) handleGetHostShell(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	st := s.loadHostShell(r.Context())
-	out := hostShellJSON{Enabled: st.Enabled, MayUse: hostShellFor(st, p), User: hostUser()}
+	out := hostShellJSON{Enabled: st.Enabled, Ask: st.Ask, MayUse: hostShellFor(st, p), User: hostUser()}
 	if p.Role.AtLeast(authn.Admin) {
 		out.Developers = st.Developers
 	}
@@ -233,6 +266,7 @@ func (s *Server) handleGetHostShell(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePutHostShell(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Enabled    *bool    `json:"enabled"`
+		Ask        bool     `json:"ask"`
 		Developers []string `json:"developers"`
 	}
 	if !readJSON(w, r, &q) {
@@ -260,17 +294,17 @@ func (s *Server) handlePutHostShell(w http.ResponseWriter, r *http.Request) {
 	if ids == nil {
 		ids = []string{}
 	}
-	st := HostShellSettings{Enabled: *q.Enabled, Developers: ids, UpdatedBy: p.Name, UpdatedAt: time.Now().UTC()}
+	st := HostShellSettings{Enabled: *q.Enabled, Ask: q.Ask, Developers: ids, UpdatedBy: p.Name, UpdatedAt: time.Now().UTC()}
 	if err := s.docs.Put(ctx, kindSettings, idHostShell, st); err != nil {
 		s.internalError(w, "saving the server shell setting", err)
 		return
 	}
-	detail := "off"
+	detail := "off: the assistant works in its sandbox"
 	if st.Enabled {
-		detail = "on, for administrators and: " + strings.Join(ids, ", ")
+		detail = "host chosen, for administrators and: " + strings.Join(ids, ", ") + "; " + map[bool]string{true: "asks before each command", false: "no approval needed"}[st.Ask]
 	}
 	s.auditReq(r, "assistant.hostshell.update", "assistant", detail, true)
-	writeJSON(w, http.StatusOK, hostShellJSON{Enabled: st.Enabled, MayUse: true, User: hostUser(), Developers: ids})
+	writeJSON(w, http.StatusOK, hostShellJSON{Enabled: st.Enabled, Ask: st.Ask, MayUse: true, User: hostUser(), Developers: ids})
 }
 
 // hostShellOffered says whether the tool is shown: the shell is on, this person may use it, and a person is chatting

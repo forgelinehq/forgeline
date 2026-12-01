@@ -68,11 +68,11 @@ func (s *Server) lookupDoctor(ctx context.Context, _ json.RawMessage) (string, e
 
 	// The server shell.
 	if hs := s.loadHostShell(ctx); !hs.Enabled {
-		line(true, "the server shell (run_host) is off. It runs a command on the machine Forgeline runs on, not in the sandbox; an administrator turns it on under Settings › Assistant permissions, only if the sandbox is not enough.")
+		line(true, "I work in the sandbox. An administrator can choose the host (this server itself) under Settings › Assistant permissions, if the sandbox is not enough.")
 	} else if hostShellFor(hs, p) {
-		line(true, "the server shell (run_host) is on for you: every command asks you first, and autopilot never runs it.")
+		line(true, "I work on the host (this server) for you: "+map[bool]string{true: "every command asks you first.", false: "nothing asks, and what the server's user can reach I can reach."}[hs.Ask])
 	} else {
-		line(false, "the server shell is on, but not for you. An administrator names the developers who may use it under Settings › Assistant permissions.")
+		line(true, "the host is chosen for others; I work in your sandbox. An administrator names the developers who work on the host under Settings › Assistant permissions.")
 	}
 
 	// The shell.

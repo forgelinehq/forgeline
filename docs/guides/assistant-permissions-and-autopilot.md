@@ -56,23 +56,33 @@ With the [AWS MCP Server](connect-aws.md) on, the primary account is otherwise r
 scripts here only read. So marking the primary connection also lets an **administrator in the chat** use the AWS command
 line on it, for reads and for changes you approve. Developers, agents and background runs still cannot.
 
-### The server shell
+### Where the assistant works: sandbox or host
 
-By default the assistant works in its sandbox. An administrator can also let it run a command on **the machine Forgeline
-runs on**, as the user Forgeline runs as: **Settings → AI → Assistant permissions → Server shell**. It is off until an
-administrator turns it on, and only administrators and the developers they name may use it.
+**Settings → AI → Assistant permissions → Where the assistant works** chooses between two places, for administrators and
+for the developers an administrator names:
 
-- **Every command asks.** The card shows the exact command, says it runs on the server and not in the sandbox, and
-  shows the assistant's one-line reason, marked as the assistant's.
-- **Always allow** is offered only for a command that just looks (`ls`, `df`, `cat`, `ps` and the like). It becomes your
-  own rule, listed below with your others, and it never covers a longer command chained to something else.
-- **Autopilot never runs it**, nor do agents, workflows and background runs. Plan only allows only commands that look.
-- A command starts in an empty directory with almost no environment variables (Forgeline's own settings, tokens and cloud
-  credentials are not passed), has a time limit and its output is cut at 12 KB. A command that reads another process's
-  environment is refused.
-- It is not a sandbox: the user Forgeline runs as can read what it can read, as if you had signed in to the server as
-  that user. Run Forgeline as a user with no more than it needs, and turn this on only where that is acceptable. An
-  organisation rule such as `deny` on `rm *` still applies. Every use is in the audit log (`assistant.host.command`).
+| | **Sandbox** (the default) | **Host** |
+| --- | --- | --- |
+| Where | A container with limited access | The machine Forgeline runs on, as the user Forgeline runs as |
+| Guarded | Yes: its own files, a controlled network, cards for commands | No sandbox around it |
+| Approval | Cards, as described above | **None**, unless you tick *Ask me before each command* |
+
+On the host the assistant's own tools (Claude Code's commands and file changes, and `run_host` for a model that calls
+tools) run without a card, and it reads and changes whatever that user can. It is not a sandbox: run Forgeline as a user
+with no more than it needs, and choose the host only where that is acceptable.
+
+- With **Ask** ticked, every command shows a card with the exact command and where it runs. **Always allow** is offered only
+  for a command that just looks (`ls`, `df`, `cat`, `ps`), as your own rule, and never covers a longer command chained to
+  something else.
+- Never for agents, workflows or background runs, whatever the choice. **Plan only** still changes nothing. An
+  administrator's own `deny` rule (for example on `shutdown *`) still applies. Cloud accounts keep their protection level
+  (protected, own approval, open) either way.
+- A command runs as it would in a shell on the server: in the server user's home directory, with the server's own
+  environment, so it can use the tokens, cloud credentials and tools that user has, as Claude Code or the Copilot CLI
+  would. What it prints is never shown with those values in it: the values of credential-like variables (names with
+  token, secret, password, key, session, auth, AWS_ or FORGELINE_) are replaced by `[hidden]` before the output reaches
+  you or the model. It has a time limit and its output is cut at 12 KB. Every command is in the audit log
+  (`assistant.host.command`; the agent's own tools as `assistant.engine.tool`).
 
 ### Open accounts
 
