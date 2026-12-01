@@ -165,7 +165,7 @@ function shell() {
       class: 'flex w-full max-w-md items-center gap-2 rounded-lg border border-slate-200 bg-white/70 px-3 py-1.5 text-sm text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-400' },
       icon('search', 'size-4'), h('span', { class: 'hidden flex-1 text-left sm:block' }, 'Search pages, agents, workflows…'),
       h('kbd', { class: 'hidden rounded border border-slate-200 px-1.5 font-mono text-[10px] sm:block dark:border-slate-700' }, /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'))),
-    approvalsButton, assistantButton(session.role), themeBtn, userMenu);
+    approvalsButton, assistantButton(session.role, session.name), themeBtn, userMenu);
 
   renderUser(); renderNav();
   addEventListener('hashchange', renderNav);

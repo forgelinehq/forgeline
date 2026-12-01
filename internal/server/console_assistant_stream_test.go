@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -195,33 +197,43 @@ func TestAssistantRunIsAuditedLikeChat(t *testing.T) {
 	}
 }
 
-// Closing the stream cancels the model call, and the question is still audited, as a failure.
-func TestAssistantRunStopsWhenTheClientGoes(t *testing.T) {
+// Closing the page does not end the run: the model call goes on, the run stays listed as working, and when it finishes
+// the question is audited as a success.
+func TestAssistantRunKeepsWorkingWhenTheClientGoes(t *testing.T) {
 	llm := newScriptedLLM(t, "slow")
 	llm.block = make(chan struct{})
 	h, admin, dev, _ := assistantHarness(t, llm, "x")
 	// Registered after the harness, so it runs first: the model must be released before the test
-	// server can shut down, or a handler that never saw the cancel would hang the suite.
-	t.Cleanup(func() { close(llm.block) })
-	_ = dev
+	// server can shut down.
+	var release sync.Once
+	free := func() { release.Do(func() { close(llm.block) }) }
+	t.Cleanup(free)
 	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "POST", h.http.URL+"/v1/assistant/runs", strings.NewReader(`{"message":"hi"}`))
+	req, _ := http.NewRequestWithContext(ctx, "POST", h.http.URL+"/v1/assistant/runs", strings.NewReader(`{"message":"hi","conversationId":"0123456789abcdef0123456789abcde7"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(csrfHeader, "1")
 	if resp, err := dev.c.Do(req); err == nil {
+		io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
 	}
+	// The client is gone. The run is not, and nothing is audited as finished yet.
+	var active struct{ Runs []any }
+	json.Unmarshal(dev.expect(200, "GET", "/v1/assistant/runs/active", nil), &active)
+	if len(active.Runs) != 1 || strings.Contains(string(admin.expect(200, "GET", "/v1/audit", nil)), "assistant.chat") {
+		t.Fatalf("the run ended with the page: %v", active.Runs)
+	}
+	free()
 	var aud string
-	for i := 0; i < 50; i++ {
+	for i := 0; i < 100; i++ {
 		aud = string(admin.expect(200, "GET", "/v1/audit", nil))
 		if strings.Contains(aud, "assistant.chat") {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
-	if !strings.Contains(aud, "assistant.chat") {
-		t.Errorf("the abandoned question was never finished or audited: %s", aud)
+	if !strings.Contains(aud, "assistant.chat") || !strings.Contains(aud, `"allowed":true`) {
+		t.Errorf("the run was never finished or audited: %s", aud)
 	}
 }
 

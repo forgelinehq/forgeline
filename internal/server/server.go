@@ -91,6 +91,8 @@ type Server struct {
 	baseCtx context.Context // ends when the server stops; set by Start
 	wg      sync.WaitGroup
 
+	feeds feedBook // assistant runs that are working, or have just ended (console_assistant_feed.go)
+
 	deliveries deliveryLog
 	checkouts  chan struct{} // bounds GitHub downloads in flight
 

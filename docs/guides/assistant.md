@@ -130,6 +130,14 @@ Under the message box, pick how the assistant works on your next message. A new 
 
 When a plan is ready, choose **Carry out, asking as I go** or **Carry out, accepting file changes**.
 
+## Leaving the page
+
+The assistant's work belongs to the server, not to the browser tab. Reload the page, close the panel or lose the
+connection, and it carries on. Open the assistant again and it brings back your last conversation and joins the answer
+that is still being written, from the start. Only **Stop** ends it. If a question or an approval was waiting for you,
+it is still waiting. Each conversation works on one message at a time: sending another while it is working is
+refused with "this conversation is still working on your last message".
+
 ## Plans, questions and long results
 
 - **Plans.** For anything that takes several steps the assistant shows a checklist that it ticks off as it works. A

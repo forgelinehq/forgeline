@@ -52,10 +52,14 @@ export async function api(method, path, body, signal) {
  * fail before the stream starts come back as ordinary JSON errors and are thrown as ApiError, the
  * same as api(). Aborting through `signal` throws an AbortError.
  */
-export async function streamPost(path, body, onEvent, signal) {
+export const streamPost = (path, body, onEvent, signal) => streamRequest('POST', path, body, onEvent, signal);
+/** Joins a run that is already working on the server: what has happened so far, then what comes. */
+export const streamGet = (path, onEvent, signal) => streamRequest('GET', path, undefined, onEvent, signal);
+
+async function streamRequest(method, path, body, onEvent, signal) {
   let resp;
   try {
-    resp = await fetch(path, { method: 'POST', credentials: 'same-origin', signal, body: JSON.stringify(body === undefined ? {} : body),
+    resp = await fetch(path, { method, credentials: 'same-origin', signal, ...(method === 'GET' ? {} : { body: JSON.stringify(body === undefined ? {} : body) }),
       headers: { 'X-Forgeline-Request': '1', 'Content-Type': 'application/json', Accept: 'text/event-stream' } });
   } catch (e) {
     if (e && e.name === 'AbortError') throw e;
