@@ -9,6 +9,7 @@ export const SETTINGS = [
     { path: '/setup', label: 'Setup', icon: 'setup', note: 'The first-run steps: what is set up, and what is left', min: 'developer' },
     { path: '/people', label: 'People and roles', icon: 'people', note: 'Who can sign in and what each person may do', min: 'admin' },
     { path: '/sso', label: 'Sign-in (SSO)', icon: 'sso', note: 'Let people sign in with the company login, with roles from their groups', min: 'admin' },
+    { path: '/updates', label: 'Updates', icon: 'download', note: 'Let this server update itself from the project\'s releases, stable or edge', min: 'admin' },
   ] },
   { title: 'Connections', items: [
     { path: '/integrations', label: 'Connections', icon: 'connections', note: 'GitHub, AWS, Docker, Kubernetes, Claude, and what the AI may do with each', min: 'developer', also: ['/integrations/'] },

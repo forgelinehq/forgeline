@@ -26,6 +26,7 @@ Everything below is built and tested with the race detector, and the console in 
 | Operations | Runbooks: reviewed scripts run on servers through SSM, every fix approved by an administrator; a CloudWatch alarm can start a workflow |
 | Agent sharing | Download an agent as a bundle or a Docker Agent file, import a bundle, push to a registry after approval |
 | Library | Ready-made agents, skills, teams, tools (MCP servers), guardrail packs and environment templates, installed as versions you can review |
+| Updates | A server updates itself from the project's releases (stable tags or the rolling edge build of main), checked against SHA256SUMS, only when idle, with the old program kept and a version that cannot stay up undone; off by default |
 | People and security | Roles, single sign-on with OpenID Connect, approval rules, an audit log with export and retention that records every secret grant, a Notifications list with a Slack or Teams alert address, an Auto mode where the assistant chooses how to work, an optional server shell (off by default, every command asks), and open AWS accounts where administrators and granted developers change things without approval and destructive changes need the name typed (note 056), secrets that are write-only and masked |
 | Docs | This site, with search, a Markdown copy of each page and `llms.txt` |
 

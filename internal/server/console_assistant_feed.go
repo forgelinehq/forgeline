@@ -144,6 +144,19 @@ func (b *feedBook) get(owner, conv string) *runFeed {
 	return b.m[feedKey(owner, conv)]
 }
 
+// runningCount is how many runs are working now, whoever started them.
+func (b *feedBook) runningCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n := 0
+	for _, f := range b.m {
+		if f.running() {
+			n++
+		}
+	}
+	return n
+}
+
 // retire forgets a finished run after a while.
 func (b *feedBook) retire(f *runFeed) {
 	time.AfterFunc(feedKeep, func() {

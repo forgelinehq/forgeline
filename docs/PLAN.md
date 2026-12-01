@@ -284,11 +284,12 @@ do something else meanwhile.
 4. **Workflow canvas** follow-ups (note 044): run data per node, Team and sub-workflow nodes, re-run from a node.
 5. **Agent Studio**, the rest of note 045: unsaved drafts and model comparison in the builder, publishing (agent keys, MCP
    tool, A2A card), code mode in a local sandbox.
-6. **Assistant**, open items of notes 052 and 053: a microVM. Note 057 (accepted 2026-12-01): an Auto mode where the assistant picks Ask, Accept edits or Plan, then the server shell (decision D of note 052), both built 2026-12. Since 2026-11-29: tools the assistant
+6. **Self-update** (note 058, built 2026-12-02): servers update themselves from stable or edge releases. Next: a signature on releases.
+7. **Assistant**, open items of notes 052 and 053: a microVM. Note 057 (accepted 2026-12-01): an Auto mode where the assistant picks Ask, Accept edits or Plan, then the server shell (decision D of note 052), both built 2026-12. Since 2026-11-29: tools the assistant
    writes (note 055, built), blueprints from chat (note 035), and open cloud accounts (note 056): all four steps built 2026-11-30; a live check on the Pi is next.
-7. **M4 security gates**: scanner steps in pipelines, SARIF findings, expiring waivers, SBOM and signing. Needs a design
+8. **M4 security gates**: scanner steps in pipelines, SARIF findings, expiring waivers, SBOM and signing. Needs a design
    note first.
-8. **Later:** audit forwarding to a SIEM with tamper evidence, a lead agent that hands out work, cost estimates, source
+9. **Later:** audit forwarding to a SIEM with tamper evidence, a lead agent that hands out work, cost estimates, source
    checkout for agent runs, Codex and Copilot as pipeline steps, M2b onboarding re-scoped (note 004), the light helper
    model (note 038), Google Cloud and Azure (after the AWS work, note 040), M5 and M7.
 

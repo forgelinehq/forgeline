@@ -25,3 +25,6 @@ site/public/console/
 site/public/**/*.md
 site/public/llms.txt
 scripts/uat/node_modules/
+
+# A binary built with `go build` inside cmd/forgeline (one was committed by mistake in #91)
+/cmd/forgeline/forgeline

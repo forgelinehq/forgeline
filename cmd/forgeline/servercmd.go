@@ -24,6 +24,7 @@ import (
 	"github.com/forgelinehq/forgeline/internal/secrets"
 	"github.com/forgelinehq/forgeline/internal/server"
 	"github.com/forgelinehq/forgeline/internal/store"
+	"github.com/forgelinehq/forgeline/internal/update"
 	"github.com/forgelinehq/forgeline/internal/vault"
 )
 
@@ -72,6 +73,23 @@ func runServer(ctx context.Context, args []string, stdout, stderr io.Writer, ex 
 	fs.Var(&allow, "github-allow", "repository and branches allowed to trigger runs, as owner/repo:branch[,branch]; repeatable")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+
+	// After a self-update (design note 058): count this start, and when the new program has failed too often put the old one
+	// back and run it instead.
+	if exe, err := os.Executable(); err == nil {
+		if rolled, p, err := update.Startup(*dataDir, exe); err != nil {
+			fmt.Fprintf(stderr, "forgeline: update check: %v\n", err)
+		} else if rolled {
+			fmt.Fprintf(stderr, "forgeline: version %s did not stay up, so the previous program is back (and %s is not tried again)\n", p.To, p.To)
+			if err := reexec(exe); err != nil {
+				fmt.Fprintf(stderr, "forgeline: starting the previous program: %v\n", err)
+				return 1
+			}
+		} else if p.To != "" {
+			fmt.Fprintf(stdout, "checking that the update to %s stays up (start %d of %d)\n", p.To, p.Attempts, update.MaxAttempts)
+			time.AfterFunc(update.StayUp, func() { update.ClearPending(*dataDir) })
+		}
 	}
 	if fs.NArg() != 0 {
 		fs.Usage()
@@ -217,16 +235,30 @@ func runServer(ctx context.Context, args []string, stdout, stderr io.Writer, ex 
 			ln.Addr(), token, token, ln.Addr())
 	}
 
+	restart := false
 	select {
 	case err := <-errc:
 		fmt.Fprintf(stderr, "forgeline: %v\n", err)
 		return 1
+	case <-srv.RestartRequested():
+		restart = true
 	case <-ctx.Done():
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(stderr, "forgeline: shutting down: %v\n", err)
+	}
+	if restart {
+		// The program on disk is the new one: stop everything cleanly, then become it.
+		srv.Stop()
+		if exe, err := os.Executable(); err == nil {
+			fmt.Fprintln(stdout, "updated; starting the new program")
+			if err := reexec(exe); err != nil {
+				fmt.Fprintf(stderr, "forgeline: starting the new program: %v\n", err)
+				return 1
+			}
+		}
 	}
 	return 0
 }

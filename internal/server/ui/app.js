@@ -44,6 +44,7 @@ import { otelPage } from './pages/otel.js';
 import { alarmIntakePage } from './pages/alarm_intake.js';
 import { stepCapabilitiesPage } from './pages/step_capabilities.js';
 import { assistantPermissionsPage } from './pages/assistant_permissions.js';
+import { updatesPage } from './pages/updates.js';
 import { evalsPage, suitePage, evalRunPage } from './pages/evals.js';
 import { toolsPage, toolPage } from './pages/tools.js';
 import { providersPage } from './pages/providers.js';
@@ -305,6 +306,7 @@ async function boot() {
     route('/alarm-intake', guard('admin', inSettings(alarmIntakePage)));
     route('/step-capabilities', guard('admin', inSettings(stepCapabilitiesPage)));
     route('/assistant-permissions', guard('developer', inSettings(assistantPermissionsPage)));
+    route('/updates', guard('admin', inSettings(updatesPage)));
     route('/providers', guard('developer', inSettings(providersPage)));
     route('/image-builds', guard('admin', inSettings(buildRulesPage)));
     route('/integrations/github/settings', guard('developer', inSettings(githubSettingsPage)));

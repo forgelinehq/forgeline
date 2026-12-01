@@ -20,7 +20,7 @@ the screenshots of setup and the run page predate the current sidebar.
 ## 1. Build and start
 
 The quickest way is the installer: it builds (or downloads a release), makes a token, and on Linux keeps the server
-running as a systemd user service. It never needs root, and running it again updates Forgeline.
+running as a systemd user service. It never needs root, and running it again updates Forgeline. To have a server update itself, choose a channel under **Settings → Updates** (see [Updates](guides/updates.md)).
 
 ```sh
 git clone https://github.com/forgelinehq/forgeline && cd forgeline
