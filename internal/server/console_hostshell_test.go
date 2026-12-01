@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -15,15 +16,21 @@ import (
 type hostRuns struct {
 	mu   sync.Mutex
 	runs [][]string
+	dirs []string
 }
 
-func (h *hostRuns) run(_ context.Context, name string, args ...string) ([]byte, string, error) {
-	if name != "env" { // the harness's own AWS identity check and the like
+func (h *hostRuns) run(ctx context.Context, name string, args ...string) ([]byte, string, error) {
+	if name != "timeout" { // the harness's own AWS identity check and the like
 		return []byte(`{"Account":"111122223333","Arn":"arn:aws:sts::111122223333:assumed-role/Admin/ada","UserId":"AROA:ada"}`), "", nil
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.runs = append(h.runs, append([]string{name}, args...))
+	dir, _ := ctx.Value(cmdDirKey{}).(string)
+	h.dirs = append(h.dirs, dir)
+	if strings.Contains(strings.Join(args, " "), "printenv") {
+		return []byte("PATH=/usr/bin\nthe value on its own line:\n" + os.Getenv("FORGELINE_TEST_TOKEN") + "\n"), "", nil
+	}
 	return []byte("Filesystem 40% used\n"), "", nil
 }
 
@@ -87,14 +94,14 @@ func TestTheServerShellIsOffUntilAnAdministratorTurnsItOnAndNamesWho(t *testing.
 	if res := m.llm.lastUser(1); !strings.Contains(res, "not one of the people") || h.count() != 0 {
 		t.Errorf("not granted: %s", res)
 	}
-	if aud := string(m.admin.expect(200, "GET", "/v1/audit?action=assistant.hostshell.update", nil)); !strings.Contains(aud, "on, for administrators and: dev") {
+	if aud := string(m.admin.expect(200, "GET", "/v1/audit?action=assistant.hostshell.update", nil)); !strings.Contains(aud, "host chosen, for administrators and: dev; no approval needed") {
 		t.Errorf("the setting is not audited: %s", aud)
 	}
 }
 
-func TestEveryServerShellCommandAsksAndRunsWithAScrubbedEnvironment(t *testing.T) {
+func TestWithAskOnEveryServerShellCommandAsksAndRunsWithAScrubbedEnvironment(t *testing.T) {
 	m, h := hostHarness(t)
-	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": true, "developers": []string{"dev"}})
+	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": true, "ask": true, "developers": []string{"dev"}})
 
 	// Nobody to ask in a plain request: nothing runs.
 	m.ask(m.dev, host("df -h"))
@@ -118,8 +125,8 @@ func TestEveryServerShellCommandAsksAndRunsWithAScrubbedEnvironment(t *testing.T
 		t.Fatalf("approved once: %d runs, %v", h.count(), res)
 	}
 	got := strings.Join(h.runs[0], " ")
-	if !strings.HasPrefix(got, "env -i PATH=") || !strings.Contains(got, "timeout -k 5 60 bash -c") || !strings.HasSuffix(got, " _ df -h") || strings.Contains(got, "FORGELINE") {
-		t.Errorf("how it ran: %s", got)
+	if got != "timeout -k 5 60 bash -c df -h" || h.dirs[0] != hostDir() || h.dirs[0] == "" {
+		t.Errorf("how it ran: %q in %q", got, h.dirs[0])
 	}
 	// Once is once, and no is no.
 	s2 := m.streamScript(m.dev, host("df -h"), "Done.")
@@ -161,11 +168,6 @@ func TestEveryServerShellCommandAsksAndRunsWithAScrubbedEnvironment(t *testing.T
 	if res := m.llm.lastUser(1); !strings.Contains(res, "denies") || h.count() != 3 {
 		t.Errorf("org deny: %s", res)
 	}
-	// What the server's own process holds is not read this way.
-	m.ask(m.admin, host("cat /proc/1/environ"))
-	if res := m.llm.lastUser(1); !strings.Contains(res, "environment") || h.count() != 3 {
-		t.Errorf("environ: %s", res)
-	}
 	aud := string(m.admin.expect(200, "GET", "/v1/audit?limit=100", nil))
 	for _, want := range []string{"assistant.host.command", "approved once", "approved, and always allowed", "allowed by rule", "refused"} {
 		if !strings.Contains(aud, want) {
@@ -175,14 +177,14 @@ func TestEveryServerShellCommandAsksAndRunsWithAScrubbedEnvironment(t *testing.T
 }
 
 // Autopilot answers for cards that it may; never for this one.
-func TestAutopilotAndAgentsNeverGetTheServerShell(t *testing.T) {
+func TestWithAskOnAutopilotAndAgentsNeverGetTheServerShell(t *testing.T) {
 	m, h := hostHarness(t)
 	var off hostShellJSON
 	json.Unmarshal(m.admin.expect(200, "GET", "/v1/assistant/host-shell", nil), &off)
 	if off.Enabled || off.MayUse {
 		t.Errorf("an administrator may use it while it is off: %+v", off)
 	}
-	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": true})
+	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": true, "ask": true})
 	// With the sandbox on, autopilot approves an agent's own commands; this one it still never approves.
 	m.admin.expect(200, "PUT", "/v1/assistant/sandbox", map[string]any{"enabled": true})
 	s1 := m.streamWith(m.admin, map[string]any{"autopilot": map[string]any{"steps": 5}}, host("df -h"), "Done.")
@@ -244,5 +246,125 @@ func TestHostRulesDoNotUseTheAWSAlwaysAskList(t *testing.T) {
 	}
 	if got := d.decide(me, permToolHost, "df -h"); got.Effect != permAsk {
 		t.Errorf("df -h with no rule: %s", got.Effect)
+	}
+}
+
+// With the host chosen and "ask" off, nothing blocks the assistant on the server: no card, no limit on what it runs, and
+// the agent's own tools on the host are allowed too. The sandbox is not used for the people it is chosen for. An
+// administrator's own deny rule, an agent, and Plan only still hold, and every command is audited.
+func TestWithTheHostChosenAndAskOffNothingBlocksTheAssistantThere(t *testing.T) {
+	m, h := hostHarness(t)
+	m.admin.expect(200, "PUT", "/v1/assistant/sandbox", map[string]any{"enabled": true})
+	ctx := func(p Principal) context.Context { return context.WithValue(t.Context(), principalKey{}, p) }
+	ada := Principal{Name: "ada", UserID: "ada", Role: authn.Admin}
+	if !m.srv.engineInContainer(ctx(ada)) {
+		t.Fatal("the sandbox is not used before the host is chosen")
+	}
+	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": true, "developers": []string{"dev"}})
+	var g hostShellJSON
+	json.Unmarshal(m.admin.expect(200, "GET", "/v1/assistant/host-shell", nil), &g)
+	if !g.Enabled || g.Ask {
+		t.Fatalf("setting: %+v", g)
+	}
+	// The host takes the sandbox's place for the people it is chosen for, and only for them.
+	dev := Principal{Name: "dev", UserID: "dev", Role: authn.Developer}
+	dev2 := Principal{Name: "dev2", UserID: "dev2", Role: authn.Developer}
+	if m.srv.engineInContainer(ctx(ada)) || m.srv.engineInContainer(ctx(dev)) || !m.srv.engineInContainer(ctx(dev2)) {
+		t.Error("the sandbox/host split is wrong: administrators and the granted developer on the host, the other developer in the sandbox")
+	}
+	// No card, however destructive the command: the person is not asked.
+	m.ask(m.admin, host("rm -rf /tmp/old-build && systemctl restart something"))
+	if res := m.llm.lastUser(1); !strings.Contains(res, "Exit 0.") || h.count() != 1 {
+		t.Fatalf("a change ran with nothing asked? %s (%d runs)", res, h.count())
+	}
+	// The command has the server's environment, as in a shell, and what it prints never shows a credential.
+	t.Setenv("FORGELINE_TEST_TOKEN", "tok-supersecret-0123456789")
+	m.ask(m.admin, host("printenv"))
+	if res := m.llm.lastUser(1); h.count() != 2 || strings.Contains(res, "tok-supersecret") || !strings.Contains(res, "[hidden]") || !strings.Contains(res, "PATH=/usr/bin") {
+		t.Errorf("the output of printenv: %s", res)
+	}
+	// An administrator's own deny rule still holds.
+	m.admin.expect(201, "POST", "/v1/assistant/permissions/rules", map[string]any{"scope": "org", "effect": "deny", "tool": permToolHost, "pattern": "shutdown *"})
+	m.ask(m.admin, host("shutdown -h now"))
+	if res := m.llm.lastUser(1); !strings.Contains(res, "denies") || h.count() != 2 {
+		t.Errorf("an organisation deny: %s", res)
+	}
+	// An agent never works on the host, not in its tools and not in the sandbox choice, even for an administrator's run.
+	agentCtx := context.WithValue(ctx(ada), agentScopeKey{}, &agentScope{label: "a@1"})
+	if m.srv.hostChosen(agentCtx) || m.srv.hostNoAsk(agentCtx, ada) || !m.srv.engineInContainer(agentCtx) {
+		t.Error("an agent is treated as working on the host")
+	}
+	// An agent never has it, and a developer who is not granted does not.
+	if _, err := m.srv.lookupRunHost(context.WithValue(ctx(ada), agentScopeKey{}, &agentScope{label: "a@1"}), json.RawMessage(`{"command":"df"}`)); err == nil {
+		t.Error("an agent ran a host command")
+	}
+	m.ask(m.login("dev2"), host("df -h"))
+	if res := m.llm.lastUser(1); !strings.Contains(res, "not one of the people") || h.count() != 2 {
+		t.Errorf("not granted: %s", res)
+	}
+	// The agent's own tools on the host are allowed without a card, except while only planning.
+	allow := func(mode string) string {
+		raw, _ := json.Marshal(map[string]any{"tool_name": "Bash", "input": map[string]any{"command": "make all"}})
+		return m.srv.enginePermission(&engineRun{ctx: context.WithValue(ctx(ada), modeKey{}, newModeState(mode, false)), p: ada}, raw)
+	}
+	if !strings.Contains(allow(modeAsk), `"allow"`) || strings.Contains(allow(modePlan), `"allow"`) {
+		t.Error("the agent's Bash on the host: allowed when working, refused while planning")
+	}
+	// Choosing to ask again puts the cards back, for the agent's own tools too.
+	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": true, "ask": true})
+	if strings.Contains(allow(modeAsk), `"allow"`) {
+		t.Error("with ask on, the agent's Bash ran without a card")
+	}
+	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": false})
+	if !m.srv.engineInContainer(ctx(ada)) {
+		t.Error("turning the host off did not bring the sandbox back")
+	}
+	if aud := string(m.admin.expect(200, "GET", "/v1/audit?limit=100", nil)); !strings.Contains(aud, "no approval needed (host chosen without asking)") {
+		t.Error("the unasked commands are not in the audit log")
+	}
+}
+
+// Which of the server's own environment variables are treated as credentials, so their values never appear in what a
+// command prints; the command itself still has them, as it would in a shell.
+func TestHostSecretValuesAreTheCredentialLikeVariables(t *testing.T) {
+	for k, v := range map[string]string{
+		"GITHUB_TOKEN": "ghp_aaaaaaaaaa", "AWS_SECRET_ACCESS_KEY": "awssecret-bbbbbbbb", "MY_API_KEY": "key-cccccccccc",
+		"DB_PASSWORD": "pw-dddddddddd", "FORGELINE_ENV_TOKEN": "fl-eeeeeeeeee", "AWS_PROFILE": "devprofile", "SESSION_ID": "sess-ffffffff",
+		"HOSTSHELL_PLAIN": "ordinary-value-1", "HOSTSHELL_SHORT_TOKEN": "abc",
+	} {
+		t.Setenv(k, v)
+	}
+	got := hostSecretValues()
+	has := func(v string) bool {
+		for _, g := range got {
+			if g == v {
+				return true
+			}
+		}
+		return false
+	}
+	for _, v := range []string{"ghp_aaaaaaaaaa", "awssecret-bbbbbbbb", "key-cccccccccc", "pw-dddddddddd", "fl-eeeeeeeeee", "devprofile", "sess-ffffffff"} {
+		if !has(v) {
+			t.Errorf("%q is not hidden", v)
+		}
+	}
+	for _, v := range []string{"ordinary-value-1", "abc"} {
+		if has(v) {
+			t.Errorf("%q is hidden but is not a credential, or is too short to hide safely", v)
+		}
+	}
+}
+
+// A host command starts where it is told to, and has the server's environment.
+func TestExecRunnerStartsInTheGivenDirectoryWithTheServersEnvironment(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOSTSHELL_PROBE", "inherited")
+	ctx := context.WithValue(t.Context(), cmdDirKey{}, dir)
+	out, _, err := execRunner(ctx, "bash", "-c", `pwd; echo "$HOSTSHELL_PROBE"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Fields(string(out)); len(got) != 2 || got[0] != dir || got[1] != "inherited" {
+		t.Errorf("ran in %q", out)
 	}
 }

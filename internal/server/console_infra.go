@@ -39,6 +39,9 @@ type cmdRunner func(ctx context.Context, name string, args ...string) (stdout []
 
 type extraEnvKey struct{}
 
+// cmdDirKey is the directory a command starts in, for the server shell.
+type cmdDirKey struct{}
+
 // withExtraEnv attaches environment variables for one command run through a cmdRunner.
 func withExtraEnv(ctx context.Context, env []string) context.Context {
 	return context.WithValue(ctx, extraEnvKey{}, env)
@@ -52,6 +55,9 @@ func execRunner(ctx context.Context, name string, args ...string) ([]byte, strin
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	if dir, ok := ctx.Value(cmdDirKey{}).(string); ok && dir != "" {
+		cmd.Dir = dir // the server shell starts in the server user's home (design note 057)
+	}
 	cmd.Env = append(cmd.Environ(), "AWS_PAGER=", "AWS_RETRY_MODE=standard", "AWS_MAX_ATTEMPTS=2")
 	if extra, ok := ctx.Value(extraEnvKey{}).([]string); ok {
 		cmd.Env = mergeEnv(cmd.Env, extra)

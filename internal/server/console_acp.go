@@ -633,6 +633,10 @@ func (s *Server) acpPermission(run *engineRun, params json.RawMessage, isOwn fun
 		_ = s.audit(run.ctx, run.p, "", "assistant.mode.refused", "assistant", "plan only: "+truncate(desc, 300), false)
 		return pick("reject_once", "reject_always")
 	}
+	if s.hostNoAsk(run.ctx, run.p) {
+		_ = s.audit(run.ctx, run.p, "", "assistant.engine.tool", tool, "on the server, no approval needed (host chosen without asking): "+truncate(desc, 300), true)
+		return pick("allow_once", "allow_always")
+	}
 	if s.autopilotApproves(run.ctx, run.p, gateRequest{Kind: gateAgentTool, Tool: tool, Detail: desc}) {
 		return pick("allow_once", "allow_always")
 	}

@@ -41,8 +41,8 @@ may use it. It is **off by default**, and off for everyone until switched on.
 
 - One tool, `run_host` (`command`, `why`), offered only when it is on, to a person who may use it, in a chat with that
   person present. An agent, a workflow and a background run never have it.
-- It runs `bash -c` as **the user Forgeline runs as**, in a fresh empty directory, with a short list of environment
-  variables (no Forgeline settings, tokens or cloud credentials), a time limit and the output cut at 12 KB.
+- It runs `bash -c` as **the user Forgeline runs as**, with a time limit and the output cut at 12 KB. (First version: in a
+  fresh empty directory with a short list of environment variables. See the change at the end.)
 - **The card** names the command, says it runs on the server as that user, and says what that user can reach: the files
   that user can read, the Docker socket if it can use it, and the network. Nothing in the card is written by the model
   except `why`, which is marked as the model's.
@@ -51,9 +51,8 @@ may use it. It is **off by default**, and off for everyone until switched on.
 - **Never autopilot.** Autopilot does not approve it, not even for a command that only looks.
 - **Plan only** refuses it unless the command only looks.
 - Everything is audited: who, the command (secrets hidden), the answer, and the outcome.
-- A command that reads the running server's own process environment (`/proc/*/environ`) is refused. This is a
-  tripwire, not a wall: the user Forgeline runs as can read what it can read, as if the person had signed in to the server
-  as that user. Run Forgeline as a user with no more than it needs, and enable this only where that is acceptable.
+- The user Forgeline runs as can read what it can read, as if the person had signed in to the server as that user. Run
+  Forgeline as a user with no more than it needs, and enable this only where that is acceptable.
 
 ## Order of work
 
@@ -69,3 +68,25 @@ may use it. It is **off by default**, and off for everyone until switched on.
 The server shell is the one place the assistant acts outside a container. The protection is that it is off until an
 administrator turns it on, that only named people have it, that a person reads and approves every command that is not a
 look, that autopilot and agents never have it, and that every use is in the audit log. It is not a sandbox.
+
+## Changed 2026-12-02: choose the sandbox or the host; no blockers on the host
+
+The maintainer, after seeing the first version: the setting should let them choose to work **in the sandbox or on the
+host**, because the sandbox is guarded and limited, and "I want to use host with no blockers of tools if enabled." So:
+
+- The setting is a choice, **Sandbox** (the default) or **Host**, for administrators and the developers named. On the host
+  the assistant's own tools (Claude Code on the server, and `run_host`) take the sandbox's place for those people.
+- **No approval on the host** unless the administrator ticks *Ask before each command*. This replaces "every command
+  asks", "always allow only for commands that look" (kept when Ask is ticked), and "autopilot never" (moot: nothing asks).
+- Still held, because they are not blockers on the person's own tools: agents, workflows and background runs never work on
+  the host; Plan only changes nothing; an administrator's deny rule applies; cloud accounts keep their protection level;
+  every command is audited; the environment passed to a command is scrubbed.
+
+Then the maintainer, on credentials: "if we are using server settings we should pass the tokens and creds but not expose
+them, exactly how Copilot or Claude Code CLI do." So a host command **inherits the server's environment** and starts in the
+server user's **home directory**, as in a shell; the earlier `env -i` scrubbing, the fresh temporary directory and the
+`/proc/*/environ` tripwire are gone. What protects the secrets instead is the output: the values of every
+credential-like environment variable (names with token, secret, passw, credential, key, session, auth, `AWS_`,
+`FORGELINE_`; at least six characters) are replaced by `[hidden]` in what a command prints, before it reaches the person
+or the model, together with the patterns the sandbox's output hider already catches.
+

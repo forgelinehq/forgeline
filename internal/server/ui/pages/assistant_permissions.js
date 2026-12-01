@@ -4,6 +4,7 @@
 // protected, so a change to it is a proposal that an administrator approves.
 import { h, icon, mount, pageHeader, spinner, errorBox, notice, toast, field, relTime, pill, confirmDialog } from '../lib/dom.js';
 import { get, post, put, del, atLeast } from '../lib/api.js';
+import { choiceCards } from '../lib/controls.js';
 import { session } from '../app.js';
 
 const EFFECT = { allow: ['Allow', 'ok'], ask: ['Ask me', 'wait'], deny: ['Deny', 'bad'] };
@@ -34,23 +35,29 @@ export async function assistantPermissionsPage() {
   return el;
 }
 
-// The server shell (design note 057): the assistant runs a command on the machine Forgeline runs on, not in the sandbox.
+// Where the assistant works (design note 057): in its sandbox, which is guarded and has limited access, or on the server
+// itself, as the user Forgeline runs as, with full access and, unless the administrator asks for it, nothing to approve.
 function hostShellCard(hs, admin, reload) {
-  const devs = h('input', { class: 'input w-64 text-sm', id: 'hostshell-developers', value: (hs.developers || []).join(', '), placeholder: 'developers, by username', 'aria-label': 'Developers who may use the server shell', spellcheck: 'false' });
+  let where = hs.enabled ? 'host' : 'sandbox';
+  const devs = h('input', { class: 'input w-64 text-sm', id: 'hostshell-developers', value: (hs.developers || []).join(', '), placeholder: 'developers, by username', 'aria-label': 'Developers who work on the host too', spellcheck: 'false' });
+  const ask = h('input', { type: 'checkbox', id: 'hostshell-ask', class: 'size-4 rounded', checked: !!hs.ask });
   const names = () => devs.value.split(/[,\s]+/).filter(Boolean);
-  const save = async (enabled, ok) => {
-    try { await put('/v1/assistant/host-shell', { enabled, developers: names() }); toast(ok, 'ok'); } catch (e) { toast(e.message, 'error'); }
+  const options = h('div', { class: 'mt-3 space-y-2' + (where === 'host' ? '' : ' hidden'), id: 'hostshell-options' },
+    h('label', { class: 'flex items-center gap-2 text-sm' }, ask, 'Ask me before each command (off: nothing blocks the assistant on the host)'),
+    h('div', { class: 'flex flex-wrap items-center gap-2 text-sm' }, h('span', { class: 'muted' }, 'Developers who also work on the host (administrators always do):'), devs));
+  const choose = admin ? choiceCards({ id: 'hostshell-where', value: where, onchange: (v) => { where = v; options.classList.toggle('hidden', v !== 'host'); }, options: [
+    { value: 'sandbox', label: 'Sandbox', icon: 'shield', note: 'A container with limited access: guarded, and the safe default.' },
+    { value: 'host', label: 'Host', icon: 'terminal', note: 'This server itself, as ' + hs.user + ', with full access to what that user can reach.' }] }) : null;
+  const save = h('button', { type: 'button', class: 'btn-primary btn-sm mt-3', id: 'hostshell-save', onclick: async () => {
+    try { await put('/v1/assistant/host-shell', { enabled: where === 'host', ask: ask.checked, developers: names() }); toast(where === 'host' ? 'The assistant now works on the host.' : 'The assistant works in its sandbox.', 'ok'); } catch (e) { toast(e.message, 'error'); }
     reload();
-  };
+  } }, 'Save');
   return h('section', { class: 'card card-pad mt-4', id: 'perm-hostshell' },
-    h('h2', { class: 'h-section mb-1' }, 'Server shell'),
-    h('p', { class: 'muted mb-3 text-sm' }, 'Lets the assistant run a command on the machine Forgeline runs on, as ' + hs.user + ', not inside its sandbox. That user can read the files it can read. Every command shows you exactly what it is and asks first; a command that only looks (ls, df, cat) can be allowed for good. Autopilot, agents and background runs never have it. Off unless you turn it on, and the sandbox is the better answer for most work.'),
-    h('div', { class: 'flex flex-wrap items-center gap-2' }, pill(hs.enabled ? 'ok' : 'idle', hs.enabled ? 'on' : 'off'),
-      admin ? devs : null,
-      admin && !hs.enabled ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'hostshell-on', onclick: () => save(true, 'The server shell is on, for administrators and the developers named.') }, 'Turn on') : null,
-      admin && hs.enabled ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'hostshell-save', onclick: () => save(true, 'Saved.') }, 'Save developers') : null,
-      admin && hs.enabled ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'hostshell-off', onclick: () => save(false, 'The server shell is off.') }, 'Turn off') : null),
-    !admin ? h('p', { class: 'muted mt-2 text-sm' }, hs.enabled ? (hs.may_use ? 'It is on, and you may use it.' : 'It is on, but an administrator has not allowed you.') : 'It is off. An administrator turns it on.') : null);
+    h('h2', { class: 'h-section mb-1' }, 'Where the assistant works'),
+    h('p', { class: 'muted mb-3 text-sm' }, 'In its sandbox, or on this server. The host has no sandbox around it: the assistant can read and change what ' + hs.user + ' can, and with "ask" off it does so without stopping to ask. It is off unless you choose it, only for administrators and the developers you name, never for agents or background runs, and every command is in the audit log. Cloud accounts keep their own protection levels either way.'),
+    h('div', { class: 'mb-2 flex items-center gap-2' }, pill(hs.enabled ? 'ok' : 'idle', hs.enabled ? 'host' : 'sandbox'), hs.enabled ? h('span', { class: 'muted text-xs' }, hs.ask ? 'asks before each command' : 'no approval needed') : null),
+    admin ? choose : h('p', { class: 'text-sm' }, hs.enabled ? (hs.may_use ? 'The assistant works on the host for you.' : 'The assistant works on the host for others, and in the sandbox for you.') : 'The assistant works in its sandbox. An administrator can change that.'),
+    admin ? options : null, admin ? save : null);
 }
 
 function accountsCard(accounts, admin, reload) {
