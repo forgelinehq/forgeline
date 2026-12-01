@@ -125,7 +125,8 @@ Under the message box, pick how the assistant works on your next message. A new 
 | **Ask** | Shows a card before it changes anything |
 | **Accept edits** | With [Claude Code as the agent](assistant-agent-engines.md) in the sandbox, file changes under `/work` run without a card. Hidden files, commands and every other change still ask. With another model or agent it works like **Ask** |
 | **Plan only** | Looks things up and answers with a plan. The server refuses every change: file writes, commands that do more than look, cards, proposals, changes to Forgeline, memory notes and plugin tools. Reading a web page still asks |
-| **Autopilot** | Keeps going without asking, within [its rules](assistant-permissions-and-autopilot.md) |
+| **Auto** | The assistant chooses for each message: **Plan only** for large, risky or unclear work, **Accept edits** for routine file work in its sandbox, **Ask** otherwise. Each choice is shown and audited, and each mode's limits are enforced by the server, so a choice never lets it do more than that mode allows |
+| **Autopilot** | Keeps going without asking, within [its rules](assistant-permissions-and-autopilot.md). It may also choose to plan first, as in **Auto** |
 
 When a plan is ready, choose **Carry out, asking as I go** or **Carry out, accepting file changes**.
 

@@ -89,7 +89,7 @@ func TestPlanOnlyChangesNothing(t *testing.T) {
 	defer endAutopilot(autopilotKeyFor(p, "c1"))
 	allowed := func(mode, tool string, in map[string]any) bool {
 		raw, _ := json.Marshal(map[string]any{"tool_name": tool, "input": in})
-		return strings.Contains(h.srv.enginePermission(&engineRun{ctx: context.WithValue(base, modeKey{}, mode), p: p}, raw), `"allow"`)
+		return strings.Contains(h.srv.enginePermission(&engineRun{ctx: context.WithValue(base, modeKey{}, newModeState(mode, false)), p: p}, raw), `"allow"`)
 	}
 	file := map[string]any{"file_path": "/work/a", "content": "x"}
 	for tool, in := range map[string]map[string]any{"Bash": {"command": "make"}, "Write": file, "Edit": {"file_path": "/work/a", "old_string": "a", "new_string": "b"}, "SomethingNew": {}} {
@@ -109,7 +109,7 @@ func TestAcceptEditsAcceptsOnlyFileChangesInTheSandbox(t *testing.T) {
 	m, _ := planHarness(t)
 	p := Principal{UserID: "u1", Name: "uma", Role: authn.Developer}
 	asked := []string{}
-	ctx := context.WithValue(context.WithValue(t.Context(), modeKey{}, modeEdits), permAskerKey{}, permAsker(func(r permRequest) (string, error) {
+	ctx := context.WithValue(context.WithValue(t.Context(), modeKey{}, newModeState(modeEdits, false)), permAskerKey{}, permAsker(func(r permRequest) (string, error) {
 		asked = append(asked, r.Tool)
 		return decisionDenied, nil
 	}))
@@ -136,7 +136,8 @@ func TestAcceptEditsAcceptsOnlyFileChangesInTheSandbox(t *testing.T) {
 const consoleModesCheck = `import { MODES, modeFields, carryOutChoices } from './modes.mjs';
 let failed = 0;
 const eq = (n, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(n + ' ' + JSON.stringify(got)); } };
-eq('modes', MODES.map(m => m.id), ['ask', 'edits', 'plan']);
+eq('modes', MODES.map(m => m.id), ['ask', 'edits', 'plan', 'auto']);
+eq('auto', modeFields('auto', false, {}), { mode: 'auto' });
 eq('ask sends nothing', modeFields('ask', false, {}), {});
 eq('edits', modeFields('edits', false, {}), { mode: 'edits' });
 eq('plan', modeFields('plan', false, {}), { mode: 'plan' });
@@ -201,5 +202,72 @@ func TestAnAgentInPlanModeIsToldAndRefused(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "prompt.txt")); !strings.Contains(string(b), "Plan mode is on") {
 		t.Error("the ACP agent is not told it is only planning")
+	}
+}
+
+// Auto mode: the assistant chooses ask, edits or plan, and only where the person left it to it. Each mode is still
+// enforced by the server, so the choice cannot widen anything.
+func TestAutoModeLetsTheAssistantChooseAndNothingMore(t *testing.T) {
+	m, d := sandboxHarness(t)
+	m.admin.expect(200, "PUT", "/v1/assistant/sandbox", map[string]any{"enabled": true})
+	choose := func(mode, why string) string {
+		return lookupReply(setModeTool, map[string]any{"mode": mode, "why": why})
+	}
+	run := func(extra map[string]any, replies ...string) (string, string) {
+		body := map[string]any{"conversationId": "0123456789abcdef0123456789abcde4"}
+		for k, v := range extra {
+			body[k] = v
+		}
+		answerOf(t, m.streamWith(m.dev, body, replies...))
+		return m.llm.lastUser(1), m.lastSystem()
+	}
+
+	// The person's own choice is never changed by the model: set_mode is not offered, and refused if called.
+	for _, mode := range []string{modeAsk, modePlan, modeEdits} {
+		res, _ := run(map[string]any{"mode": mode}, choose("ask", "x"), "Done.")
+		if !strings.Contains(res, "the person chooses how you work here") {
+			t.Errorf("%q: the assistant changed a mode the person chose: %s", mode, res)
+		}
+	}
+	// In Auto it starts in ask, is told it may choose, and a plan stops every change until it chooses again.
+	_, system := run(map[string]any{"mode": modeAuto}, choose("plan", "several systems"), shell(map[string]any{"command": "make all"}), "Done.")
+	res := m.llm.lastUser(2) // the answer to the second lookup
+	if !strings.Contains(system, "has left it to you how to work") {
+		t.Errorf("the model is not told it may choose: %s", system)
+	}
+	if !strings.Contains(res, "plan mode is on") || len(d.find("exec")) != 0 {
+		t.Fatalf("a command ran after it chose to plan: %s", res)
+	}
+	// An agent never has it, an unknown mode is refused, and a reason is needed.
+	for _, c := range []struct{ args map[string]any }{{map[string]any{"mode": "autopilot", "why": "x"}}, {map[string]any{"mode": "host", "why": "x"}}, {map[string]any{"mode": "plan"}}} {
+		res, _ := run(map[string]any{"mode": modeAuto}, lookupReply(setModeTool, c.args), "Done.")
+		if !strings.Contains(res, "lookup failed") && !strings.Contains(res, "mode:") && !strings.Contains(res, "why:") {
+			t.Errorf("%v accepted: %s", c.args, res)
+		}
+	}
+	// Under autopilot it may choose too, and the choice is audited.
+	run(map[string]any{"autopilot": map[string]any{"steps": 5}}, choose("plan", "unclear job"), "Done.")
+	aud := string(m.admin.expect(200, "GET", "/v1/audit?action=assistant.mode.choose", nil))
+	if !strings.Contains(aud, "plan: several systems") || !strings.Contains(aud, "plan: unclear job") {
+		t.Errorf("the choices are not in the audit log: %s", aud)
+	}
+	// Auto and autopilot are two ways of working: asking for both is refused.
+	m.dev.expect(400, "POST", "/v1/assistant/runs", map[string]any{"message": "x", "mode": modeAuto, "autopilot": map[string]any{"minutes": 5}})
+}
+
+func TestModeStateOnlyChoosableWhereThePersonLeftItToTheAssistant(t *testing.T) {
+	for _, c := range []struct {
+		req       string
+		autopilot bool
+		choosable bool
+		start     string
+	}{
+		{modeAsk, false, false, modeAsk}, {modeEdits, false, false, modeEdits}, {modePlan, false, false, modePlan},
+		{modeAuto, false, true, modeAsk}, {modeAsk, true, true, modeAsk}, {modePlan, true, false, modePlan}, {modeEdits, true, false, modeEdits},
+	} {
+		ms := newModeState(c.req, c.autopilot)
+		if ms.choosable != c.choosable || ms.cur != c.start {
+			t.Errorf("%+v: choosable %v, starts %q", c, ms.choosable, ms.cur)
+		}
 	}
 }

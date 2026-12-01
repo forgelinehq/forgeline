@@ -299,7 +299,7 @@ type chatJob struct {
 	message   string // the question as asked
 	setup     string // what the server says about this installation
 	autopilot *autopilotRequest
-	mode      string // ask (empty), edits or plan
+	mode      string // ask (empty), edits, plan or auto
 }
 
 // prepareChat applies the rate limit and every check on the request. It has already written the
@@ -324,10 +324,10 @@ func (s *Server) prepareChat(w http.ResponseWriter, r *http.Request) (chatJob, b
 		return chatJob{}, false
 	}
 	switch {
-	case req.Mode != modeAsk && req.Mode != modeEdits && req.Mode != modePlan:
-		writeError(w, http.StatusBadRequest, "mode: edits, plan, or nothing to be asked")
+	case req.Mode != modeAsk && req.Mode != modeEdits && req.Mode != modePlan && req.Mode != modeAuto:
+		writeError(w, http.StatusBadRequest, "mode: edits, plan, auto, or nothing to be asked")
 		return chatJob{}, false
-	case req.Mode == modePlan && req.Autopilot != nil:
+	case req.Mode == modePlan && req.Autopilot != nil, req.Mode == modeAuto && req.Autopilot != nil:
 		writeError(w, http.StatusBadRequest, "plan only changes nothing, so autopilot cannot be on with it")
 		return chatJob{}, false
 	}
