@@ -8,6 +8,7 @@ import (
 
 	"github.com/forgelinehq/forgeline/internal/executor"
 	"github.com/forgelinehq/forgeline/internal/pipeline"
+	"github.com/forgelinehq/forgeline/internal/update"
 	"github.com/forgelinehq/forgeline/internal/version"
 )
 
@@ -27,6 +28,8 @@ Usage:
                        a stdio MCP server that forwards to a Forgeline server's /mcp endpoint
   forgeline onboard [--server URL]
                        what is set up on a server and what is left; asks what a terminal can answer
+  forgeline update [--channel stable|edge] [--check]
+                       update this program from the project's releases, checked against their SHA256SUMS
   forgeline market keygen|sign
                        make a signing key and sign marketplace packages; see "forgeline market"
   forgeline help       show this message
@@ -76,6 +79,10 @@ func runWith(args []string, stdout, stderr io.Writer, ex executor.Executor) int 
 		ctx, stop := signalContext()
 		defer stop()
 		return runMCP(ctx, args[1:], os.Stdin, stdout, stderr, os.Getenv)
+	case "update":
+		ctx, stop := signalContext()
+		defer stop()
+		return runUpdate(ctx, args[1:], stdout, stderr, update.NewClient(), "")
 	case "market":
 		return runMarket(args[1:], stdout, stderr)
 	case "onboard":

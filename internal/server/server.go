@@ -25,6 +25,7 @@ import (
 	"github.com/forgelinehq/forgeline/internal/executor"
 	"github.com/forgelinehq/forgeline/internal/plugin"
 	"github.com/forgelinehq/forgeline/internal/store"
+	"github.com/forgelinehq/forgeline/internal/update"
 	"github.com/forgelinehq/forgeline/internal/vault"
 )
 
@@ -90,6 +91,14 @@ type Server struct {
 	cancel  context.CancelFunc
 	baseCtx context.Context // ends when the server stops; set by Start
 	wg      sync.WaitGroup
+
+	updateMu        sync.Mutex // one update at a time (console_updates.go)
+	restartOnce     sync.Once
+	restart         chan struct{}
+	updateClient    *update.Client // tests give it a fake GitHub
+	updateExe       string         // tests name the program to swap
+	versionOverride string         // tests
+	updateFirstIn   time.Duration  // tests
 
 	feeds feedBook // assistant runs that are working, or have just ended (console_assistant_feed.go)
 
@@ -298,6 +307,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.startMissions(ctx)
 	s.startAuditPruner(ctx)
 	s.startSandboxReaper(ctx)
+	s.startUpdater(ctx)
 	s.failStaleTeamRuns(ctx)
 	s.startMarketGit(ctx)
 	for i := 0; i < s.cfg.MaxRuns; i++ {

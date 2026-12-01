@@ -73,6 +73,7 @@ Each page says what was checked against the real service and what was not.
 | [Single sign-on](single-sign-on.md) | Signing in with a company login over OpenID Connect, with roles from groups. |
 | [Approval rules](approval-rules.md) | Asking for two approvals or named approvers on the changes a rule matches. |
 | [Policy packs](policy-packs.md) | Extra checks (Trivy, Checkov, Conftest) on blueprint previews. |
+| [Updates](updates.md) | A server that updates itself from the project's releases, stable or edge, and undoes a version that cannot stay up. |
 | [Audit log](audit-log.md) | Reading, filtering and downloading the log of who did what, and how long it is kept. |
 | [Secrets and memory](secrets-and-memory.md) | Keys and tokens for pipeline steps, and what the assistant remembers about you and the system. |
 | [Connections and AI access](connections-and-ai-access.md) | Testing each connection and setting what the AI may do with each service and tool. |

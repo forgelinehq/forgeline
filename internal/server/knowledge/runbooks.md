@@ -28,11 +28,11 @@ whose disk keeps filling up, a stuck service that needs a restart, a backup fold
 | Action | Minimum role | Extra rule |
 | --- | --- | --- |
 | See runbooks and their runs | Developer | |
-| Write a runbook or a new version | Developer | It runs only after review |
-| Review (approve) a version | Administrator | Not the version's author |
-| Run a **check** | Developer | Needs a reviewed version |
-| Ask for a **fix** | Developer | Needs a reason; waits for approval |
-| Approve or reject a fix | Administrator | Not whoever asked for it; the [approval rules](approval-rules.md) also apply |
+| Write a runbook or a new version | Developer | An administrator's is in use at once; a developer's runs only after an administrator reviews it |
+| Review (approve) a version | Administrator | Only a developer's versions need it; an administrator may review any |
+| Run a **check** | Developer | Needs a version in use |
+| Ask for a **fix** | Developer | Needs a reason. An administrator's runs at once; anyone else's waits for approval |
+| Approve or reject a fix | Administrator | Any administrator, including the one an agent or workflow filed it for; the [approval rules](approval-rules.md) also apply |
 | Withdraw a fix before it is decided | Developer | Whoever asked, or an administrator |
 
 ## How it works

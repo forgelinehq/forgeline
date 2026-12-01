@@ -1,0 +1,54 @@
+name: edge
+
+# A rolling pre-release, rebuilt for every commit of main whose CI passed, for servers that follow main (design note 058).
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge
+  cancel-in-progress: false
+
+jobs:
+  edge:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # replace the edge release, nothing else
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Build
+        run: |
+          set -euo pipefail
+          # Only the newest green commit is published: a slower, older run must not replace a newer edge.
+          newest=$(git ls-remote origin refs/heads/main | cut -f1)
+          [ "$newest" = "$(git rev-parse HEAD)" ] || { echo "main has moved on; not publishing $(git rev-parse --short HEAD)"; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; }
+          VERSION="$(git describe --tags --always)"
+          mkdir dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"; arch="${target#*/}"
+            ext=""; [ "$os" = windows ] && ext=".exe"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X github.com/forgelinehq/forgeline/internal/version.Version=${VERSION}" \
+              -o "dist/forgeline_edge_${os}_${arch}${ext}" ./cmd/forgeline
+          done
+          echo "$VERSION" > dist/VERSION
+          (cd dist && sha256sum forgeline_edge_* > SHA256SUMS)
+      - name: Publish
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete edge --cleanup-tag --yes || true
+          gh release create edge dist/* --prerelease --target "${{ github.event.workflow_run.head_sha }}" \
+            --title "edge $(cat dist/VERSION)" \
+            --notes "The newest commit of main whose CI passed ($(cat dist/VERSION)). For servers that follow main: Settings > Updates, channel edge. Not a release: use a tagged one for anything that must not change."
