@@ -35,6 +35,7 @@ const (
 // HostShellSettings is the switch and the grants.
 type HostShellSettings struct {
 	Enabled    bool      `json:"enabled"`    // the host is chosen: for the people below the assistant works on the server itself, not in the sandbox
+	Env        bool      `json:"env"`        // Claude Code's own tools on the host get the server user's home and environment (so aws, gh and git work)
 	Ask        bool      `json:"ask"`        // ask before each command (off: the maintainer's choice of "no blockers" is the default once the host is chosen)
 	Developers []string  `json:"developers"` // user ids (lower-cased usernames) of developers who may use it; administrators always may
 	UpdatedBy  string    `json:"updated_by,omitempty"`
@@ -69,6 +70,27 @@ func (s *Server) hostChosen(ctx context.Context) bool {
 func (s *Server) hostNoAsk(ctx context.Context, p Principal) bool {
 	st := s.loadHostShell(ctx)
 	return scopeFrom(ctx) == nil && !st.Ask && hostShellFor(st, p)
+}
+
+// hostEnv says whether Claude Code's own tools on the host run with the server user's real home and environment.
+func (s *Server) hostEnv(ctx context.Context, p Principal) bool {
+	st := s.loadHostShell(ctx)
+	return scopeFrom(ctx) == nil && st.Env && hostShellFor(st, p)
+}
+
+// hostEngineEnvironment is what Claude Code starts with when it works as the server user: the server's own environment, so
+// the tools that user has (aws, gh, git, ssh) find their credentials. Forgeline's own settings (FORGELINE_*: the server token,
+// the master key, the database address) are not passed, and nor is the program's own token, which is set separately.
+func hostEngineEnvironment() []string {
+	var out []string
+	for _, e := range os.Environ() {
+		name, _, _ := strings.Cut(e, "=")
+		if strings.HasPrefix(strings.ToUpper(name), "FORGELINE_") || name == claudeTokenName {
+			continue
+		}
+		out = append(out, e)
+	}
+	return append(out, "LANG=C.UTF-8", engineEnv)
 }
 
 // hostUser is the operating-system user Forgeline runs as: whose files a host command can read.
@@ -247,6 +269,7 @@ func (s *Server) addHostRule(ctx context.Context, p Principal, pattern string) e
 
 type hostShellJSON struct {
 	Enabled    bool     `json:"enabled"`
+	Env        bool     `json:"env"`
 	Ask        bool     `json:"ask"`
 	MayUse     bool     `json:"may_use"`
 	User       string   `json:"user"`
@@ -256,7 +279,7 @@ type hostShellJSON struct {
 func (s *Server) handleGetHostShell(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	st := s.loadHostShell(r.Context())
-	out := hostShellJSON{Enabled: st.Enabled, Ask: st.Ask, MayUse: hostShellFor(st, p), User: hostUser()}
+	out := hostShellJSON{Enabled: st.Enabled, Env: st.Env, Ask: st.Ask, MayUse: hostShellFor(st, p), User: hostUser()}
 	if p.Role.AtLeast(authn.Admin) {
 		out.Developers = st.Developers
 	}
@@ -267,6 +290,7 @@ func (s *Server) handlePutHostShell(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Enabled    *bool    `json:"enabled"`
 		Ask        bool     `json:"ask"`
+		Env        bool     `json:"env"`
 		Developers []string `json:"developers"`
 	}
 	if !readJSON(w, r, &q) {
@@ -294,17 +318,17 @@ func (s *Server) handlePutHostShell(w http.ResponseWriter, r *http.Request) {
 	if ids == nil {
 		ids = []string{}
 	}
-	st := HostShellSettings{Enabled: *q.Enabled, Ask: q.Ask, Developers: ids, UpdatedBy: p.Name, UpdatedAt: time.Now().UTC()}
+	st := HostShellSettings{Enabled: *q.Enabled, Env: q.Env && *q.Enabled, Ask: q.Ask, Developers: ids, UpdatedBy: p.Name, UpdatedAt: time.Now().UTC()}
 	if err := s.docs.Put(ctx, kindSettings, idHostShell, st); err != nil {
 		s.internalError(w, "saving the server shell setting", err)
 		return
 	}
 	detail := "off: the assistant works in its sandbox"
 	if st.Enabled {
-		detail = "host chosen, for administrators and: " + strings.Join(ids, ", ") + "; " + map[bool]string{true: "asks before each command", false: "no approval needed"}[st.Ask]
+		detail = "host chosen, for administrators and: " + strings.Join(ids, ", ") + "; " + map[bool]string{true: "asks before each command", false: "no approval needed"}[st.Ask] + map[bool]string{true: "; Claude Code works with the server user's home and environment", false: ""}[st.Env]
 	}
 	s.auditReq(r, "assistant.hostshell.update", "assistant", detail, true)
-	writeJSON(w, http.StatusOK, hostShellJSON{Enabled: st.Enabled, Ask: st.Ask, MayUse: true, User: hostUser(), Developers: ids})
+	writeJSON(w, http.StatusOK, hostShellJSON{Enabled: st.Enabled, Env: st.Env, Ask: st.Ask, MayUse: true, User: hostUser(), Developers: ids})
 }
 
 // hostShellOffered says whether the tool is shown: the shell is on, this person may use it, and a person is chatting

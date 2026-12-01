@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/forgelinehq/forgeline/internal/authn"
 	"net/http/httptest"
@@ -248,11 +249,15 @@ args = sys.argv[1:]
 open('args.json', 'a').write(json.dumps(args) + '\n')
 prompt = sys.stdin.read()
 open('prompt.txt', 'a').write(prompt + '\n=====\n')
+open('env.json', 'w').write(json.dumps({'home': os.environ.get('HOME'), 'cwd': os.getcwd(), 'keys': sorted(os.environ.keys())}))
 mode = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mode')).read().strip()
 if '--resume' in args and mode == 'gone':
     print(json.dumps({'type': 'result', 'subtype': 'error_during_execution', 'is_error': True, 'result': '', 'errors': ['No conversation found with session ID: ' + args[args.index('--resume') + 1]], 'session_id': 'x'}), flush=True)
     sys.stderr.write('No conversation found with session ID: ' + args[args.index('--resume') + 1] + '\n')
     sys.exit(1)
+if mode == 'secret':
+    print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'tu9', 'name': 'Bash', 'input': {'command': 'printenv MY_API_TOKEN'}}]}}), flush=True)
+    print(json.dumps({'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 'tu9', 'content': 'the value is ' + os.environ.get('MY_API_TOKEN', 'unset')}]}}), flush=True)
 if mode == 'silent':
     sys.stderr.write('claude: something went wrong in the sandbox\n')
     print(json.dumps({'type': 'result', 'subtype': 'error_during_execution', 'is_error': True, 'result': '', 'session_id': 'x'}), flush=True)
@@ -365,5 +370,109 @@ func TestAStoppedAgentSaysWhyWhenItCan(t *testing.T) {
 	_, errMsg := say(t, m, "0123456789abcdef0123456789abcdea", "hello")
 	if !strings.Contains(errMsg, "the agent stopped: claude: something went wrong in the sandbox") {
 		t.Errorf("the reason: %q", errMsg)
+	}
+}
+
+func engineEnvSeen(t *testing.T, m *mcpHarness) (home string, keys []string, cwd string) {
+	t.Helper()
+	matches, _ := filepath.Glob(filepath.Join(m.srv.cfg.DataDir, "engine", "*", "work", "env.json"))
+	if len(matches) != 1 {
+		t.Fatalf("the program did not run: %v", matches)
+	}
+	var e struct {
+		Home string
+		Keys []string
+		Cwd  string
+	}
+	b, _ := os.ReadFile(matches[0])
+	json.Unmarshal(b, &e)
+	return e.Home, e.Keys, e.Cwd
+}
+
+// With the host chosen and "work as the server user" ticked, Claude Code's own tools get that user's home and environment
+// (so aws, gh and git find their credentials) but never Forgeline's own settings; what its commands print is shown to the
+// person without the credential-like values. Without the option, nothing of the sort.
+func TestClaudeCodeOnTheHostCanWorkAsTheServerUser(t *testing.T) {
+	m, _ := sessionHarness(t, "secret")
+	t.Setenv("AWS_PROFILE", "forgeline-default")
+	t.Setenv("FORGELINE_SERVER_TOKEN", "server-token-0123456789")
+	t.Setenv("FORGELINE_MASTER_KEY", "master-key-0123456789")
+	t.Setenv("MY_API_TOKEN", "tok-supersecret-98765")
+	realHome := os.Getenv("HOME")
+
+	// Off (the default): a clean environment and the program's own home.
+	say(t, m, "0123456789abcdef0123456789abcdf1", "first")
+	home, keys, _ := engineEnvSeen(t, m)
+	if home == realHome || slices.Contains(keys, "AWS_PROFILE") || slices.Contains(keys, "MY_API_TOKEN") {
+		t.Fatalf("by default the program has the server user's environment: home %s, %v", home, keys)
+	}
+	// On: the host is chosen, with the option, for administrators and the developer.
+	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": true, "env": true, "developers": []string{"dev"}})
+	var g hostShellJSON
+	json.Unmarshal(m.admin.expect(200, "GET", "/v1/assistant/host-shell", nil), &g)
+	if !g.Env {
+		t.Fatalf("the option was not kept: %+v", g)
+	}
+	events, _ := answerOf(t, m.streamWith(m.dev, map[string]any{"conversationId": "0123456789abcdef0123456789abcdf2", "message": "second"}, "unused"))
+	home, keys, _ = engineEnvSeen(t, m)
+	if home != realHome || !slices.Contains(keys, "AWS_PROFILE") || !slices.Contains(keys, "MY_API_TOKEN") || !slices.Contains(keys, "PATH") {
+		t.Errorf("the program does not have the server user's home and environment: home %s, %v", home, keys)
+	}
+	for _, k := range keys {
+		if strings.HasPrefix(strings.ToUpper(k), "FORGELINE_") {
+			t.Errorf("Forgeline's own setting %s was passed on", k)
+		}
+	}
+	if !slices.Contains(keys, claudeTokenName) {
+		t.Error("the program's own token was not set")
+	}
+	// What the person is shown of a command's output has no credential-like value in it.
+	shown := ""
+	for _, f := range events {
+		if f["type"] == "TOOL_CALL_RESULT" {
+			shown += f["content"].(string)
+		}
+	}
+	if strings.Contains(shown, "tok-supersecret-98765") || !strings.Contains(shown, "[hidden]") {
+		t.Errorf("a command's output was shown with a secret in it: %q", shown)
+	}
+	// The option is its own choice: the host without it, a turned-off host, a developer who is not named and an agent get
+	// the clean environment.
+	ada := Principal{Name: "ada", UserID: "ada", Role: authn.Admin}
+	ctxAda := context.WithValue(t.Context(), principalKey{}, ada)
+	if !m.srv.hostEnv(ctxAda, ada) {
+		t.Fatal("an administrator does not work as the server user with the option on")
+	}
+	if m.srv.hostEnv(context.WithValue(ctxAda, agentScopeKey{}, &agentScope{label: "a@1"}), ada) {
+		t.Error("an agent works as the server user")
+	}
+	if m.srv.hostEnv(t.Context(), Principal{Name: "dev2", UserID: "dev2", Role: authn.Developer}) {
+		t.Error("a developer who is not named works as the server user")
+	}
+	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": true, "env": false, "developers": []string{"dev"}})
+	if m.srv.hostEnv(ctxAda, ada) {
+		t.Error("the host without the option works as the server user")
+	}
+	m.admin.expect(200, "PUT", "/v1/assistant/host-shell", map[string]any{"enabled": false, "env": true})
+	json.Unmarshal(m.admin.expect(200, "GET", "/v1/assistant/host-shell", nil), &g)
+	if g.Env || m.srv.hostEnv(ctxAda, ada) {
+		t.Errorf("the option stays on when the host is turned off: %+v", g)
+	}
+	// Sessions are kept per place: the server user's home is another place from the program's own.
+	if enginePlace(false, true) == enginePlace(false, false) || enginePlace(true, false) == enginePlace(false, false) {
+		t.Error("two different places share a session")
+	}
+	m.srv.saveEngineSession(t.Context(), "conv-x", "sess", enginePlace(false, false))
+	if m.srv.engineSession(t.Context(), "conv-x", enginePlace(false, true)) != "" {
+		t.Error("a session made in the program's own home was resumed in the server user's")
+	}
+	if os.Getenv("HOME") != realHome {
+		t.Fatal("the test changed HOME")
+	}
+	// The environment is built without Forgeline's own settings.
+	for _, e := range hostEngineEnvironment() {
+		if strings.HasPrefix(e, "FORGELINE_") || strings.HasPrefix(e, claudeTokenName+"=") {
+			t.Errorf("hostEngineEnvironment passed %s", strings.SplitN(e, "=", 2)[0])
+		}
 	}
 }

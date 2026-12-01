@@ -90,3 +90,9 @@ credential-like environment variable (names with token, secret, passw, credentia
 `FORGELINE_`; at least six characters) are replaced by `[hidden]` in what a command prints, before it reaches the person
 or the model, together with the patterns the sandbox's output hider already catches.
 
+Then, on Claude Code's own tools: the maintainer wants `aws` and `gh` to work from them on the host ("Yes I do want them"). So
+there is an option, **work as the server user** (`env`), which gives Claude Code the server user's real home and
+environment, minus `FORGELINE_*`. The cost is stated on the setting: the program's own tools show the model whatever they
+print, and Forgeline cannot hide a secret from them as it does for `run_host`. A session made in that home is a different
+place from one made in the program's own home, so it is not resumed across the two.
+
