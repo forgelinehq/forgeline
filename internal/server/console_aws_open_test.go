@@ -39,6 +39,10 @@ func TestConfirmationAsksForNamesCountOrOperation(t *testing.T) {
 	if want != "api web" || !strings.Contains(q, "type the name of each resource") {
 		t.Errorf("names: %q %q", q, want)
 	}
+	q, want = confirmation("sqs", "delete-queue", []string{"https://sqs.ap-south-1.amazonaws.com/111122223333/orders"})
+	if want != "orders" || !strings.HasSuffix(q, ": orders") || !strings.Contains(q, "https://sqs.ap-south-1.amazonaws.com/111122223333/orders.") {
+		t.Errorf("an address is confirmed by its last part, and shown in full: %q %q", q, want)
+	}
 	q, want = confirmation("ec2", "terminate-instances", []string{"a", "b", "c", "d"})
 	if want != "4" || !strings.Contains(q, "type how many: 4") {
 		t.Errorf("count: %q %q", q, want)
