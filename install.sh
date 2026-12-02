@@ -189,8 +189,15 @@ EOF
     port="${LISTEN##*:}"
     held=$(ss -ltnp 2>/dev/null | grep ":$port " | head -n 1)
     if [ -n "$held" ] && ! systemctl --user is-active --quiet forgeline.service; then
-      die "port $port is already used by another process, so the service cannot start: $held
-Stop it (kill <pid>) and run this again."
+      pid=$(echo "$held" | sed -n 's/.*pid=\([0-9]*\).*/\1/p')
+      where=""
+      if [ -n "$pid" ] && [ -r "/proc/$pid/cwd" ]; then
+        where="
+It was started in $(readlink "/proc/$pid/cwd") with: $(tr '\0' ' ' < "/proc/$pid/cmdline")
+Unless it was given --data-dir, its data is in forgeline-data there. A new server here starts empty, so"
+      fi
+      die "port $port is already used by another process, so the service cannot start: $held$where
+point the service's --data-dir at that folder (or move it to $DIR/data) before you stop the old process."
     fi
   fi
   systemctl --user restart forgeline.service || die "could not start the service; see: journalctl --user -u forgeline"
