@@ -372,7 +372,7 @@ func (s *Server) runLookup(ctx context.Context, p Principal, c lookupCall) (stri
 		}
 		return t.run(s, ctx, c.Args)
 	}
-	return "", fmt.Errorf("unknown tool %q", c.Tool)
+	return "", fmt.Errorf("unknown tool %q: use only the tools named in your instructions (the model's own built-in tools, such as view or bash, are not available here)", c.Tool)
 }
 
 // askWithLookups asks the model, runs any lookups it requests (up to maxLookups) and returns the

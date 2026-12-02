@@ -81,7 +81,7 @@ func askCopilot(ctx context.Context, model, system string, turns []chatTurn) (st
 			return "", modelUsage{}, errors.New("the copilot program is not installed on the server")
 		}
 		if ctx.Err() != nil {
-			return "", modelUsage{}, errors.New("the assistant took too long")
+			return "", modelUsage{}, errors.New(copilotTimeoutMessage(errb.b.String()))
 		}
 		return "", modelUsage{}, fmt.Errorf("copilot failed: %s", truncate(firstLine(strings.TrimSpace(errb.b.String()+" "+lastLine(out.b.String()))), 240))
 	}
@@ -211,4 +211,16 @@ func copilotToolCount(raw []byte) int {
 		}
 	}
 	return most
+}
+
+// copilotTimeoutMessage explains a copilot run that never answered. The usual cause on a company network is that the
+// copilot program, started by the service with a small environment, cannot reach GitHub: it has no proxy or no company
+// certificate authority, and it keeps retrying until the time is up. Saying so saves a long search.
+func copilotTimeoutMessage(stderr string) string {
+	msg := "the assistant took too long: the copilot program did not answer"
+	if first := firstLine(strings.TrimSpace(stderr)); first != "" {
+		msg += " (it said: " + truncate(first, 160) + ")"
+	}
+	return msg + ". On a company network this usually means it cannot reach GitHub because the service lacks the proxy or certificate settings of your shell: set " +
+		strings.Join(copilotEnvKeep[:3], ", ") + " or NODE_EXTRA_CA_CERTS / SSL_CERT_FILE in the service's environment, then restart it. Check with: copilot -p \"say ok\" (works from your shell?)"
 }
