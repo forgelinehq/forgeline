@@ -336,7 +336,7 @@ func TestTheAssistantCannotWriteToolsYet(t *testing.T) {
 	body, _ := json.Marshal(toolBody("Mine", "x"))
 	evs := m.run(m.admin, map[string]any{"message": "make a tool", "autopilot": map[string]any{"minutes": 5, "steps": 5}},
 		lookupReply("forgeline_api", map[string]any{"method": "POST", "path": "/v1/ai/custom-tools", "body": json.RawMessage(body)}), "Done.")
-	if all, _ := json.Marshal(evs); !strings.Contains(string(all), "the assistant can change agents") || len(f.builds) != 0 {
+	if all, _ := json.Marshal(evs); !strings.Contains(string(all), "the assistant can change these parts of Forgeline") || len(f.builds) != 0 {
 		t.Errorf("%s", all)
 	}
 	m.dev.expect(404, "GET", "/v1/ai/custom-tools/mine", nil)

@@ -22,10 +22,14 @@ import (
 const forgelineAPITool = "forgeline_api"
 
 // forgelineWritable are the parts of the API the assistant may change.
-var forgelineWritable = []string{"/v1/ai/agents", "/v1/ai/skills", "/v1/ai/teams", "/v1/ai/workflows", "/v1/ai/team-schedules", "/v1/ai/evals", "/v1/pipelines", "/v1/assistant/memory"}
+// It is everything a person with the role may do in the console except what forgelineNever lists, so a new need does not
+// wait for a new tool: the console's own checks (role, validation, audit) apply to each call as they do to the person.
+var forgelineWritable = []string{"/v1/ai/agents", "/v1/ai/skills", "/v1/ai/teams", "/v1/ai/workflows", "/v1/ai/team-schedules", "/v1/ai/schedules", "/v1/ai/evals",
+	"/v1/pipelines", "/v1/assistant/memory", "/v1/runbooks", "/v1/blueprints", "/v1/mcp-servers", "/v1/missions",
+	"/v1/build-push-rules", "/v1/settings/otel", "/v1/settings/alarm-intake", "/v1/guard/settings", "/v1/notifications/webhook", "/v1/envs", "/v1/k8s/clusters"}
 
 // forgelineNever is refused for every method: the paths that decide who may do what, approve or apply something, or start work.
-var forgelineNever = regexp.MustCompile(`(?i)^/v1/(auth|users|tokens|secrets|me|settings/sso|assistant/(permissions|sandbox|autopilot|approvals|actions|questions)|integrations/assistant|providers|onboarding|market)\b|/(approve|reject|apply|destroy|confirm|dismiss|login|logout|setup|run|runs|start|push|trigger|execute|chat|gate|publish|budget)(/|$)`)
+var forgelineNever = regexp.MustCompile(`(?i)^/v1/(auth|users|tokens|secrets|me|settings/sso|assistant/(permissions|sandbox|autopilot|approvals|actions|questions)|integrations/assistant|providers|onboarding|market)\b|/(approve|reject|apply|destroy|confirm|dismiss|login|logout|setup|review|run|runs|start|push|trigger|execute|chat|gate|publish|budget)(/|$)`)
 
 func (s *Server) lookupForgelineAPI(ctx context.Context, raw json.RawMessage) (string, error) {
 	t := memTurnFrom(ctx)
@@ -65,7 +69,7 @@ func (s *Server) lookupForgelineAPI(ctx context.Context, raw json.RawMessage) (s
 			ok = ok || bare == pre || strings.HasPrefix(bare, pre+"/")
 		}
 		if !ok {
-			return "", fmt.Errorf("the assistant can change agents, skills, teams, workflows, pipelines and memory (%s); %s is not one of them", strings.Join(forgelineWritable, ", "), bare)
+			return "", fmt.Errorf("the assistant can change these parts of Forgeline: %s; %s is not one of them", strings.Join(forgelineWritable, ", "), bare)
 		}
 		if err := s.gateForgelineWrite(ctx, t.p, method, path, a.Body); err != nil {
 			return "", err

@@ -156,10 +156,10 @@ refused with "this conversation is still working on your last message".
 
 The assistant (and Claude Code or an ACP agent working through it) can update what you already have, not only create new
 things. It calls the console's own API as you with the `forgeline_api` tool. It can read anything, and change agents (a new
-version, archive, restore), skills, teams, workflows, pipelines and memory. The same checks as the console apply (your
+version, archive, restore), skills, teams, workflows and their schedules, pipelines, blueprints, runbooks (an administrator's runbook is in use at once; a developer's waits for an administrator), MCP servers, missions, memory, and several settings (OpenTelemetry, alarm intake, Guard, the notification webhook). It needs no special tool for each: if you can do it in the console and it is not on the list below, it can. The same checks as the console apply (your
 role, the validation, the audit entry), and **a change asks you first** with the exact request, unless
 [autopilot](assistant-permissions-and-autopilot.md) is on. It cannot touch users, API tokens, secrets, permission, sandbox and autopilot settings,
-the model settings and providers, sign-in, approvals, the marketplace, or anything that starts, runs, pushes, publishes or
+the model settings and providers, sign-in, approvals, the marketplace, or anything that starts, runs, reviews, approves, pushes, publishes or
 sets a budget: those stay in the console.
 
 ## When it says it cannot: the doctor
