@@ -162,6 +162,9 @@ type Server struct {
 	custom      customToolState
 	runnerOnce  sync.Once
 	realRunner  *plugin.Runner
+	stdio       stdioRunner // running stdio MCP servers; replaced in tests
+	stdioOnce   sync.Once
+	realStdio   *plugin.Pool
 
 	ghApp     ghAppRegistry // GitHub App setups waiting for GitHub
 	ghTokens  sync.Map      // "appID/installationID" -> *ghTokenCache
@@ -326,6 +329,9 @@ func (s *Server) Stop() {
 		s.cancel()
 	}
 	s.wg.Wait()
+	if s.stdio != nil || s.realStdio != nil {
+		s.stdioPool().Close() // stops the stdio MCP servers still running
+	}
 }
 
 // HTTPServer returns an http.Server with conservative timeouts for the given address.

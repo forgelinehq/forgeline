@@ -40,6 +40,12 @@ type Spec struct {
 	// ImageUser runs the container as the user its image names (often root) instead of nobody (65534). An
 	// administrator opts in per server for images that cannot start otherwise; every other limit still applies.
 	ImageUser bool
+	// Stdio servers (design note 060): the program and its arguments after the image, a named volume kept for the
+	// package cache and mounted at /cache (the only writable place that may run programs), and settings that are
+	// not secret and go on the command line as NAME=value.
+	Cmd      []string
+	Volume   string
+	FixedEnv []string
 }
 
 // Limits bound one call.
@@ -106,6 +112,12 @@ func argv(s Spec, l Limits, name, net string, proxyEnv []string) []string {
 	for _, e := range proxyEnv {
 		a = append(a, "-e", e)
 	}
+	if s.Volume != "" {
+		a = append(a, "-v", s.Volume+":/cache")
+	}
+	for _, e := range s.FixedEnv {
+		a = append(a, "-e", e)
+	}
 	keys := make([]string, 0, len(s.Env))
 	for k := range s.Env {
 		keys = append(keys, k)
@@ -114,7 +126,8 @@ func argv(s Spec, l Limits, name, net string, proxyEnv []string) []string {
 	for _, k := range keys {
 		a = append(a, "-e", k)
 	}
-	return append(a, s.Image)
+	a = append(a, s.Image)
+	return append(a, s.Cmd...)
 }
 
 // Runner starts plugin containers through a docker binary.

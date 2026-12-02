@@ -96,6 +96,14 @@ Checked on the Pi with real servers ([2026-11-13](testing/2026-11-13-mcp-servers
 arguments all work there; a host firewall needs one rule for `FORGELINE_EGRESS_PORTS`. Tools that change
 things (through approval), OAuth sign-in, resources and prompts come later. See [note 042](design/042-mcp-servers.md).
 
+## stdio MCP servers, connector catalog, org and personal connections (note 060)
+
+Status: **accepted 2026-12-02; slice 1 (stdio servers) built.** A command such as `npx -y pkg@1.2.3` or `uvx pkg==1.2.3` runs
+as written in a container (registry-only network, cache volume, no install scripts) or, when the host allows it, on the
+machine with a scrubbed environment; the process stays up between calls. Checked with a real npx and a real uvx package in
+containers. Next, in order: the connector catalog, OAuth with an org connection, tools that change things through approval
+cards, per-person connections. See [note 060](design/060-local-mcp-launchers-and-connectors.md).
+
 ## Next: more blueprint blocks (note 039)
 
 Status: **built (2026-11-08).** Databases (RDS MySQL or Postgres, with the password created and kept by AWS),

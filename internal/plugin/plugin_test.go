@@ -23,6 +23,10 @@ func TestMain(m *testing.M) {
 		fakeDocker()
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "fake-mcp" { // a host program: answers MCP and reports its environment
+		serveFake("env")
+		return
+	}
 	os.Exit(m.Run())
 }
 
@@ -64,6 +68,12 @@ func fakeDocker() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && (os.Args[1] == "volume" || os.Args[1] == "run" && strings.Contains(strings.Join(os.Args, " "), "--entrypoint chown")) {
+		f, _ := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		fmt.Fprintln(f, "VOL "+strings.Join(os.Args[1:], " "))
+		f.Close()
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "rm" {
 		f, _ := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		fmt.Fprintln(f, "RM "+strings.Join(os.Args[2:], " "))
@@ -78,6 +88,10 @@ func fakeDocker() {
 	if mode == "hang" {
 		time.Sleep(time.Minute)
 	}
+	serveFake(mode)
+}
+
+func serveFake(mode string) {
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		var m struct {
@@ -96,6 +110,9 @@ func fakeDocker() {
 			fmt.Printf(`{"jsonrpc":"2.0","id":%d,"result":{"tools":[{"name":"echo","description":"d","inputSchema":{}}]}}`+"\n", *m.ID)
 		case "tools/call":
 			text := "hello"
+			if mode == "env" {
+				text = strings.Join(os.Environ(), "\n")
+			}
 			if mode == "big" {
 				text = strings.Repeat("x", 100000)
 			}
