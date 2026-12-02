@@ -67,7 +67,7 @@ The page says why, and offers the command to run by hand:
 | Reason | What to do |
 | --- | --- |
 | It runs in a container | Pull the new image |
-| It is a development build, or built with local changes | Install a release with `install.sh`, or update by hand |
+| It is a development build, or built with local changes | Install a release with `install.sh` (`--edge` for the newest build of main), or update by hand |
 | The folder of the program is not writable by the server's user | Make it writable, or update by hand |
 | Windows | Update by hand |
 

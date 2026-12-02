@@ -14,6 +14,7 @@
 #   --listen ADDR  address the server listens on (default 127.0.0.1:8080)
 #   --release      download the latest release even when run from a clone
 #   --version TAG  download that release (for example v0.1.0) instead of the latest
+#   --edge         download the newest build of main (a rolling pre-release) instead of the last tagged release
 #   --source       build from the clone (the default when run from one)
 #   --service      install and start a systemd user service (Linux); otherwise it prints how to start
 #   --no-start     only install; print nothing but where things are
@@ -39,6 +40,7 @@ while [ $# -gt 0 ]; do
     --listen) LISTEN="$2"; shift ;;
     --listen=*) LISTEN="${1#--listen=}" ;;
     --release) MODE=release ;;
+    --edge) VERSION=edge; MODE=release ;;
     --source) MODE=source ;;
     --version) VERSION="$2"; MODE=release; shift ;;
     --version=*) VERSION="${1#--version=}"; MODE=release ;;
@@ -201,4 +203,5 @@ say "Open:  http://$LISTEN/#token=$TOKEN"
 say "       The first visit asks you to create an administrator; the token in the link fills itself in."
 say "CLI:   set -a; . $DIR/env; set +a; $DIR/bin/forgeline onboard"
 say "       (shows what is set up and asks what a terminal can answer)"
-say "Update: run this script again."
+say "Update: Settings > Updates in the console (choose Stable or Edge, and automatic), or run this script again."
+say "        Releases older than the one that added self-update (after v0.1.0) have no Updates page; install with --edge for it."
