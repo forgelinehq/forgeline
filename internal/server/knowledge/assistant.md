@@ -193,6 +193,7 @@ On 2026-11-27 (main at `487f373`) a developer test user asked a real model (Clau
 | Symptom | Likely cause |
 | --- | --- |
 | **Test** fails | The key or token is wrong, or the local `claude` or `copilot` program is not installed or not signed in for the server's user. |
+| "The assistant took too long" with the `copilot` backend, though `copilot` works in your terminal | On a company network the server starts `copilot` with a small environment, so it lacks your shell's proxy or company certificate and cannot reach GitHub. Put `HTTPS_PROXY`, or `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE`, in the service's environment (a systemd drop-in with `Environment=`) and restart it. |
 | A card refuses to start a workflow | The workflow was changed or turned off after the card was prepared. |
 | A card does nothing after 30 minutes | A card cannot be confirmed after 30 minutes; ask again. |
 | It stops partway through a long task | A question may use up to 40 lookups and 5 minutes; say "continue". |

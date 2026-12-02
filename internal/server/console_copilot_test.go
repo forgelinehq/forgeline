@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A fake copilot program that records how it was started and answers in its JSON lines.
@@ -150,4 +151,26 @@ func TestCopilotReal(t *testing.T) {
 		t.Fatalf("reply %q, err %v", reply, err)
 	}
 	t.Logf("reply %q, tokens in %d out %d", reply, use.Input, use.Output)
+}
+
+// A copilot that never answers (on a company network, because it cannot reach GitHub) ends with a message that names the
+// likely cause and the settings that fix it, not only "took too long".
+func TestCopilotTimeoutExplainsItself(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nif [ \"$1\" = \"--help\" ]; then echo '--prompt'; exit 0; fi\necho 'unable to get issuer certificate' >&2\nsleep 30\n"
+	if err := os.WriteFile(filepath.Join(dir, "copilot"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	_, _, err := askCopilot(ctx, "", "sys", []chatTurn{{Role: "user", Content: "hi"}})
+	if err == nil {
+		t.Fatal("a copilot that never answers gave no error")
+	}
+	for _, want := range []string{"took too long", "unable to get issuer certificate", "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %q", err, want)
+		}
+	}
 }
