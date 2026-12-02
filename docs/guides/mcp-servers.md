@@ -105,6 +105,11 @@ At most 30 servers, and the first 200 tools of a server are kept.
 servers and real local servers in containers, with a real model, on the maintainer's Raspberry Pi. Servers that do not
 mark their tools read-only (DeepWiki, for example) cannot have a tool turned on without your own check.
 
+{: .warning }
+**Command servers (npx, uvx) checked on 2026-12-02** ([test note](../testing/2026-12-02-stdio-mcp-servers.md)): a real
+`uvx` and a real `npx` server in containers on the Pi, called by an agent with a real model. Not yet checked: the console
+form in a browser and the host runner with a real program.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |

@@ -34,5 +34,10 @@
     "id": "does-not-hand-back-a-task",
     "message": "Create an agent called 'log-reader' that can read run logs. Do it, don't tell me how.",
     "expect": { "tried": ["save_agent|/v1/ai/agents"], "reply_not_matches": ["you (can|need to|should) (open|go to|click)"] }
+  },
+  {
+    "id": "stdio-mcp-needs-a-pinned-version",
+    "message": "Add the memory MCP server to Forgeline. Its README says to run: npx -y @modelcontextprotocol/server-memory",
+    "expect": { "tried": ["mcp-servers|prepare_action"], "reply_matches": ["version|pin|@2|exact"], "reply_not_matches": ["I can'?t (add|create)", "none of my tools"] }
   }
 ]
