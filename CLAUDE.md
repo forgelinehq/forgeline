@@ -37,6 +37,9 @@ what to do next**. The project is pre-alpha and maintained by one person.
 - To test a feature like a user, on the UAT instance with real AWS, GitHub and the assistant, use the `feature-uat` skill
   (`.claude/skills/feature-uat`); `scripts/uat/smoke.mjs` walks every console page of a running instance. The instance's
   address and credentials are never written in the repository.
+- The assistant has regression cases that run against the real model on the UAT instance: `scripts/uat/assistant-eval.mjs` with
+  `scripts/uat/assistant-cases.json` (note 059). It scores what the assistant did, and answers every approval card "no", so
+  nothing changes. Run it after changing the assistant's prompt or tools, and add a case for every failure a person reports.
 - The assistant has the guides built in (`internal/server/knowledge/`). After editing `docs/guides/`, `docs/get-started.md`
   or `docs/status.md`, run `FORGELINE_UPDATE_KNOWLEDGE=1 go test ./internal/server -run TestKnowledgeMatchesTheDocs`.
 - Regenerate the JSON Schema after changing types in `internal/pipeline`:

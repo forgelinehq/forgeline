@@ -367,13 +367,7 @@ func (s *Server) askEngineOnce(ctx context.Context, p Principal, conv, message, 
 	engineRuns.mu.Unlock()
 	defer func() { engineRuns.mu.Lock(); delete(engineRuns.m, tok); engineRuns.mu.Unlock() }()
 
-	system := engineSystem + modeGuidance(ctx)
-	if mt := memTurnFrom(ctx); mt != nil && mt.block != "" {
-		system += "\n\n<memory>\n" + memoryPreamble + strings.ReplaceAll(mt.block, "</memory>", "") + "</memory>"
-	}
-	if pageContext != "" {
-		system += "\n\n<untrusted_context>\n" + strings.ReplaceAll(pageContext, "</untrusted_context>", "</untrusted_context_>") + "\n</untrusted_context>"
-	}
+	system := s.engineBaseText(ctx, pageContext)
 	runDir, err := os.MkdirTemp(filepath.Join(s.cfg.DataDir, "engine"), "run-")
 	if err != nil {
 		return "", err
