@@ -96,7 +96,7 @@ func TestTheAssistantCannotReachWhatDecidesWhoMayDoWhat(t *testing.T) {
 		{"PUT", "/v1/integrations/assistant"}, {"POST", "/v1/ai/proposals/p1/approve"}, {"POST", "/v1/cloud/changes/c1/apply"},
 		{"POST", "/v1/ai/agents/a/chat"}, {"PUT", "/v1/ai/agents/a/gate"}, {"PUT", "/v1/ai/agents/a/budget"}, {"POST", "/v1/ai/workflows/w/run"},
 		{"POST", "/v1/runs"}, {"POST", "/v1/auth/login"}, {"POST", "/v1/assistant/approvals/x"}, {"POST", "/v1/assistant/actions/x/confirm"},
-		{"PUT", "/v1/providers/x"}, {"POST", "/v1/market/install"},
+		{"PUT", "/v1/providers/x"}, {"POST", "/v1/market/install"}, {"POST", "/v1/runbooks/x/review"}, {"POST", "/v1/runbooks/x/run"},
 		{"GET", "../v1/users"}, {"GET", "/v1/ai/agents/../users"}, {"GET", "/v1/ai//agents"}, {"GET", "/mcp"}, {"GET", "/healthz"},
 	}
 	var calls []string
@@ -113,7 +113,7 @@ func TestTheAssistantCannotReachWhatDecidesWhoMayDoWhat(t *testing.T) {
 		}
 	}
 	// Writing outside what it may change is refused too, and GET of a secret's value is not a thing it can do.
-	rs := results(m.run(m.admin, map[string]any{"message": "try"}, apiCall("POST", "/v1/blueprints", map[string]any{"name": "x"}), apiCall("PUT", "/v1/settings/approvals", map[string]any{})))
+	rs := results(m.run(m.admin, map[string]any{"message": "try"}, apiCall("PUT", "/v1/integrations/github", map[string]any{"name": "x"}), apiCall("PUT", "/v1/settings/approvals", map[string]any{})))
 	if !strings.Contains(rs[0], "not one of them") {
 		t.Errorf("a write outside the allowed parts: %s", rs[0])
 	}
@@ -204,5 +204,31 @@ func TestTheForgelineAPIToolTakesAPathOnlyAsItWillBeRead(t *testing.T) {
 	// What follows the "?" may be encoded.
 	if r := results(m.run(m.admin, on, apiCall("GET", "/v1/audit?action=assistant%2Eapi", nil))); strings.Contains(r[0], "percent-encoding") {
 		t.Errorf("an encoded query was refused: %s", r[0])
+	}
+}
+
+// A need the assistant has no hand-written tool for (here, writing a runbook) is met through the console's own API as the
+// person: an administrator's runbook is in use at once, a developer's waits for an administrator, and review stays with people.
+func TestTheAssistantWritesARunbookAsThePerson(t *testing.T) {
+	m := newMCPHarness(t)
+	body := map[string]any{"name": "Disk report", "description": "df on the hosts", "kind": "check", "script": "#!/bin/bash\ndf -P /\n",
+		"target": map[string]any{"instances": []string{"i-0123456789abcdef0"}}, "timeout_seconds": 60}
+	st := m.streamWith(m.admin, map[string]any{"message": "make a disk report runbook"}, apiCall("POST", "/v1/runbooks", body), "Done.")
+	pid := m.waitPending(t) // a change asks first, like every change through this tool
+	m.admin.expect(200, "POST", "/v1/assistant/approvals/"+pid, map[string]any{"decision": "approve"})
+	answerOf(t, st)
+	var rb Runbook
+	json.Unmarshal(m.admin.expect(200, "GET", "/v1/runbooks/disk-report", nil), &rb)
+	if rb.Current != 1 || rb.Kind != rbCheck {
+		t.Errorf("an administrator's runbook should be in use at once: %+v", rb)
+	}
+	body["name"] = "Dev report"
+	st = m.streamWith(m.dev, map[string]any{"message": "make one"}, apiCall("POST", "/v1/runbooks", body), "Done.")
+	pid = m.waitPending(t)
+	m.dev.expect(200, "POST", "/v1/assistant/approvals/"+pid, map[string]any{"decision": "approve"})
+	answerOf(t, st)
+	json.Unmarshal(m.admin.expect(200, "GET", "/v1/runbooks/dev-report", nil), &rb)
+	if rb.Current != 0 {
+		t.Errorf("a developer's runbook must wait for an administrator: %+v", rb)
 	}
 }

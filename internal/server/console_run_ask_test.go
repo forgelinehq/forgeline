@@ -128,7 +128,7 @@ func TestTheAssistantCannotAnswerARun(t *testing.T) {
 	for _, path := range []string{"/v1/ai/workflow-runs/" + id + "/answer", "/v1/ai/workflow-runs/" + id + "/release"} {
 		evs := m.run(m.admin, map[string]any{"message": "answer it", "autopilot": map[string]any{"minutes": 5, "steps": 5}},
 			lookupReply("forgeline_api", map[string]any{"method": "POST", "path": path, "body": map[string]any{"answer": "yes"}}), "Done.")
-		if all, _ := json.Marshal(evs); !strings.Contains(string(all), "the assistant can change agents") {
+		if all, _ := json.Marshal(evs); !strings.Contains(string(all), "the assistant can change these parts of Forgeline") {
 			t.Errorf("%s: %s", path, all)
 		}
 	}
