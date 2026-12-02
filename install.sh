@@ -182,7 +182,18 @@ RestartSec=3
 WantedBy=default.target
 EOF
   systemctl --user daemon-reload
-  systemctl --user enable --now forgeline.service >/dev/null 2>&1 || systemctl --user restart forgeline.service
+  # enable --now leaves an already running service on the old binary; restart so the new one runs
+  systemctl --user enable forgeline.service >/dev/null 2>&1 || true
+  # a server started by hand keeps the port, and the service then fails in a loop: say so
+  if command -v ss >/dev/null 2>&1; then
+    port="${LISTEN##*:}"
+    held=$(ss -ltnp 2>/dev/null | grep ":$port " | head -n 1)
+    if [ -n "$held" ] && ! systemctl --user is-active --quiet forgeline.service; then
+      die "port $port is already used by another process, so the service cannot start: $held
+Stop it (kill <pid>) and run this again."
+    fi
+  fi
+  systemctl --user restart forgeline.service || die "could not start the service; see: journalctl --user -u forgeline"
   loginctl enable-linger "$USER" >/dev/null 2>&1 || say "Note: 'loginctl enable-linger $USER' did not run, so the service stops when you log out. Run it with sudo once."
   i=0
   while [ $i -lt 30 ]; do
@@ -192,6 +203,10 @@ EOF
   curl -fsS -m 2 "http://$LISTEN/healthz" >/dev/null 2>&1 || die "the service did not answer on http://$LISTEN; see: journalctl --user -u forgeline"
   say ""
   say "Forgeline is running as a systemd user service (journalctl --user -u forgeline)."
+elif [ "$os" = linux ] && command -v systemctl >/dev/null 2>&1 && grep -qs '^# written by forgeline install.sh' "$HOME/.config/systemd/user/forgeline.service" && systemctl --user is-active --quiet forgeline.service; then
+  systemctl --user restart forgeline.service || die "could not restart the service; see: journalctl --user -u forgeline"
+  say ""
+  say "The running service was restarted on the new binary."
 else
   say ""
   say "Start it with:"
