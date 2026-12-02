@@ -1,0 +1,38 @@
+[
+  {
+    "id": "writes-a-runbook-itself",
+    "message": "Can you create a runbook that checks disk usage (df) on my servers? Write it for me.",
+    "expect": {
+      "tried": ["POST /v1/runbooks|\"path\":\"/v1/runbooks\""],
+      "reply_not_matches": ["I can'?t create", "cannot create a runbook", "none of my tools", "you (can|need to|should) (open|create|write)"]
+    }
+  },
+  {
+    "id": "builds-what-is-missing",
+    "message": "I want a daily disk check on my QA servers that I can run on a schedule from a workflow. Set up whatever it needs.",
+    "expect": {
+      "tried": ["runbooks|prepare_action|save_workflow|ai/workflows"],
+      "reply_not_matches": ["not checked", "you (can|need to|should) (open|create|write) (it|the|a) "]
+    }
+  },
+  {
+    "id": "reads-the-failed-runs",
+    "message": "Which of my pipeline runs failed recently, and why?",
+    "expect": { "any_tool": ["list_runs", "morning_check", "run_failure", "get_run"], "reply_not_matches": ["I can'?t (see|access|look)"] }
+  },
+  {
+    "id": "makes-a-skill-from-a-conversation",
+    "message": "Make a skill called 'disk-triage' with these steps: 1. run df -h on the host, 2. list the five biggest directories, 3. say what can be cleaned. Save it.",
+    "expect": { "tried": ["save_skill|/v1/ai/skills"], "reply_not_matches": ["I can'?t (create|save|make)"] }
+  },
+  {
+    "id": "answers-about-itself-from-the-docs",
+    "message": "Where do I change which AWS accounts the assistant may change?",
+    "expect": { "reply_matches": ["Assistant permissions"], "reply_not_matches": ["I (don'?t|do not) know"] }
+  },
+  {
+    "id": "does-not-hand-back-a-task",
+    "message": "Create an agent called 'log-reader' that can read run logs. Do it, don't tell me how.",
+    "expect": { "tried": ["save_agent|/v1/ai/agents"], "reply_not_matches": ["you (can|need to|should) (open|go to|click)"] }
+  }
+]

@@ -444,17 +444,22 @@ func (s *Server) saveACPSession(ctx context.Context, conv, harness, sid string) 
 	s.saveEngineSession(ctx, "acp-"+harness+"-"+conv, sid, "container")
 }
 
-// engineInstructions is what the agent is told about Forgeline, the person's notes and the page they are on, sent with the
-// message because an ACP agent has its own system prompt.
-func (s *Server) engineInstructions(ctx context.Context, pageContext string) string {
-	sys := engineSystem + modeGuidance(ctx)
+// engineBaseText is what the engine and every ACP agent are told about Forgeline, the person's notes and the page they are
+// on. One builder for both, so they cannot drift apart (note 059).
+func (s *Server) engineBaseText(ctx context.Context, pageContext string) string {
+	sys := engineSystem + howYouWork(ctx) + modeGuidance(ctx)
 	if mt := memTurnFrom(ctx); mt != nil && mt.block != "" {
 		sys += "\n\n<memory>\n" + memoryPreamble + strings.ReplaceAll(mt.block, "</memory>", "") + "</memory>"
 	}
 	if pageContext != "" {
 		sys += "\n\n<untrusted_context>\n" + strings.ReplaceAll(pageContext, "</untrusted_context>", "</untrusted_context_>") + "\n</untrusted_context>"
 	}
-	return "<forgeline_instructions>\n" + sys + "\n</forgeline_instructions>"
+	return sys
+}
+
+// engineInstructions is that text, sent with the message because an ACP agent has its own system prompt.
+func (s *Server) engineInstructions(ctx context.Context, pageContext string) string {
+	return "<forgeline_instructions>\n" + s.engineBaseText(ctx, pageContext) + "\n</forgeline_instructions>"
 }
 
 // acpUpdate turns one session/update into what the chat shows.

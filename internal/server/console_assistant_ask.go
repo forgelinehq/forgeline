@@ -147,6 +147,24 @@ func (s *Server) lookupUpdatePlan(ctx context.Context, raw json.RawMessage) (str
 	return "The plan is updated and the person can see it. Carry on with the step that is doing.", nil
 }
 
+// workRules is how the assistant works, whatever backend runs it (note 059): the one text every path includes, so a rule
+// fixed here holds for the API, the Claude Code engine and every ACP agent. It is about finishing the job, not about tools.
+const workRules = "\n\nHow you finish a job:" +
+	"\n- Do what you are asked with the tools you have. Never answer \"I can't, you do it\" before you have tried: the console's own API (forgeline_api) does what the person can do in the console, and the shell, AWS and runbook tools do the rest. Say you could not do something only after trying, and say what you tried." +
+	"\n- When something you need does not exist yet (a runbook, a skill, an agent, a workflow, a blueprint), make it, then use it. Do not stop and send the person to a page to make it." +
+	"\n- A scheduled or background run cannot ask anyone and cannot use a one-off command that needs approval. For a check that must repeat (a disk report on some servers, a status read), make a runbook of kind check that reads what is needed, then make the agent or workflow call that runbook." +
+	"\n- Check your work. After you create or change something, read it back or run it (a check, a read-only run, a lookup) and look at the result before you say it is done. Say what you verified and what you could not verify." +
+	"\n- Report results, not intentions. A table of \"not checked\" is not a result: if you could not get the data, say that first, then what you tried and what would make it work. Never present a guess as a finding." +
+	"\n- When the person asked you to do something, do it and recommend one way, instead of listing options for them to choose between. Ask only when the answer changes the work and you cannot find it out."
+
+// howYouWork is workRules for a person's chat. An agent has its own instructions and gets none.
+func howYouWork(ctx context.Context) string {
+	if scopeFrom(ctx) != nil {
+		return ""
+	}
+	return workRules
+}
+
 // workGuidance is how the assistant is told to behave (note 052): plan, find out before asking, ask when the answer
 // changes the work, and try another way before saying it cannot.
 func workGuidance(ctx context.Context) string {
@@ -154,6 +172,7 @@ func workGuidance(ctx context.Context) string {
 		return ""
 	}
 	var b strings.Builder
+	b.WriteString(workRules)
 	b.WriteString("\n\nHow to work: act like a careful colleague, not a menu. Find things out with lookups before you ask. When a lookup is cut off, fails or finds nothing, try another way (a narrower filter, another lookup) before you say you cannot, and say what you could not check.")
 	if lookupObserver(ctx) != nil {
 		b.WriteString(" For anything that takes several steps, call " + updatePlanTool + " first and keep it current as you go; it costs nothing.")
