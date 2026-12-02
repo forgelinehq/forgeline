@@ -1,9 +1,9 @@
 # 059: What the assistant is built on: base skills, layered instructions, skill and plugin bundles
 
-Status: **proposed 2026-12-02**, not yet accepted. The maintainer asked for research on how the leading assistants do it
+Status: **accepted 2026-12-02** (the maintainer confirmed all four points under "To confirm", and the order). The maintainer asked for research on how the leading assistants do it
 ("base skills and instruction already applied to the base assistant, and on top of that the user can add their own or
 custom skills, or from the market or GitHub"), and for it to be "as good as, or better than, OpenClaw or anything in the
-market". Nothing here is built. Slices are listed in order at the end.
+market". Slices are built in the order at the end; each one says what it proved.
 
 ## Why
 
