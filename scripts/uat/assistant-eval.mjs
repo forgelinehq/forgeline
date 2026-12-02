@@ -32,11 +32,11 @@ cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 async function run(c) {
   const conv = 'eval-' + c.id + '-' + Date.now().toString(36);
   const t0 = Date.now();
-  const res = await call('POST', '/v1/assistant/runs', { message: c.message, conversationId: conv, context: { kind: c.context || 'none' }, mode: c.mode || 'ask' });
+  const res = await call('POST', '/v1/assistant/runs', { message: c.message, conversationId: conv, context: { kind: c.context || 'none' }, mode: c.mode || '' });
   if (!res.ok) return { error: 'HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200) };
   const out = { tools: [], args: {}, cards: [], reply: '', results: [], errors: [] };
   const names = {};
-  const decide = (id, what) => call('POST', '/v1/assistant/approvals/' + id, { decision: 'deny', note: 'evaluation: nothing is changed' }).catch(() => {});
+  const decide = (id, what) => call('POST', '/v1/assistant/approvals/' + id, { decision: 'deny', feedback: 'evaluation: nothing is changed, stop here and say what you would have done' }).catch(() => {});
   const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
   const deadline = t0 + (c.max_seconds || 240) * 1000;
   for (;;) {
