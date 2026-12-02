@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -31,6 +32,7 @@ const (
 	mcpToolPrefix     = "mcp_"
 	mcpRemote         = "remote"
 	mcpLocal          = "local"
+	mcpStdio          = "stdio" // a command such as `npx -y pkg@1.2.3` (design note 060)
 	maxMCPServers     = 30
 	maxMCPToolsPerSrv = 200
 	extMCPTimeout     = 45 * time.Second
@@ -93,6 +95,9 @@ type MCPServer struct {
 	Hosts        []string          `json:"hosts,omitempty"`
 	Secrets      map[string]string `json:"secrets,omitempty"`           // env name -> vault secret name (local)
 	ImageUser    bool              `json:"run_as_image_user,omitempty"` // local: run as the image's user, not nobody
+	Command      string            `json:"command,omitempty"`           // stdio: the command line, run without a shell
+	Runner       string            `json:"runner,omitempty"`            // stdio: container or host
+	AllowScripts bool              `json:"allow_scripts,omitempty"`     // stdio: let npm run install scripts
 	ForAssistant bool              `json:"for_assistant,omitempty"`
 	Protocol     string            `json:"protocol,omitempty"` // the MCP revision it spoke at the last discovery
 	Tools        []MCPServerTool   `json:"tools"`
@@ -116,6 +121,9 @@ type mcpServerRequest struct {
 	Hosts        []string          `json:"hosts"`
 	Secrets      map[string]string `json:"secrets"`
 	ImageUser    bool              `json:"run_as_image_user"`
+	Command      string            `json:"command"`
+	Runner       string            `json:"runner"`
+	AllowScripts bool              `json:"allow_scripts"`
 	ForAssistant bool              `json:"for_assistant"`
 }
 
@@ -165,8 +173,31 @@ func (s *Server) checkMCPServer(ctx context.Context, r mcpServerRequest) string 
 		if err := spec.Check(); err != nil {
 			return "image: " + err.Error()
 		}
+	case mcpStdio:
+		if r.URL != "" || r.AuthSecret != "" || r.AllowPrivate || r.Image != "" || r.ImageUser {
+			return "a stdio server is a command; it has no address, token or image"
+		}
+		spec, err := stdioSpecFor(MCPServer{ID: r.ID, Command: r.Command, Runner: r.Runner, Network: r.Network, Hosts: r.Hosts, AllowScripts: r.AllowScripts}, map[string]string{}, "/x", "")
+		if err != nil {
+			return "command: " + err.Error()
+		}
+		if r.Runner == plugin.RunHost && !hostRunnerAllowed() {
+			return "runner: the host runner is off; the person who runs this server turns it on with FORGELINE_MCP_HOST_RUNNER=1"
+		}
+		if r.Runner == plugin.RunHost && (r.Network || len(r.Hosts) > 0) {
+			return "network: a program on this machine is not limited by a host list; leave network and hosts empty"
+		}
+		for env, name := range r.Secrets {
+			spec.Env[env] = "x"
+			if _, ok := vault[name]; !ok {
+				return fmt.Sprintf("secrets: there is no secret %q in the vault", name)
+			}
+		}
+		if err := spec.Check(); err != nil {
+			return "command: " + err.Error()
+		}
 	default:
-		return `kind: "remote" or "local"`
+		return `kind: "remote", "local" or "stdio"`
 	}
 	return ""
 }
@@ -253,6 +284,23 @@ var mcpDial = func(ctx context.Context, s *Server, srv MCPServer) (mcpSession, e
 			return nil, err
 		}
 		return remoteSession{c}, nil
+	case mcpStdio:
+		env := map[string]string{}
+		for e, name := range srv.Secrets {
+			v, ok := vault[name]
+			if !ok {
+				return nil, fmt.Errorf("the secret %q this server uses no longer exists", name)
+			}
+			env[e] = v
+		}
+		if srv.Runner == plugin.RunHost && !hostRunnerAllowed() {
+			return nil, errors.New("the host runner is off on this server")
+		}
+		spec, err := stdioSpecFor(srv, env, filepath.Join(s.cfg.DataDir, "mcp", srv.ID), hostSandbox())
+		if err != nil {
+			return nil, err
+		}
+		return stdioSession{pool: s.stdioPool(), spec: spec}, nil
 	default:
 		env := map[string]string{}
 		for e, name := range srv.Secrets {
@@ -322,6 +370,10 @@ func applyMCPRequest(srv *MCPServer, req mcpServerRequest) {
 	srv.Name, srv.Kind, srv.URL, srv.AuthHeader, srv.AuthScheme, srv.AuthSecret = strings.TrimSpace(req.Name), req.Kind, req.URL, req.AuthHeader, req.AuthScheme, req.AuthSecret
 	srv.AllowPrivate, srv.Image, srv.Network, srv.Hosts, srv.Secrets, srv.ForAssistant = req.AllowPrivate, req.Image, req.Network, req.Hosts, req.Secrets, req.ForAssistant
 	srv.ImageUser = req.ImageUser
+	srv.Command, srv.Runner, srv.AllowScripts = req.Command, req.Runner, req.AllowScripts
+	if srv.Kind == mcpStdio && srv.Runner == "" {
+		srv.Runner = plugin.RunContainer
+	}
 	if srv.AuthSecret == "" {
 		srv.AuthHeader, srv.AuthScheme = "", ""
 	}
@@ -330,6 +382,9 @@ func applyMCPRequest(srv *MCPServer, req mcpServerRequest) {
 func mcpWhere(srv MCPServer) string {
 	if srv.Kind == mcpRemote {
 		return srv.URL
+	}
+	if srv.Kind == mcpStdio {
+		return srv.Command + " (" + srv.Runner + ")"
 	}
 	if srv.ImageUser {
 		return srv.Image + " (as the image's user)"
@@ -353,7 +408,8 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, m)
 		return
 	}
-	moved := req.Kind != srv.Kind || srv.URL != req.URL || srv.Image != req.Image
+	moved := req.Kind != srv.Kind || srv.URL != req.URL || srv.Image != req.Image || srv.Command != req.Command ||
+		srv.AllowScripts != req.AllowScripts || srv.Runner != req.Runner && !(srv.Runner == "" && req.Runner == plugin.RunContainer)
 	applyMCPRequest(&srv, req)
 	if moved {
 		// Another server answers now: nothing it offers was looked at, so every tool is off until discovered again.
@@ -366,6 +422,7 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "saving the MCP server", err)
 		return
 	}
+	s.stopStdio(r.Context(), srv.ID, false)
 	s.auditReq(r, "mcp.server.update", "mcpserver/"+srv.ID, srv.Kind+" "+mcpWhere(srv), true)
 	writeJSON(w, http.StatusOK, srv)
 }
@@ -379,6 +436,7 @@ func (s *Server) handleDeleteMCPServer(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "deleting the MCP server", err)
 		return
 	}
+	s.stopStdio(r.Context(), id, true)
 	s.auditReq(r, "mcp.server.delete", "mcpserver/"+id, "", true)
 	w.WriteHeader(http.StatusNoContent)
 }

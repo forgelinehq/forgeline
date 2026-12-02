@@ -7,7 +7,8 @@ nav_order: 35
 # MCP servers
 
 An administrator can add an MCP (Model Context Protocol) server so agents and the assistant can use its tools. A **remote**
-one is reached by its HTTPS address; a **local** one runs as a container image pinned by digest, like a plugin.
+one is reached by its HTTPS address; a **command** server is a package you run as its README says (`npx -y pkg@1.2.3`,
+`uvx pkg==1.2.3`); a **container image** server runs as an image pinned by digest, like a plugin.
 
 Use it when an agent needs a lookup Forgeline does not have: documentation search, a ticket system, a knowledge base.
 Every tool starts off, and a tool that changes things can never be turned on.
@@ -17,8 +18,8 @@ Every tool starts off, and a tool that changes things can never be turned on.
 | | |
 | --- | --- |
 | Where in the console | **Settings → Connections → MCP servers** |
-| Needs | For a remote server, its HTTPS address (and a token from Secrets if it needs one); for a local one, an image pinned by digest |
-| Design note | [042](../design/042-mcp-servers.md) |
+| Needs | For a remote server, its HTTPS address (and a token from Secrets if it needs one); for a command, an npx or uvx package with an exact version and Docker on the server; for an image, one pinned by digest |
+| Design notes | [042](../design/042-mcp-servers.md), [060](../design/060-local-mcp-launchers-and-connectors.md) |
 
 ## Who can do what
 
@@ -50,13 +51,34 @@ Every tool starts off, and a tool that changes things can never be turned on.
 | Event | Result |
 | --- | --- |
 | The server later offers a different description or arguments | The tool turns itself off (and loses your mark) until you read it again |
-| You change the server's address or image | All its tools turn off |
+| You change the server's address, image or command (including its version) | All its tools turn off |
 
 ### Local servers
 
 A local server runs as the unprivileged user nobody. Some images (Docker's `mcp/time` and `mcp/fetch`, for example) keep
 their program where only root can reach it and fail with `Permission denied`; for those, tick **Run as the image's own
 user**. The file system stays read-only, with no extra privileges and the same network.
+
+### Command servers (npx, uvx)
+
+Most MCP servers are shipped as an npm or Python package with a one-line command in their README. Choose **Command**,
+paste the command and Forgeline runs it for you:
+
+- `npx -y @modelcontextprotocol/server-memory@2.2.2` or `uvx mcp-server-time==2026.11.27`. The command is run as written,
+  **without a shell**. A package needs an **exact version**; `latest`, ranges and git or URL packages are refused, so an
+  update is a change you see (change the version and save: the old process stops and the tools turn off until you read them
+  again).
+- **In a container (the default).** A pinned Node or uv image runs the command, read-only, as the unprivileged user, with
+  limits. The only network it has is the package registry (`registry.npmjs.org`; `pypi.org` and `files.pythonhosted.org`)
+  and any **hosts** you list, through Forgeline's proxy; or tick the whole network. A cache volume per server keeps the
+  download, so only the first start is slow. npm install scripts are off unless you tick **Let npm run the package's install
+  scripts**.
+- **On this machine.** For a server that needs the machine itself (local files, a browser). It runs as the Forgeline user in
+  its own folder (`<data>/mcp/<id>`) with an empty environment: only the secrets you name reach it, not Forgeline's own
+  settings or cloud credentials. When `bwrap` is installed it is wrapped so the rest of the machine is read-only. It is off
+  unless whoever starts Forgeline sets `FORGELINE_MCP_HOST_RUNNER=1`, and only an administrator can choose it. It can read
+  whatever the Forgeline user can read; use the container unless you need this.
+- The process **stays running** between calls and stops after ten idle minutes. Removing the server deletes its cache.
 
 ### Private addresses
 
@@ -67,6 +89,8 @@ Redirects are never followed.
 
 - Every tool starts off; a tool that writes or destroys can never be turned on.
 - A tool's definition is pinned when it is turned on.
+- A command server needs an exact package version, runs in a container by default, and a program on this machine gets a
+  scrubbed environment and is off unless the person running Forgeline turns it on.
 - Local servers run with a read-only file system, no extra privileges, and no network unless granted.
 - Secrets come from the vault and are never shown again.
 - Results are untrusted data for the model; every call is audited.
@@ -87,7 +111,11 @@ mark their tools read-only (DeepWiki, for example) cannot have a tool turned on 
 | --- | --- |
 | A tool cannot be turned on | Its server says it changes things or is destructive, or it carries no read-only mark and you have not confirmed that it only reads. |
 | A tool turned itself off | The server's description or arguments changed; read its tools again. |
-| All tools are off after an edit | Changing a server's address or image turns all its tools off. |
+| All tools are off after an edit | Changing a server's address, image or command turns all its tools off. |
+| A command server says it needs an exact version | Write `name@1.2.3` for npx or `name==1.2.3` for uvx. |
+| A command server is slow the first time | It is installing the package; the next start uses the cache volume. |
+| A command server cannot reach its API | It only reaches the package registry; add the API's host under **Hosts**. |
+| The host runner is refused | Start Forgeline with `FORGELINE_MCP_HOST_RUNNER=1` if you accept it. |
 | A local server fails with `Permission denied` | The image keeps its program where only root can reach it; tick **Run as the image's own user**. |
 | A local server with a host list always runs out of time | See `FORGELINE_EGRESS_PORTS` in [Get started]({{ '/get-started/' | relative_url }}#server-settings). |
 | A remote address is refused | The console says `refused: ... is a private or reserved address (tick "private network" for a server on your own network)`; tick **It is on a private network**. |
