@@ -17,7 +17,7 @@ Every tool starts off, and a tool that changes things can never be turned on.
 
 | | |
 | --- | --- |
-| Where in the console | **Settings → Connections → MCP servers** |
+| Where in the console | **Settings → Connections → Connectors** (a card per service) and **MCP servers** (any server, and every tool) |
 | Needs | For a remote server, its HTTPS address (and a token from Secrets, or a vendor account to sign in with); for a command, an npx or uvx package with an exact version and Docker on the server; for an image, one pinned by digest |
 | Catalog | `GET /v1/mcp-catalog` (administrator), the list in the add form |
 | Design notes | [042](../design/042-mcp-servers.md), [060](../design/060-local-mcp-launchers-and-connectors.md) |
@@ -60,12 +60,22 @@ A local server runs as the unprivileged user nobody. Some images (Docker's `mcp/
 their program where only root can reach it and fail with `Permission denied`; for those, tick **Run as the image's own
 user**. The file system stays read-only, with no extra privileges and the same network.
 
+### Connectors page
+
+**Settings → Connections → Connectors** shows one card per service in the catalog: GitHub, Linear, PagerDuty, Jenkins,
+Microsoft Learn, Notion, Slack and Atlassian. **Connect** adds the server for you and, for a service with its own sign-in,
+takes you to its sign-in page and back. A token service asks which secret holds the token; Slack asks for the client id of
+the app you registered and the secret that holds its client secret; Jenkins asks for your Jenkins address (ending `/mcp-server/mcp`; plain `http://` is accepted because it is on your own network, and Forgeline connects only to a private address) and the secret holding `user:api-token` encoded as base64. Connecting
+gives access to nothing: **Manage tools** opens MCP servers, where every tool starts off. **Slack and Atlassian are marked
+"not yet tested"**: their addresses come from the vendors' pages, but nobody has completed a sign-in with them yet, so they
+may need a fix.
+
 ### Start from a known server
 
 In **Add MCP server**, the **Start from a known server** list fills in the address and how it signs in for GitHub, Linear,
 PagerDuty, Jenkins (your own, through its MCP Server plugin), Microsoft Learn and Notion. It only fills in the form: you still
 choose a token from Secrets, press **Add**, read its tools and turn each one on. Notion signs in with OAuth (below). Slack and
-Atlassian are listed but cannot be added yet: their address or sign-in has not been checked against the vendor's documentation. Each entry's address was checked against the
+Atlassian can be added but are marked not yet tested. Each entry's address was checked against the
 vendor's own documentation on the date in the catalog; change the address in the form if yours differs (PagerDuty's EU
 accounts, your Jenkins).
 

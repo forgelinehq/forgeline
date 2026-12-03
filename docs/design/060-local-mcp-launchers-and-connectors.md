@@ -2,7 +2,7 @@
 
 Status: **accepted 2026-12-02; slices 1 (stdio servers), 2 (catalog) and 3 (OAuth, one shared connection) built (the maintainer approved the stdio runners and the org and personal scopes); decision 1 revised the same day after the maintainer chose to run npx/uvx packages directly.** The maintainer asked for (1) local stdio MCP servers "run via uv, uvx, npx or anything else"
 and (2) plugins like the connectors in Claude on the web (Slack, Jenkins, Atlassian, Microsoft 365 and others).
-Extends note 042 (MCP servers you add) and note 018 (plugins). Nothing here is built.
+Extends note 042 (MCP servers you add) and note 018 (plugins). Built in the slices below; the catalog has its own console page (Settings › Connectors) since 2026-12-03.
 
 ## Why
 

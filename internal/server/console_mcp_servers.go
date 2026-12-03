@@ -152,8 +152,9 @@ func (s *Server) checkMCPServer(ctx context.Context, r mcpServerRequest) string 
 		if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" {
 			return "url: give the server's full address, such as https://mcp.example.com/mcp"
 		}
-		if u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname())) {
-			return "url: remote MCP servers must use https (plain http only for this machine)"
+		plainOnPrivate := u.Scheme == "http" && r.AllowPrivate && !r.OAuth
+		if u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname())) && !plainOnPrivate {
+			return "url: remote MCP servers must use https. Plain http is allowed for this machine, and for a server on your own network when you tick \"private network\" (and the server uses a token, not OAuth)"
 		}
 		if r.Image != "" || r.Network || len(r.Hosts) > 0 || len(r.Secrets) > 0 || r.ImageUser {
 			return "a remote server has no image, network or secrets of its own; its token goes in auth_secret"
@@ -233,6 +234,18 @@ func (s *Server) checkMCPServer(ctx context.Context, r mcpServerRequest) string 
 // connection to a private, loopback, link-local or reserved address, checked on the address actually dialled so a name
 // that resolves differently later (DNS rebinding) cannot get round it.
 func mcpHTTPClient(allowPrivate bool, loopbackOK bool) *http.Client {
+	return newMCPHTTPClient(allowPrivate, loopbackOK, false)
+}
+
+// mcpServerClient is the client for one saved server. A plain-http address is reached only when it resolves to this
+// machine or a private address, so a token never crosses the internet unencrypted.
+func mcpServerClient(srv MCPServer) *http.Client {
+	u, _ := url.Parse(srv.URL)
+	plain := u != nil && u.Scheme == "http"
+	return newMCPHTTPClient(srv.AllowPrivate, plain, plain)
+}
+
+func newMCPHTTPClient(allowPrivate, loopbackOK, privateOnly bool) *http.Client {
 	d := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
@@ -244,6 +257,9 @@ func mcpHTTPClient(allowPrivate bool, loopbackOK bool) *http.Client {
 		}
 		if loopbackOK && ip.IsLoopback() {
 			return nil
+		}
+		if privateOnly && !plugin.ForbiddenIP(ip) {
+			return fmt.Errorf("refused: %s is a public address and this server is plain http; use https", ip)
 		}
 		if !allowPrivate && plugin.ForbiddenIP(ip) {
 			return fmt.Errorf("refused: %s is a private or reserved address (tick \"private network\" for a server on your own network)", ip)
@@ -312,8 +328,7 @@ var mcpDial = func(ctx context.Context, s *Server, srv MCPServer) (mcpSession, e
 			}
 			hdr.Set(srv.AuthHeader, v)
 		}
-		u, _ := url.Parse(srv.URL)
-		c, err := mcp.DialHTTP(ctx, srv.URL, hdr, mcpHTTPClient(srv.AllowPrivate, u != nil && u.Scheme == "http"))
+		c, err := mcp.DialHTTP(ctx, srv.URL, hdr, mcpServerClient(srv))
 		if err != nil {
 			return nil, err
 		}

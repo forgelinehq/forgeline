@@ -35,8 +35,11 @@ func TestMCPCatalogEntriesAreSound(t *testing.T) {
 		default:
 			t.Errorf("%s: auth %q", c.ID, c.Auth)
 		}
-		if c.Available != (c.Checked != "") {
-			t.Errorf("%s: available = %v but checked = %q; only an entry checked against the vendor's documentation may be offered", c.ID, c.Available, c.Checked)
+		if c.Available != (c.Checked != "" || c.Untested) {
+			t.Errorf("%s: available = %v but checked = %q and untested = %v; only a checked entry, or one marked untested, may be offered", c.ID, c.Available, c.Checked, c.Untested)
+		}
+		if c.Untested && c.Checked != "" {
+			t.Errorf("%s: marked untested although it has a checked date", c.ID)
 		}
 		if !c.Available {
 			continue

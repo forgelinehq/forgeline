@@ -140,7 +140,7 @@ func (m *mcpHarness) signIn(v *oauthVendor, id string, mutate func(state string,
 	}
 	r.Body.Close()
 	loc, _ := url.Parse(r.Header.Get("Location"))
-	return strings.TrimPrefix(loc.Fragment, "/mcp-servers?signin=")
+	return strings.TrimPrefix(loc.Fragment, "/connectors?signin=")
 }
 
 func TestMCPServersOAuthSignInRefreshAndRevoke(t *testing.T) {

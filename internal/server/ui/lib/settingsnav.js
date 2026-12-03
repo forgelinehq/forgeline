@@ -14,7 +14,8 @@ export const SETTINGS = [
   { title: 'Connections', items: [
     { path: '/integrations', label: 'Connections', icon: 'connections', note: 'GitHub, AWS, Docker, Kubernetes, Claude, and what the AI may do with each', min: 'developer', also: ['/integrations/'] },
     { path: '/secrets', label: 'Secrets', icon: 'secret', note: 'Keys and tokens, stored encrypted and never shown again', min: 'developer' },
-    { path: '/mcp-servers', label: 'MCP servers', icon: 'plug', note: 'Remote and local MCP servers whose tools agents and the assistant may use', min: 'admin' },
+    { path: '/connectors', label: 'Connectors', icon: 'plug', note: 'Slack, Atlassian, Notion, GitHub, Jenkins and more: connect a service and sign in', min: 'admin' },
+    { path: '/mcp-servers', label: 'MCP servers', icon: 'plug', note: 'Any remote, command or container MCP server, and which of its tools are on', min: 'admin' },
     { path: '/registries', label: 'Agent registries', icon: 'registry', note: 'Where agents may be pushed, so they run anywhere with docker agent run', min: 'admin' },
     { path: '/opentelemetry', label: 'OpenTelemetry', icon: 'trace', note: 'Send traces of agent and workflow runs to Grafana, Datadog, Honeycomb or any OTLP backend', min: 'admin' },
     { path: '/alarm-intake', label: 'Alarm intake', icon: 'alarm', note: 'Start a workflow when a CloudWatch alarm goes off, through an SQS queue Forgeline reads', min: 'admin' },
