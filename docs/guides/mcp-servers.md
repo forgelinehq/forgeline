@@ -19,6 +19,7 @@ Every tool starts off, and a tool that changes things can never be turned on.
 | --- | --- |
 | Where in the console | **Settings → Connections → MCP servers** |
 | Needs | For a remote server, its HTTPS address (and a token from Secrets if it needs one); for a command, an npx or uvx package with an exact version and Docker on the server; for an image, one pinned by digest |
+| Catalog | `GET /v1/mcp-catalog` (administrator), the list in the add form |
 | Design notes | [042](../design/042-mcp-servers.md), [060](../design/060-local-mcp-launchers-and-connectors.md) |
 
 ## Who can do what
@@ -58,6 +59,15 @@ Every tool starts off, and a tool that changes things can never be turned on.
 A local server runs as the unprivileged user nobody. Some images (Docker's `mcp/time` and `mcp/fetch`, for example) keep
 their program where only root can reach it and fail with `Permission denied`; for those, tick **Run as the image's own
 user**. The file system stays read-only, with no extra privileges and the same network.
+
+### Start from a known server
+
+In **Add MCP server**, the **Start from a known server** list fills in the address and how it signs in for GitHub, Linear,
+PagerDuty, Jenkins (your own, through its MCP Server plugin) and Microsoft Learn. It only fills in the form: you still
+choose a token from Secrets, press **Add**, read its tools and turn each one on. Slack, Atlassian and Notion are listed but
+cannot be added yet, because they sign in with OAuth, which is not built. Each entry's address was checked against the
+vendor's own documentation on the date in the catalog; change the address in the form if yours differs (PagerDuty's EU
+accounts, your Jenkins).
 
 ### Command servers (npx, uvx)
 

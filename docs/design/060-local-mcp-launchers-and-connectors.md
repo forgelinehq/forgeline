@@ -1,6 +1,6 @@
 # 060: Local MCP servers (npx, uvx) and a connector catalog
 
-Status: **accepted 2026-12-02; slice 1 (stdio servers) built the same day (the maintainer approved the stdio runners and the org and personal scopes); decision 1 revised the same day after the maintainer chose to run npx/uvx packages directly.** The maintainer asked for (1) local stdio MCP servers "run via uv, uvx, npx or anything else"
+Status: **accepted 2026-12-02; slices 1 (stdio servers) and 2 (catalog) built (the maintainer approved the stdio runners and the org and personal scopes); decision 1 revised the same day after the maintainer chose to run npx/uvx packages directly.** The maintainer asked for (1) local stdio MCP servers "run via uv, uvx, npx or anything else"
 and (2) plugins like the connectors in Claude on the web (Slack, Jenkins, Atlassian, Microsoft 365 and others).
 Extends note 042 (MCP servers you add) and note 018 (plugins). Nothing here is built.
 
