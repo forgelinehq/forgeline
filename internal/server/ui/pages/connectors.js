@@ -27,7 +27,7 @@ export async function connectorsPage({ query } = {}) {
     mount(el,
       pageHeader('Connectors', 'Connect the services your team works in, so agents and the assistant can read from them. Connecting gives access to nothing by itself: you turn on each tool afterwards, and only tools that only read can be turned on.',
         h('a', { class: 'btn-secondary', href: '#/mcp-servers', id: 'connectors-advanced' }, icon('plug', 'size-4'), 'MCP servers (any server, advanced)')),
-      result ? notice(result[0], result[1]) : null,
+      result ? notice(result[0], result[1] + (query?.why ? ' Reason: ' + query.why : '')) : null,
       h('div', { class: 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3', id: 'connector-list' }, catalog.map(c => card(c, by.get(c.id)))),
       other.length ? h('p', { class: 'muted mt-4 text-sm' }, `${other.length} more server${other.length === 1 ? '' : 's'} you added by hand ${other.length === 1 ? 'is' : 'are'} under `, h('a', { class: 'underline', href: '#/mcp-servers' }, 'MCP servers'), '.') : null);
   }

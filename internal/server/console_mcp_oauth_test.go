@@ -140,7 +140,9 @@ func (m *mcpHarness) signIn(v *oauthVendor, id string, mutate func(state string,
 	}
 	r.Body.Close()
 	loc, _ := url.Parse(r.Header.Get("Location"))
-	return strings.TrimPrefix(loc.Fragment, "/connectors?signin=")
+	m.lastSignInPage = loc.Fragment
+	outcome, _, _ := strings.Cut(strings.TrimPrefix(loc.Fragment, "/connectors?signin="), "&")
+	return outcome
 }
 
 func TestMCPServersOAuthSignInRefreshAndRevoke(t *testing.T) {
@@ -191,6 +193,10 @@ func TestMCPServersOAuthSignInRefreshAndRevoke(t *testing.T) {
 		return m.harness.http.URL + "/v1/mcp/oauth/callback?code=a-forged-code&state=" + state
 	}); got != "failed" {
 		t.Errorf("a code the vendor does not know: %q", got)
+	}
+	// The page is told why, so a person is not left with only "failed".
+	if !strings.Contains(m.lastSignInPage, "why=the+authorization+server+refused") {
+		t.Errorf("the failed sign-in gave no reason: %q", m.lastSignInPage)
 	}
 	v.mu.Lock()
 	issued := v.exchanges
