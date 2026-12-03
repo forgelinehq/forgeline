@@ -1,0 +1,47 @@
+package server
+
+import (
+	_ "embed"
+	"encoding/json"
+	"net/http"
+	"sync"
+)
+
+// The connector catalog (design note 060): a reviewed list of well-known MCP servers that prefills the add form. It
+// grants nothing: an entry is only an address and how to sign in. The administrator still adds the server, and every
+// tool still starts off.
+
+//go:embed connectors/catalog.json
+var connectorCatalogJSON []byte
+
+// Connector is one catalog entry.
+type Connector struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Summary      string `json:"summary"`
+	Kind         string `json:"kind"`
+	URL          string `json:"url"`
+	Auth         string `json:"auth"` // none, token, or oauth (oauth cannot be added yet)
+	AuthHeader   string `json:"auth_header,omitempty"`
+	AuthScheme   string `json:"auth_scheme,omitempty"`
+	AllowPrivate bool   `json:"allow_private,omitempty"`
+	TokenHelp    string `json:"token_help,omitempty"`
+	Docs         string `json:"docs"`
+	Checked      string `json:"checked"` // the date the address and sign-in were checked against the vendor's documentation; empty if not
+	Available    bool   `json:"available"`
+}
+
+var connectorCatalog = sync.OnceValue(func() []Connector {
+	var list []Connector
+	if err := json.Unmarshal(connectorCatalogJSON, &list); err != nil {
+		panic("connectors/catalog.json: " + err.Error())
+	}
+	for i := range list {
+		list[i].Available = list[i].Auth != "oauth" // sign-in with OAuth is a later slice of note 060
+	}
+	return list
+})
+
+func (s *Server) handleMCPCatalog(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"connectors": connectorCatalog()})
+}

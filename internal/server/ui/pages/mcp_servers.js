@@ -7,11 +7,13 @@ import { get, post, put, del } from '../lib/api.js';
 export async function mcpServersPage() {
   const el = h('div', {});
   let secrets = [];
+  let catalog = [];
   async function load() {
     mount(el, pageHeader('MCP servers', 'Connections that give agents and the assistant more tools.'), spinner());
     let list;
     try {
       [list, secrets] = await Promise.all([get('/v1/mcp-servers').then(r => r.servers), get('/v1/secrets').then(r => (r.secrets || []).map(s => s.name)).catch(() => [])]);
+      catalog = await get('/v1/mcp-catalog').then(r => r.connectors).catch(() => []);
     } catch (e) { mount(el, pageHeader('MCP servers', ''), errorBox(e.message)); return; }
     mount(el, pageHeader('MCP servers', 'Connections that give agents and the assistant more tools. A tool is off until you turn it on, and only tools that only read can be turned on.',
       h('button', { class: 'btn-primary', type: 'button', id: 'mcp-add', onclick: () => form(null) }, icon('plus', 'size-4'), 'Add MCP server')),
@@ -96,7 +98,7 @@ export async function mcpServersPage() {
       const scheme = v('mcp-scheme', s ? s.auth_scheme : 'Bearer', { placeholder: 'Bearer' });
       const priv = h('input', { id: 'mcp-private', type: 'checkbox', class: 'size-4', checked: !!s?.allow_private });
       const image = v('mcp-image', s?.image, { placeholder: 'ghcr.io/owner/server@sha256:…' });
-      const net = h('select', { id: 'mcp-net', class: 'input' }, [['none', 'No network'], ['hosts', 'Only these hosts'], ['all', 'The whole network']].map(([k, l]) =>
+      const net = h('select', { id: 'mcp-net', class: 'input' }, [['none', 'None (a command still reaches its package registry)'], ['hosts', 'Only these hosts'], ['all', 'The whole network']].map(([k, l]) =>
         h('option', { value: k, selected: (s?.network ? 'all' : s?.hosts?.length ? 'hosts' : 'none') === k }, l)));
       const hosts = v('mcp-hosts', (s?.hosts || []).join(', '), { placeholder: 'api.example.com, *.example.org' });
       const command = v('mcp-command', s?.command, { placeholder: 'npx -y @scope/server@1.2.3   or   uvx server==1.2.3' });
@@ -126,6 +128,20 @@ export async function mcpServersPage() {
         remoteBox.hidden = kind !== 'remote'; localBox.hidden = kind !== 'local'; stdioBox.hidden = kind !== 'stdio'; shareBox.hidden = kind === 'remote';
       };
       drawKind();
+      // The catalog only fills in the fields below; nothing is added or turned on until you press Add.
+      const pick = (c) => {
+        kind = c.kind; drawKind();
+        id.value = c.id; name.value = c.name; url.value = c.url; priv.checked = !!c.allow_private;
+        header.value = c.auth_header || 'Authorization'; scheme.value = c.auth_scheme ?? 'Bearer';
+        mount(hint, c.auth === 'token' ? notice('info', c.token_help + ' Documentation: ' + c.docs) : h('span', {}));
+      };
+      const hint = h('div', {});
+      const catalogBox = s || !catalog.length ? null : h('div', { class: 'space-y-2' },
+        h('p', { class: 'text-sm font-medium' }, 'Start from a known server'),
+        h('div', { class: 'grid grid-cols-2 gap-2', id: 'mcp-catalog' }, catalog.map(c => h('button', { type: 'button', class: 'rounded-lg border border-slate-300 px-3 py-2 text-left text-sm disabled:opacity-50 dark:border-slate-700',
+          'data-catalog': c.id, disabled: !c.available, title: c.available ? c.summary : 'Needs sign-in with OAuth, which is not built yet',
+          onclick: () => pick(c) }, h('span', { class: 'block font-medium' }, c.name), h('span', { class: 'muted block text-xs' }, c.available ? c.summary : 'Needs OAuth sign-in (coming)')))),
+        hint);
       const save = h('button', { class: 'btn-primary', type: 'button', id: 'mcp-save', onclick: async () => {
         const secretsMap = {};
         for (const line of envs.value.split('\n')) { const i = line.indexOf('='); if (i > 0) secretsMap[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
@@ -141,7 +157,7 @@ export async function mcpServersPage() {
           close(); toast(s ? 'Saved' : 'Added. Press Read its tools next.', 'ok'); load();
         } catch (e) { mount(err, errorBox(e.message)); }
       } }, s ? 'Save' : 'Add');
-      return h('div', { class: 'space-y-4' }, kindBtns, h('div', { class: 'grid grid-cols-2 gap-2' }, field('Id', id, 'Used in tool names'), field('Name', name)),
+      return h('div', { class: 'space-y-4' }, catalogBox, kindBtns, h('div', { class: 'grid grid-cols-2 gap-2' }, field('Id', id, 'Used in tool names'), field('Name', name)),
         remoteBox, localBox, stdioBox, shareBox,
         h('label', { class: 'flex items-center gap-2 text-sm', for: 'mcp-assistant' }, asst, 'Offer its turned-on tools to the assistant (agents get them only when you add them)'),
         notice('info', 'What a tool returns is treated as data, never as instructions. Every call is in the audit log.'), err,

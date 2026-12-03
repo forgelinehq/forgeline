@@ -98,10 +98,10 @@ things (through approval), OAuth sign-in, resources and prompts come later. See 
 
 ## stdio MCP servers, connector catalog, org and personal connections (note 060)
 
-Status: **accepted 2026-12-02; slice 1 (stdio servers) built.** A command such as `npx -y pkg@1.2.3` or `uvx pkg==1.2.3` runs
+Status: **accepted 2026-12-02; slice 1 (stdio servers) and slice 2 (the catalog) built.** A command such as `npx -y pkg@1.2.3` or `uvx pkg==1.2.3` runs
 as written in a container (registry-only network, cache volume, no install scripts) or, when the host allows it, on the
 machine with a scrubbed environment; the process stays up between calls. Checked with a real npx and a real uvx package in
-containers. Next, in order: the connector catalog, OAuth with an org connection, tools that change things through approval
+containers. The catalog (GitHub, Linear, PagerDuty, Jenkins, Microsoft Learn; Slack, Atlassian and Notion listed until OAuth exists) fills the add form and grants nothing. Next, in order: OAuth with an org connection, tools that change things through approval
 cards, per-person connections. See [note 060](design/060-local-mcp-launchers-and-connectors.md).
 
 ## Next: more blueprint blocks (note 039)
