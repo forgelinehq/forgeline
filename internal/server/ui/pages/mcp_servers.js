@@ -32,14 +32,17 @@ export async function mcpServersPage() {
           h('p', { class: 'muted mt-1 text-xs' }, [
             s.discovered_at ? `Tools read ${relTime(s.discovered_at)}${s.protocol ? ' (' + (s.protocol === 'stdio' ? (s.kind === 'stdio' ? 'command' : 'container') : 'MCP ' + s.protocol) + ')' : ''}` : 'Tools not read yet',
             `${on} of ${s.tools.length} on`, s.for_assistant ? 'offered to the assistant' : 'agents only',
-            s.auth_secret ? 'token from secret ' + s.auth_secret : null, s.allow_private ? 'may reach a private network' : null,
+            s.auth_secret ? 'token from secret ' + s.auth_secret : null, s.oauth ? (s.signed_in_at ? 'signed in ' + relTime(s.signed_in_at) : 'not signed in yet') : null, s.allow_private ? 'may reach a private network' : null,
             s.run_as_image_user ? "runs as the image's own user" : null, s.allow_scripts ? 'npm install scripts allowed' : null,
           ].filter(Boolean).join(' · '))),
         h('div', { class: 'flex flex-wrap gap-2' },
+          s.oauth ? h('button', { class: s.signed_in_at && !s.sign_in_problem ? 'btn-secondary btn-sm' : 'btn-primary btn-sm', type: 'button', 'data-connect': s.id, onclick: () => connect(s) }, s.signed_in_at ? 'Sign in again' : 'Connect') : null,
+          s.oauth && s.signed_in_at ? h('button', { class: 'btn-secondary btn-sm', type: 'button', 'data-disconnect': s.id, onclick: () => disconnect(s) }, 'Disconnect') : null,
           h('button', { class: 'btn-secondary btn-sm', type: 'button', 'data-discover': s.id, onclick: () => discover(s) }, icon('refresh', 'size-3.5'), 'Read its tools'),
           h('button', { class: 'btn-secondary btn-sm', type: 'button', onclick: () => form(s) }, icon('edit', 'size-3.5'), 'Change'),
           h('button', { class: 'btn-ghost btn-sm text-rose-600 dark:text-rose-400', type: 'button', 'aria-label': 'Remove ' + s.name, title: 'Remove', onclick: () => remove(s) }, icon('trash', 'size-3.5')))),
-      s.error ? h('div', { class: 'px-5 pt-3' }, errorBox('The last read failed: ' + s.error)) : null,
+      s.sign_in_problem ? h('div', { class: 'px-5 pt-3' }, notice('warn', 'The sign-in no longer works: ' + s.sign_in_problem)) : null,
+      s.error && !s.sign_in_problem ? h('div', { class: 'px-5 pt-3' }, errorBox('The last read failed: ' + s.error)) : null,
       s.tools.length ? h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800', id: 'mcp-tools-' + s.id }, s.tools.map(t => tool(s, t)))
         : h('p', { class: 'muted px-5 py-4 text-sm' }, 'Press Read its tools to see what it offers. Nothing is turned on until you choose.'));
   }
@@ -80,6 +83,16 @@ export async function mcpServersPage() {
     load();
   }
 
+  // Signing in leaves this page for the vendor's and comes back to it.
+  async function connect(s) {
+    try { const r = await post('/v1/mcp-servers/' + encodeURIComponent(s.id) + '/oauth/start', {}); location.assign(r.url); } catch (e) { toast(e.message, 'error'); }
+  }
+  async function disconnect(s) {
+    if (!await confirmDialog({ title: 'Disconnect ' + s.name + '?', body: 'Forgeline forgets the sign-in. Its tools stop working until someone signs in again. To revoke the app at the vendor, do it in the vendor\'s settings.', confirmLabel: 'Disconnect', danger: true })) return;
+    try { await post('/v1/mcp-servers/' + encodeURIComponent(s.id) + '/oauth/disconnect', {}); toast('Disconnected', 'ok'); } catch (e) { toast(e.message, 'error'); }
+    load();
+  }
+
   async function remove(s) {
     if (!await confirmDialog({ title: 'Remove ' + s.name + '?', body: 'Agents that use its tools lose them. Their history is kept.', confirmLabel: 'Remove', danger: true })) return;
     try { await del('/v1/mcp-servers/' + encodeURIComponent(s.id)); toast('Removed', 'ok'); } catch (e) { toast(e.message, 'error'); }
@@ -94,6 +107,11 @@ export async function mcpServersPage() {
       const name = v('mcp-name', s?.name, { placeholder: 'Weather' });
       const url = v('mcp-url', s?.url, { placeholder: 'https://mcp.example.com/mcp' });
       const secret = h('select', { id: 'mcp-secret', class: 'input' }, [h('option', { value: '' }, 'No token')].concat(secrets.map(n => h('option', { value: n, selected: s?.auth_secret === n }, n))));
+      const how = h('select', { id: 'mcp-how', class: 'input' }, [['token', 'A token from Secrets, or none'], ['oauth', 'Sign in with OAuth (the vendor\'s own sign-in page)']].map(([k, l]) =>
+        h('option', { value: k, selected: (s?.oauth ? 'oauth' : 'token') === k }, l)));
+      const oClient = v('mcp-oauth-client', s?.oauth_client_id, { placeholder: 'Only if the vendor needs an app you create' });
+      const oSecret = h('select', { id: 'mcp-oauth-secret', class: 'input' }, [h('option', { value: '' }, 'No client secret')].concat(secrets.map(n => h('option', { value: n, selected: s?.oauth_client_secret === n }, n))));
+      const oScopes = v('mcp-oauth-scopes', s?.oauth_scopes, { placeholder: 'Leave empty for what the server asks for' });
       const header = v('mcp-header', s?.auth_header || 'Authorization');
       const scheme = v('mcp-scheme', s ? s.auth_scheme : 'Bearer', { placeholder: 'Bearer' });
       const priv = h('input', { id: 'mcp-private', type: 'checkbox', class: 'size-4', checked: !!s?.allow_private });
@@ -109,8 +127,14 @@ export async function mcpServersPage() {
       const envs = h('textarea', { id: 'mcp-env', class: 'input font-mono text-xs', rows: '2', placeholder: 'API_KEY=NAME_OF_A_SECRET' }, Object.entries(s?.secrets || {}).map(([k, n]) => k + '=' + n).join('\n'));
       const asst = h('input', { id: 'mcp-assistant', type: 'checkbox', class: 'size-4', checked: !!s?.for_assistant });
       const err = h('div', {});
+      const tokenBox = h('div', { class: 'grid grid-cols-3 gap-2' }, field('Token (from Secrets)', secret), field('Header', header), field('Scheme', scheme));
+      const oauthBox = h('div', { class: 'space-y-3' }, h('div', { class: 'grid grid-cols-2 gap-2' }, field('Client id', oClient, 'Most servers register Forgeline by themselves'), field('Client secret', oSecret)), field('Scopes', oScopes),
+        notice('info', 'After you add the server, press Connect on its card to sign in. Forgeline asks only for the scopes the server names, and each tool still starts off.'));
+      const drawHow = () => { tokenBox.hidden = how.value === 'oauth'; oauthBox.hidden = how.value !== 'oauth'; };
+      how.onchange = drawHow;
       const remoteBox = h('div', { class: 'space-y-3' }, field('Address', url, 'Its MCP endpoint over HTTPS (plain HTTP only for this machine).'),
-        h('div', { class: 'grid grid-cols-3 gap-2' }, field('Token (from Secrets)', secret), field('Header', header), field('Scheme', scheme)),
+        field('How it signs in', how, 'OAuth keeps the tokens in the vault, never shown; an administrator signs in once for everyone.'),
+        tokenBox, oauthBox,
         h('label', { class: 'flex items-center gap-2 text-sm', for: 'mcp-private' }, priv, 'It is on a private network (otherwise private and cloud-internal addresses are refused)'));
       const localBox = h('div', { class: 'space-y-3' }, field('Container image', image, 'Pinned by digest. It runs once per call, with the limits plugins have.'),
         h('label', { class: 'flex items-start gap-2 text-sm', for: 'mcp-image-user' }, imgUser,
@@ -127,26 +151,31 @@ export async function mcpServersPage() {
           class: 'px-3 py-1.5 ' + (kind === k ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300'), onclick: () => { kind = k; drawKind(); } }, l)));
         remoteBox.hidden = kind !== 'remote'; localBox.hidden = kind !== 'local'; stdioBox.hidden = kind !== 'stdio'; shareBox.hidden = kind === 'remote';
       };
-      drawKind();
+      drawKind(); drawHow();
       // The catalog only fills in the fields below; nothing is added or turned on until you press Add.
       const pick = (c) => {
         kind = c.kind; drawKind();
         id.value = c.id; name.value = c.name; url.value = c.url; priv.checked = !!c.allow_private;
         header.value = c.auth_header || 'Authorization'; scheme.value = c.auth_scheme ?? 'Bearer';
-        mount(hint, c.auth === 'token' ? notice('info', c.token_help + ' Documentation: ' + c.docs) : h('span', {}));
+        how.value = c.auth === 'oauth' ? 'oauth' : 'token'; drawHow();
+        mount(hint, c.auth === 'token' ? notice('info', c.token_help + ' Documentation: ' + c.docs) : c.auth === 'oauth' && c.token_help ? notice('info', c.token_help + ' Documentation: ' + c.docs) : h('span', {}));
       };
       const hint = h('div', {});
       const catalogBox = s || !catalog.length ? null : h('div', { class: 'space-y-2' },
         h('p', { class: 'text-sm font-medium' }, 'Start from a known server'),
         h('div', { class: 'grid grid-cols-2 gap-2', id: 'mcp-catalog' }, catalog.map(c => h('button', { type: 'button', class: 'rounded-lg border border-slate-300 px-3 py-2 text-left text-sm disabled:opacity-50 dark:border-slate-700',
-          'data-catalog': c.id, disabled: !c.available, title: c.available ? c.summary : 'Needs sign-in with OAuth, which is not built yet',
-          onclick: () => pick(c) }, h('span', { class: 'block font-medium' }, c.name), h('span', { class: 'muted block text-xs' }, c.available ? c.summary : 'Needs OAuth sign-in (coming)')))),
+          'data-catalog': c.id, disabled: !c.available, title: c.available ? c.summary : 'Its address or sign-in has not been checked against the vendor\'s documentation yet',
+          onclick: () => pick(c) }, h('span', { class: 'block font-medium' }, c.name), h('span', { class: 'muted block text-xs' }, c.available ? c.summary : 'Not checked against the vendor yet')))),
         hint);
       const save = h('button', { class: 'btn-primary', type: 'button', id: 'mcp-save', onclick: async () => {
         const secretsMap = {};
         for (const line of envs.value.split('\n')) { const i = line.indexOf('='); if (i > 0) secretsMap[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
         const body = { id: id.value.trim(), name: name.value.trim(), kind, for_assistant: asst.checked };
-        if (kind === 'remote') Object.assign(body, { url: url.value.trim(), auth_secret: secret.value, auth_header: secret.value ? header.value.trim() : '', auth_scheme: secret.value ? scheme.value.trim() : '', allow_private: priv.checked });
+        if (kind === 'remote') {
+          const oauth = how.value === 'oauth';
+          Object.assign(body, { url: url.value.trim(), auth_secret: oauth ? '' : secret.value, auth_header: !oauth && secret.value ? header.value.trim() : '', auth_scheme: !oauth && secret.value ? scheme.value.trim() : '', allow_private: priv.checked,
+            oauth, oauth_client_id: oauth ? oClient.value.trim() : '', oauth_client_secret: oauth ? oSecret.value : '', oauth_scopes: oauth ? oScopes.value.trim() : '' });
+        }
         else {
           Object.assign(body, { network: net.value === 'all', hosts: net.value === 'hosts' ? hosts.value.split(',').map(x => x.trim()).filter(Boolean) : [], secrets: secretsMap });
           if (kind === 'stdio') Object.assign(body, { command: command.value.trim(), runner: runner.value, allow_scripts: scripts.checked });

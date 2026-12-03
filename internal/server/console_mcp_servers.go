@@ -82,49 +82,59 @@ func (t MCPServerTool) readsOnly() bool {
 
 // MCPServer is one server an administrator added.
 type MCPServer struct {
-	ID           string            `json:"id"`
-	Name         string            `json:"name"`
-	Kind         string            `json:"kind"` // remote or local
-	URL          string            `json:"url,omitempty"`
-	AuthHeader   string            `json:"auth_header,omitempty"` // e.g. Authorization
-	AuthScheme   string            `json:"auth_scheme,omitempty"` // e.g. Bearer; empty sends the secret as is
-	AuthSecret   string            `json:"auth_secret,omitempty"` // vault secret name; the value is never shown
-	AllowPrivate bool              `json:"allow_private,omitempty"`
-	Image        string            `json:"image,omitempty"`
-	Network      bool              `json:"network,omitempty"`
-	Hosts        []string          `json:"hosts,omitempty"`
-	Secrets      map[string]string `json:"secrets,omitempty"`           // env name -> vault secret name (local)
-	ImageUser    bool              `json:"run_as_image_user,omitempty"` // local: run as the image's user, not nobody
-	Command      string            `json:"command,omitempty"`           // stdio: the command line, run without a shell
-	Runner       string            `json:"runner,omitempty"`            // stdio: container or host
-	AllowScripts bool              `json:"allow_scripts,omitempty"`     // stdio: let npm run install scripts
-	ForAssistant bool              `json:"for_assistant,omitempty"`
-	Protocol     string            `json:"protocol,omitempty"` // the MCP revision it spoke at the last discovery
-	Tools        []MCPServerTool   `json:"tools"`
-	DiscoveredAt *time.Time        `json:"discovered_at,omitempty"`
-	Error        string            `json:"error,omitempty"` // the last discovery's failure
-	UpdatedBy    string            `json:"updated_by"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	ID                string            `json:"id"`
+	Name              string            `json:"name"`
+	Kind              string            `json:"kind"` // remote or local
+	URL               string            `json:"url,omitempty"`
+	AuthHeader        string            `json:"auth_header,omitempty"` // e.g. Authorization
+	AuthScheme        string            `json:"auth_scheme,omitempty"` // e.g. Bearer; empty sends the secret as is
+	AuthSecret        string            `json:"auth_secret,omitempty"` // vault secret name; the value is never shown
+	AllowPrivate      bool              `json:"allow_private,omitempty"`
+	Image             string            `json:"image,omitempty"`
+	Network           bool              `json:"network,omitempty"`
+	Hosts             []string          `json:"hosts,omitempty"`
+	Secrets           map[string]string `json:"secrets,omitempty"`             // env name -> vault secret name (local)
+	ImageUser         bool              `json:"run_as_image_user,omitempty"`   // local: run as the image's user, not nobody
+	OAuth             bool              `json:"oauth,omitempty"`               // remote: signs in with OAuth (note 060)
+	OAuthClientID     string            `json:"oauth_client_id,omitempty"`     // when the vendor needs an app made by hand
+	OAuthClientSecret string            `json:"oauth_client_secret,omitempty"` // vault secret name; the value is never shown
+	OAuthScopes       string            `json:"oauth_scopes,omitempty"`
+	SignedInAt        *time.Time        `json:"signed_in_at,omitempty"`
+	SignInProblem     string            `json:"sign_in_problem,omitempty"`
+	Command           string            `json:"command,omitempty"`       // stdio: the command line, run without a shell
+	Runner            string            `json:"runner,omitempty"`        // stdio: container or host
+	AllowScripts      bool              `json:"allow_scripts,omitempty"` // stdio: let npm run install scripts
+	ForAssistant      bool              `json:"for_assistant,omitempty"`
+	Protocol          string            `json:"protocol,omitempty"` // the MCP revision it spoke at the last discovery
+	Tools             []MCPServerTool   `json:"tools"`
+	DiscoveredAt      *time.Time        `json:"discovered_at,omitempty"`
+	Error             string            `json:"error,omitempty"` // the last discovery's failure
+	UpdatedBy         string            `json:"updated_by"`
+	UpdatedAt         time.Time         `json:"updated_at"`
 }
 
 type mcpServerRequest struct {
-	ID           string            `json:"id"`
-	Name         string            `json:"name"`
-	Kind         string            `json:"kind"`
-	URL          string            `json:"url"`
-	AuthHeader   string            `json:"auth_header"`
-	AuthScheme   string            `json:"auth_scheme"`
-	AuthSecret   string            `json:"auth_secret"`
-	AllowPrivate bool              `json:"allow_private"`
-	Image        string            `json:"image"`
-	Network      bool              `json:"network"`
-	Hosts        []string          `json:"hosts"`
-	Secrets      map[string]string `json:"secrets"`
-	ImageUser    bool              `json:"run_as_image_user"`
-	Command      string            `json:"command"`
-	Runner       string            `json:"runner"`
-	AllowScripts bool              `json:"allow_scripts"`
-	ForAssistant bool              `json:"for_assistant"`
+	ID                string            `json:"id"`
+	Name              string            `json:"name"`
+	Kind              string            `json:"kind"`
+	URL               string            `json:"url"`
+	AuthHeader        string            `json:"auth_header"`
+	AuthScheme        string            `json:"auth_scheme"`
+	AuthSecret        string            `json:"auth_secret"`
+	AllowPrivate      bool              `json:"allow_private"`
+	Image             string            `json:"image"`
+	Network           bool              `json:"network"`
+	Hosts             []string          `json:"hosts"`
+	Secrets           map[string]string `json:"secrets"`
+	ImageUser         bool              `json:"run_as_image_user"`
+	OAuth             bool              `json:"oauth"`
+	OAuthClientID     string            `json:"oauth_client_id"`
+	OAuthClientSecret string            `json:"oauth_client_secret"`
+	OAuthScopes       string            `json:"oauth_scopes"`
+	Command           string            `json:"command"`
+	Runner            string            `json:"runner"`
+	AllowScripts      bool              `json:"allow_scripts"`
+	ForAssistant      bool              `json:"for_assistant"`
 }
 
 // check validates a request; it returns what is wrong, in words.
@@ -147,6 +157,23 @@ func (s *Server) checkMCPServer(ctx context.Context, r mcpServerRequest) string 
 		}
 		if r.Image != "" || r.Network || len(r.Hosts) > 0 || len(r.Secrets) > 0 || r.ImageUser {
 			return "a remote server has no image, network or secrets of its own; its token goes in auth_secret"
+		}
+		if r.OAuth && r.AuthSecret != "" {
+			return "a server signs in with OAuth or with a token, not both"
+		}
+		if !r.OAuth && (r.OAuthClientID != "" || r.OAuthClientSecret != "" || r.OAuthScopes != "") {
+			return "oauth_client_id, oauth_client_secret and oauth_scopes are for a server that signs in with OAuth"
+		}
+		if r.OAuthClientSecret != "" {
+			if _, ok := vault[r.OAuthClientSecret]; !ok {
+				return fmt.Sprintf("oauth_client_secret: there is no secret %q in the vault", r.OAuthClientSecret)
+			}
+			if r.OAuthClientID == "" {
+				return "oauth_client_secret needs oauth_client_id"
+			}
+		}
+		if len(r.OAuthScopes) > 300 || strings.ContainsAny(r.OAuthScopes, "\"\\\r\n") {
+			return "oauth_scopes: scope names separated by spaces"
 		}
 		if r.AuthSecret != "" {
 			if !headerNameRE.MatchString(r.AuthHeader) {
@@ -268,6 +295,13 @@ var mcpDial = func(ctx context.Context, s *Server, srv MCPServer) (mcpSession, e
 	switch srv.Kind {
 	case mcpRemote:
 		hdr := http.Header{}
+		if srv.OAuth {
+			tok, err := s.mcpOAuthToken(ctx, srv)
+			if err != nil {
+				return nil, err
+			}
+			hdr.Set("Authorization", "Bearer "+tok)
+		}
 		if srv.AuthSecret != "" {
 			v, ok := vault[srv.AuthSecret]
 			if !ok {
@@ -370,6 +404,7 @@ func applyMCPRequest(srv *MCPServer, req mcpServerRequest) {
 	srv.Name, srv.Kind, srv.URL, srv.AuthHeader, srv.AuthScheme, srv.AuthSecret = strings.TrimSpace(req.Name), req.Kind, req.URL, req.AuthHeader, req.AuthScheme, req.AuthSecret
 	srv.AllowPrivate, srv.Image, srv.Network, srv.Hosts, srv.Secrets, srv.ForAssistant = req.AllowPrivate, req.Image, req.Network, req.Hosts, req.Secrets, req.ForAssistant
 	srv.ImageUser = req.ImageUser
+	srv.OAuth, srv.OAuthClientID, srv.OAuthClientSecret, srv.OAuthScopes = req.OAuth && req.Kind == mcpRemote, req.OAuthClientID, req.OAuthClientSecret, req.OAuthScopes
 	srv.Command, srv.Runner, srv.AllowScripts = req.Command, req.Runner, req.AllowScripts
 	if srv.Kind == mcpStdio && srv.Runner == "" {
 		srv.Runner = plugin.RunContainer
@@ -409,7 +444,7 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	moved := req.Kind != srv.Kind || srv.URL != req.URL || srv.Image != req.Image || srv.Command != req.Command ||
-		srv.AllowScripts != req.AllowScripts || srv.Runner != req.Runner && !(srv.Runner == "" && req.Runner == plugin.RunContainer)
+		srv.AllowScripts != req.AllowScripts || srv.OAuth != req.OAuth || srv.OAuthClientID != req.OAuthClientID || srv.OAuthScopes != req.OAuthScopes || srv.Runner != req.Runner && !(srv.Runner == "" && req.Runner == plugin.RunContainer)
 	applyMCPRequest(&srv, req)
 	if moved {
 		// Another server answers now: nothing it offers was looked at, so every tool is off until discovered again.
@@ -423,6 +458,11 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.stopStdio(r.Context(), srv.ID, false)
+	if moved {
+		s.forgetMCPSignIn(r.Context(), srv.ID) // another address or app: the old sign-in is not for it
+		srv.SignedInAt, srv.SignInProblem = nil, ""
+		s.docs.Put(r.Context(), kindMCPServer, srv.ID, srv)
+	}
 	s.auditReq(r, "mcp.server.update", "mcpserver/"+srv.ID, srv.Kind+" "+mcpWhere(srv), true)
 	writeJSON(w, http.StatusOK, srv)
 }
@@ -437,6 +477,7 @@ func (s *Server) handleDeleteMCPServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.stopStdio(r.Context(), id, true)
+	s.forgetMCPSignIn(r.Context(), id)
 	s.auditReq(r, "mcp.server.delete", "mcpserver/"+id, "", true)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -461,6 +502,10 @@ func (s *Server) handleDiscoverMCPServer(w http.ResponseWriter, r *http.Request)
 	}
 	if err != nil {
 		srv.Error = truncate(err.Error(), 300)
+		var si errMCPSignIn
+		if errors.As(err, &si) {
+			srv.SignInProblem = truncate(si.msg, 300)
+		}
 		s.docs.Put(ctx, kindMCPServer, srv.ID, srv)
 		s.auditReq(r, "mcp.server.discover", "mcpserver/"+srv.ID, srv.Error, false)
 		writeError(w, http.StatusBadGateway, srv.Error)

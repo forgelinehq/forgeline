@@ -8,7 +8,7 @@
     "auth": "token",
     "auth_header": "Authorization",
     "auth_scheme": "Bearer",
-    "token_help": "A GitHub personal access token with only the read scopes you need, saved under Settings › Secrets.",
+    "token_help": "A GitHub personal access token with only the read scopes you need, saved under Settings \u203a Secrets.",
     "docs": "https://github.com/github/github-mcp-server",
     "checked": "2026-12-03"
   },
@@ -21,7 +21,7 @@
     "auth": "token",
     "auth_header": "Authorization",
     "auth_scheme": "Bearer",
-    "token_help": "A Linear API key with only the Read permission (Linear › Settings › Account › Security & access), saved under Settings › Secrets.",
+    "token_help": "A Linear API key with only the Read permission (Linear \u203a Settings \u203a Account \u203a Security & access), saved under Settings \u203a Secrets.",
     "docs": "https://linear.app/docs/mcp",
     "checked": "2026-12-03"
   },
@@ -34,7 +34,7 @@
     "auth": "token",
     "auth_header": "Authorization",
     "auth_scheme": "Token",
-    "token_help": "A PagerDuty user API key, saved under Settings › Secrets. EU accounts use https://mcp.eu.pagerduty.com/mcp: change the address after choosing this.",
+    "token_help": "A PagerDuty user API key, saved under Settings \u203a Secrets. EU accounts use https://mcp.eu.pagerduty.com/mcp: change the address after choosing this.",
     "docs": "https://support.pagerduty.com/main/docs/pagerduty-mcp-server-integration-guide",
     "checked": "2026-12-03"
   },
@@ -48,7 +48,7 @@
     "auth_header": "Authorization",
     "auth_scheme": "Basic",
     "allow_private": true,
-    "token_help": "Replace jenkins.example.com with your Jenkins address. The secret is user:api-token encoded as base64 (echo -n 'user:token' | base64), saved under Settings › Secrets. The Jenkins MCP Server plugin must be installed.",
+    "token_help": "Replace jenkins.example.com with your Jenkins address. The secret is user:api-token encoded as base64 (echo -n 'user:token' | base64), saved under Settings \u203a Secrets. The Jenkins MCP Server plugin must be installed.",
     "docs": "https://plugins.jenkins.io/mcp-server/",
     "checked": "2026-12-03"
   },
@@ -69,18 +69,20 @@
     "kind": "remote",
     "url": "https://mcp.slack.com/mcp",
     "auth": "oauth",
-    "docs": "https://docs.slack.dev/ai/mcp-server",
-    "checked": ""
+    "docs": "https://docs.slack.dev/ai/slack-mcp-server/",
+    "checked": "",
+    "token_help": "Slack needs an app you register (client id and secret) that is internal or published in the directory; check its documentation first."
   },
   {
     "id": "atlassian",
     "name": "Atlassian (Jira and Confluence)",
     "summary": "Jira issues and Confluence pages.",
     "kind": "remote",
-    "url": "https://mcp.atlassian.com/v1/mcp",
+    "url": "https://mcp.atlassian.com/v2/mcp",
     "auth": "oauth",
-    "docs": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/",
-    "checked": ""
+    "docs": "https://developer.atlassian.com/cloud/rovo-mcp/",
+    "checked": "",
+    "token_help": "Atlassian's own pages disagree on the address (/v2/mcp or /v1/mcp/authv2) and an organisation administrator may have to allow this console's address; check its documentation before using it."
   },
   {
     "id": "notion",
@@ -89,7 +91,8 @@
     "kind": "remote",
     "url": "https://mcp.notion.com/mcp",
     "auth": "oauth",
-    "docs": "https://developers.notion.com/docs/mcp",
-    "checked": ""
+    "docs": "https://developers.notion.com/guides/mcp/get-started-with-mcp",
+    "checked": "2026-12-03",
+    "token_help": "Press Connect on the server after adding it and sign in to Notion. Notion registers Forgeline automatically."
   }
 ]

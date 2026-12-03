@@ -18,7 +18,7 @@ Every tool starts off, and a tool that changes things can never be turned on.
 | | |
 | --- | --- |
 | Where in the console | **Settings → Connections → MCP servers** |
-| Needs | For a remote server, its HTTPS address (and a token from Secrets if it needs one); for a command, an npx or uvx package with an exact version and Docker on the server; for an image, one pinned by digest |
+| Needs | For a remote server, its HTTPS address (and a token from Secrets, or a vendor account to sign in with); for a command, an npx or uvx package with an exact version and Docker on the server; for an image, one pinned by digest |
 | Catalog | `GET /v1/mcp-catalog` (administrator), the list in the add form |
 | Design notes | [042](../design/042-mcp-servers.md), [060](../design/060-local-mcp-launchers-and-connectors.md) |
 
@@ -52,7 +52,7 @@ Every tool starts off, and a tool that changes things can never be turned on.
 | Event | Result |
 | --- | --- |
 | The server later offers a different description or arguments | The tool turns itself off (and loses your mark) until you read it again |
-| You change the server's address, image or command (including its version) | All its tools turn off |
+| You change the server's address, image or command (including its version), or its OAuth settings | All its tools turn off, and an OAuth sign-in is forgotten |
 
 ### Local servers
 
@@ -63,11 +63,28 @@ user**. The file system stays read-only, with no extra privileges and the same n
 ### Start from a known server
 
 In **Add MCP server**, the **Start from a known server** list fills in the address and how it signs in for GitHub, Linear,
-PagerDuty, Jenkins (your own, through its MCP Server plugin) and Microsoft Learn. It only fills in the form: you still
-choose a token from Secrets, press **Add**, read its tools and turn each one on. Slack, Atlassian and Notion are listed but
-cannot be added yet, because they sign in with OAuth, which is not built. Each entry's address was checked against the
+PagerDuty, Jenkins (your own, through its MCP Server plugin), Microsoft Learn and Notion. It only fills in the form: you still
+choose a token from Secrets, press **Add**, read its tools and turn each one on. Notion signs in with OAuth (below). Slack and
+Atlassian are listed but cannot be added yet: their address or sign-in has not been checked against the vendor's documentation. Each entry's address was checked against the
 vendor's own documentation on the date in the catalog; change the address in the form if yours differs (PagerDuty's EU
 accounts, your Jenkins).
+
+### Signing in with OAuth
+
+Some servers (Notion, Atlassian, Slack) have no token to paste: you sign in on the vendor's own page. Choose **Sign in with
+OAuth** under *How it signs in*, add the server, then press **Connect** on its card.
+
+- Forgeline reads how the server wants to be signed in to, registers itself with the vendor where that is allowed (Notion
+  does), and sends you to the vendor. It uses PKCE and names the server the token is for. A vendor that needs an app you
+  create (Slack) takes its client id, and its client secret from Secrets.
+- The sign-in is **one shared connection**: an administrator signs in once and Forgeline uses it for everyone who may call
+  the server's tools, so the vendor sees that one account. Every call is still in the audit log with who asked. Signing in
+  per person comes later.
+- The access and refresh tokens are kept in the vault, never shown, logged or given to a model, and are renewed by themselves.
+  If the vendor revokes the sign-in, calls fail with "sign in again", the card says why, and **Sign in again** fixes it.
+  **Disconnect** (and removing the server) makes Forgeline forget the tokens; revoke the app at the vendor too if you want it gone there.
+- You must open the console at the address people use (the sign-in comes back to it), and it must be reachable by your browser
+  from the vendor's page.
 
 ### Command servers (npx, uvx)
 
@@ -133,6 +150,8 @@ form in a browser and the host runner with a real program.
 | The host runner is refused | Start Forgeline with `FORGELINE_MCP_HOST_RUNNER=1` if you accept it. |
 | A local server fails with `Permission denied` | The image keeps its program where only root can reach it; tick **Run as the image's own user**. |
 | A local server with a host list always runs out of time | See `FORGELINE_EGRESS_PORTS` in [Get started]({{ '/get-started/' | relative_url }}#server-settings). |
+| A call says "sign in again" | The vendor revoked the sign-in or it cannot be renewed; press **Sign in again** on the server. |
+| Connect says the server does not say how to sign in | It uses a token instead; choose **A token from Secrets**. |
 | A remote address is refused | The console says `refused: ... is a private or reserved address (tick "private network" for a server on your own network)`; tick **It is on a private network**. |
 | Adding a 31st server fails | "at most 30 MCP servers" (409). |
 | A call fails with "the secret ... no longer exists" | The secret the server uses was deleted from the vault; add it again under **Settings → Secrets**. |

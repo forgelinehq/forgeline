@@ -21,7 +21,7 @@ type Connector struct {
 	Summary      string `json:"summary"`
 	Kind         string `json:"kind"`
 	URL          string `json:"url"`
-	Auth         string `json:"auth"` // none, token, or oauth (oauth cannot be added yet)
+	Auth         string `json:"auth"` // none, token, or oauth
 	AuthHeader   string `json:"auth_header,omitempty"`
 	AuthScheme   string `json:"auth_scheme,omitempty"`
 	AllowPrivate bool   `json:"allow_private,omitempty"`
@@ -37,7 +37,7 @@ var connectorCatalog = sync.OnceValue(func() []Connector {
 		panic("connectors/catalog.json: " + err.Error())
 	}
 	for i := range list {
-		list[i].Available = list[i].Auth != "oauth" // sign-in with OAuth is a later slice of note 060
+		list[i].Available = list[i].Checked != "" // an entry nobody checked against the vendor's documentation is listed, not offered
 	}
 	return list
 })
