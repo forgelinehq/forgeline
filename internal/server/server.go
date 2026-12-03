@@ -162,7 +162,8 @@ type Server struct {
 	custom      customToolState
 	runnerOnce  sync.Once
 	realRunner  *plugin.Runner
-	stdio       stdioRunner // running stdio MCP servers; replaced in tests
+	mcpOAuth    mcpOAuthState // sign-ins in progress and refresh locks
+	stdio       stdioRunner   // running stdio MCP servers; replaced in tests
 	stdioOnce   sync.Once
 	realStdio   *plugin.Pool
 

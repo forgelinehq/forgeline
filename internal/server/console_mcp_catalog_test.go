@@ -35,17 +35,15 @@ func TestMCPCatalogEntriesAreSound(t *testing.T) {
 		default:
 			t.Errorf("%s: auth %q", c.ID, c.Auth)
 		}
-		if c.Available != (c.Auth != "oauth") {
-			t.Errorf("%s: available = %v for auth %s", c.ID, c.Available, c.Auth)
-		}
-		if c.Available && c.Checked == "" {
-			t.Errorf("%s: can be added but its address and sign-in were never checked against the vendor's documentation", c.ID)
+		if c.Available != (c.Checked != "") {
+			t.Errorf("%s: available = %v but checked = %q; only an entry checked against the vendor's documentation may be offered", c.ID, c.Available, c.Checked)
 		}
 		if !c.Available {
 			continue
 		}
 		// What the form would send must pass the same checks as a hand-typed server.
 		req := mcpServerRequest{ID: c.ID, Name: c.Name, Kind: c.Kind, URL: c.URL, AllowPrivate: c.AllowPrivate}
+		req.OAuth = c.Auth == "oauth"
 		if c.Auth == "token" {
 			if c.AuthHeader == "" || c.TokenHelp == "" {
 				t.Errorf("%s: a token entry needs the header and help text", c.ID)

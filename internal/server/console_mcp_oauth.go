@@ -1,0 +1,277 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/forgelinehq/forgeline/internal/docstore"
+	"github.com/forgelinehq/forgeline/internal/mcp"
+)
+
+// OAuth sign-in for remote MCP servers (design note 060, slice 3): one shared connection an administrator makes. The
+// access and refresh tokens live in the vault under an internal name (a dot in it keeps every step and the secrets list
+// away from it); they are never shown, logged or sent to a model. Forgeline is the OAuth client: PKCE, the resource
+// named, and a one-use state bound to the browser that began the sign-in.
+
+const (
+	kindMCPOAuth    = "mcpoauth"
+	mcpOAuthWindow  = 10 * time.Minute
+	mcpOAuthCookie  = "forgeline_mcp_oauth"
+	mcpOAuthPath    = "/v1/mcp/oauth/callback"
+	mcpOAuthTimeout = 30 * time.Second
+)
+
+// mcpConnection is what is kept about a signed-in server besides its tokens.
+type mcpConnection struct {
+	Meta     mcp.OAuthMeta `json:"meta"`
+	ClientID string        `json:"client_id"`
+	By       string        `json:"by"`
+	At       time.Time     `json:"at"`
+}
+
+type mcpFlow struct {
+	id, verifier, by, binding, redirect, clientID, secretName string
+	meta                                                      mcp.OAuthMeta
+	expires                                                   time.Time
+}
+
+type mcpOAuthState struct {
+	flows sync.Map // state -> mcpFlow
+	locks sync.Map // server id -> *sync.Mutex, so two calls do not refresh at once
+}
+
+// errMCPSignIn is a failure that only signing in again fixes.
+type errMCPSignIn struct{ msg string }
+
+func (e errMCPSignIn) Error() string { return e.msg }
+
+func mcpTokenName(id string) string { return "mcp.oauth." + id }
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (s *Server) mcpOAuthHTTP(srv MCPServer) *http.Client {
+	u, _ := url.Parse(srv.URL)
+	c := mcpHTTPClient(srv.AllowPrivate, u != nil && u.Scheme == "http")
+	c.Timeout = mcpOAuthTimeout
+	return c
+}
+
+// mcpOAuthBase is the address the vendor sends the person back to: the console's own origin.
+func mcpOAuthBase(r *http.Request) string {
+	o := r.Header.Get("Origin")
+	if u, err := url.Parse(o); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.Path != "" {
+		return ""
+	}
+	return o
+}
+
+func (s *Server) handleMCPOAuthStart(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var srv MCPServer
+	if err := s.docs.Get(ctx, kindMCPServer, r.PathValue("id"), &srv); err != nil {
+		writeError(w, http.StatusNotFound, "no such MCP server")
+		return
+	}
+	if srv.Kind != mcpRemote || !srv.OAuth {
+		writeError(w, http.StatusBadRequest, "this server does not sign in with OAuth")
+		return
+	}
+	base := mcpOAuthBase(r)
+	if base == "" {
+		writeError(w, http.StatusBadRequest, "the sign-in could not tell which address this console is reached at; open it in a browser")
+		return
+	}
+	redirect := base + mcpOAuthPath
+	hc := s.mcpOAuthHTTP(srv)
+	dctx, cancel := context.WithTimeout(ctx, mcpOAuthTimeout)
+	defer cancel()
+	meta, err := mcp.Discover(dctx, hc, srv.URL)
+	if err != nil {
+		s.auditReq(r, "mcp.server.signin", "mcpserver/"+srv.ID, truncate(err.Error(), 200), false)
+		writeError(w, http.StatusBadGateway, truncate(err.Error(), 300))
+		return
+	}
+	clientID := srv.OAuthClientID
+	if clientID == "" {
+		if clientID, err = mcp.Register(dctx, hc, meta, redirect, "Forgeline"); err != nil {
+			s.auditReq(r, "mcp.server.signin", "mcpserver/"+srv.ID, truncate(err.Error(), 200), false)
+			writeError(w, http.StatusBadGateway, truncate(err.Error(), 300))
+			return
+		}
+	}
+	scope := srv.OAuthScopes
+	if scope == "" {
+		scope = meta.Scopes
+	}
+	verifier, challenge := mcp.PKCE()
+	state, binding := randHex(24), randHex(24)
+	s.mcpOAuth.flows.Store(state, mcpFlow{id: srv.ID, verifier: verifier, by: principalFrom(ctx).Name, binding: binding, redirect: redirect,
+		clientID: clientID, secretName: srv.OAuthClientSecret, meta: meta, expires: time.Now().Add(mcpOAuthWindow)})
+	// The session cookie is strict, so it does not come back with the vendor's redirect; this one does, and ties the
+	// callback to the browser that started the sign-in.
+	http.SetCookie(w, &http.Cookie{Name: mcpOAuthCookie, Value: binding, Path: mcpOAuthPath, HttpOnly: true, Secure: strings.HasPrefix(base, "https://"),
+		SameSite: http.SameSiteLaxMode, MaxAge: int(mcpOAuthWindow / time.Second)})
+	s.auditReq(r, "mcp.server.signin", "mcpserver/"+srv.ID, "started with "+hostOfURL(meta.AuthorizationEndpoint), true)
+	writeJSON(w, http.StatusOK, map[string]string{"url": mcp.AuthURL(meta, clientID, redirect, state, challenge, scope)})
+}
+
+func hostOfURL(u string) string {
+	p, err := url.Parse(u)
+	if err != nil {
+		return ""
+	}
+	return p.Host
+}
+
+// handleMCPOAuthCallback is where the vendor sends the person back. It is bound by the one-use state and the cookie, not
+// by the session (which does not travel on a redirect from another site).
+func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) {
+	back := func(msg string) {
+		http.Redirect(w, r, "/#/mcp-servers?signin="+url.QueryEscape(msg), http.StatusSeeOther)
+	}
+	http.SetCookie(w, &http.Cookie{Name: mcpOAuthCookie, Value: "", Path: mcpOAuthPath, MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	q := r.URL.Query()
+	v, ok := s.mcpOAuth.flows.LoadAndDelete(q.Get("state"))
+	if !ok {
+		back("expired")
+		return
+	}
+	f := v.(mcpFlow)
+	c, err := r.Cookie(mcpOAuthCookie)
+	if time.Now().After(f.expires) || err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(f.binding)) != 1 {
+		s.audit(r.Context(), Principal{Name: f.by}, clientIP(r), "mcp.server.signin", "mcpserver/"+f.id, "callback refused: wrong browser or expired", false)
+		back("expired")
+		return
+	}
+	if q.Get("error") != "" {
+		s.audit(r.Context(), Principal{Name: f.by}, clientIP(r), "mcp.server.signin", "mcpserver/"+f.id, "the vendor said: "+truncate(q.Get("error"), 80), false)
+		back("refused")
+		return
+	}
+	code := q.Get("code")
+	if code == "" || len(code) > 2000 || strings.ContainsAny(code, " \r\n") {
+		back("failed")
+		return
+	}
+	ctx := r.Context()
+	actor := Principal{Name: f.by}
+	var srv MCPServer
+	if err := s.docs.Get(ctx, kindMCPServer, f.id, &srv); err != nil {
+		back("failed")
+		return
+	}
+	secret := ""
+	if f.secretName != "" {
+		secret = s.stepSecrets(ctx)[f.secretName]
+	}
+	tctx, cancel := context.WithTimeout(ctx, mcpOAuthTimeout)
+	defer cancel()
+	tok, err := mcp.Exchange(tctx, s.mcpOAuthHTTP(srv), f.meta, f.clientID, secret, code, f.verifier, f.redirect, time.Now())
+	if err != nil {
+		s.audit(ctx, actor, clientIP(r), "mcp.server.signin", "mcpserver/"+f.id, truncate(err.Error(), 200), false)
+		back("failed")
+		return
+	}
+	if err := s.saveMCPToken(ctx, actor.Name, f.id, tok); err != nil {
+		s.log.Error("saving an MCP sign-in", "err", err)
+		back("failed")
+		return
+	}
+	conn := mcpConnection{Meta: f.meta, ClientID: f.clientID, By: actor.Name, At: time.Now().UTC()}
+	if err := s.docs.Put(ctx, kindMCPOAuth, f.id, conn); err != nil {
+		back("failed")
+		return
+	}
+	now := time.Now().UTC()
+	srv.SignedInAt, srv.SignInProblem, srv.Error = &now, "", ""
+	s.docs.Put(ctx, kindMCPServer, srv.ID, srv)
+	s.audit(ctx, actor, clientIP(r), "mcp.server.signin", "mcpserver/"+f.id, "signed in", true)
+	back("ok")
+}
+
+func (s *Server) saveMCPToken(ctx context.Context, actor, id string, tok mcp.Token) error {
+	raw, _ := json.Marshal(tok)
+	_, _, err := s.putSecret(ctx, actor, mcpTokenName(id), string(raw), "")
+	return err
+}
+
+func (s *Server) handleMCPOAuthDisconnect(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var srv MCPServer
+	if err := s.docs.Get(r.Context(), kindMCPServer, id, &srv); err != nil {
+		writeError(w, http.StatusNotFound, "no such MCP server")
+		return
+	}
+	s.forgetMCPSignIn(r.Context(), id)
+	srv.SignedInAt, srv.SignInProblem = nil, ""
+	s.docs.Put(r.Context(), kindMCPServer, id, srv)
+	s.auditReq(r, "mcp.server.signout", "mcpserver/"+id, "", true)
+	writeJSON(w, http.StatusOK, srv)
+}
+
+// forgetMCPSignIn removes the tokens and the connection. It does not tell the vendor; the administrator can revoke the
+// app there.
+func (s *Server) forgetMCPSignIn(ctx context.Context, id string) {
+	s.docs.Delete(ctx, kindSecret, mcpTokenName(id))
+	s.docs.Delete(ctx, kindMCPOAuth, id)
+}
+
+// mcpOAuthToken returns a valid access token for a signed-in server, renewing it when it is about to expire. When it
+// cannot (the sign-in was revoked, or has no refresh token), the server says so and every call fails until someone
+// signs in again.
+func (s *Server) mcpOAuthToken(ctx context.Context, srv MCPServer) (string, error) {
+	const again = "sign in again: press Connect on this server under Settings › MCP servers"
+	mu, _ := s.mcpOAuth.locks.LoadOrStore(srv.ID, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
+	var conn mcpConnection
+	if err := s.docs.Get(ctx, kindMCPOAuth, srv.ID, &conn); err != nil {
+		if errors.Is(err, docstore.ErrNotFound) {
+			return "", errMCPSignIn{"this server needs sign-in: press Connect on it under Settings › MCP servers"}
+		}
+		return "", err
+	}
+	raw, ok := s.internalSecretValue(ctx, mcpTokenName(srv.ID))
+	var tok mcp.Token
+	if !ok || json.Unmarshal([]byte(raw), &tok) != nil {
+		return "", errMCPSignIn{again}
+	}
+	now := time.Now()
+	if !tok.Expiring(now) {
+		return tok.Access, nil
+	}
+	secret := ""
+	if srv.OAuthClientSecret != "" {
+		secret = s.stepSecrets(ctx)[srv.OAuthClientSecret]
+	}
+	rctx, cancel := context.WithTimeout(ctx, mcpOAuthTimeout)
+	defer cancel()
+	nt, err := mcp.Refresh(rctx, s.mcpOAuthHTTP(srv), conn.Meta, conn.ClientID, secret, tok, now)
+	if err != nil {
+		var cur MCPServer
+		if s.docs.Get(ctx, kindMCPServer, srv.ID, &cur) == nil {
+			cur.SignInProblem = truncate(err.Error(), 200)
+			s.docs.Put(ctx, kindMCPServer, srv.ID, cur)
+		}
+		s.audit(ctx, Principal{Name: "mcp:" + srv.ID}, "", "mcp.server.refresh", "mcpserver/"+srv.ID, truncate(err.Error(), 200), false)
+		return "", errMCPSignIn{fmt.Sprintf("%s (%s)", again, truncate(err.Error(), 120))}
+	}
+	if err := s.saveMCPToken(ctx, "mcp:"+srv.ID, srv.ID, nt); err != nil {
+		return "", err
+	}
+	return nt.Access, nil
+}
