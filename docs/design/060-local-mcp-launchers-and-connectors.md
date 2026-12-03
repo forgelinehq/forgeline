@@ -59,7 +59,7 @@ committed**, and the catalog test fails an entry without a documentation link):
 | Connector | Kind | Sign-in | Notes |
 | --- | --- | --- | --- |
 | Slack | remote (`mcp.slack.com/mcp`) | OAuth, fixed Slack app | Slack does not offer dynamic client registration; the administrator creates the app and enters its client id and secret |
-| Atlassian (Jira, Confluence) | remote (`mcp.atlassian.com/v2/mcp`) | OAuth 2.1 | |
+| Atlassian (Jira, Confluence) | remote (`mcp.atlassian.com/v1/mcp/authv2`) | OAuth 2.1 | |
 | GitHub | remote (`api.githubcopilot.com/mcp/`) | token or OAuth | already connected another way; read-only tools first |
 | Linear, Notion | remote | OAuth or API key | |
 | PagerDuty, Datadog | remote | token | feeds the alarm and incident work |
