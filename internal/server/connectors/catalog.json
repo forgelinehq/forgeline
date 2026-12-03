@@ -80,11 +80,11 @@
     "name": "Atlassian (Jira and Confluence)",
     "summary": "Jira issues and Confluence pages.",
     "kind": "remote",
-    "url": "https://mcp.atlassian.com/v1/mcp/authv2",
+    "url": "https://mcp.atlassian.com/v2/mcp",
     "auth": "oauth",
-    "docs": "https://github.com/atlassian/atlassian-mcp-server",
+    "docs": "https://developer.atlassian.com/cloud/rovo-mcp/",
     "checked": "",
-    "token_help": "Press Connect and sign in to Atlassian (OAuth 2.1). An Atlassian organisation administrator may have to allow this console's address first. Atlassian also documents an API token option; this connector uses the sign-in. If the address stops working, Atlassian's older one was https://mcp.atlassian.com/v2/mcp: change it under Settings › MCP servers.",
+    "token_help": "Press Connect and sign in to Atlassian (OAuth 2.1). An Atlassian organisation administrator may have to allow this console's address first. If the address fails, Atlassian's pages also name https://mcp.atlassian.com/v1/mcp/authv2: change it under Settings › MCP servers.",
     "untested": true
   },
   {
