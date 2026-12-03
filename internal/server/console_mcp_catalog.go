@@ -20,6 +20,7 @@ type Connector struct {
 	Name         string `json:"name"`
 	Summary      string `json:"summary"`
 	Kind         string `json:"kind"`
+	Builtin      string `json:"builtin,omitempty"` // for kind builtin: which service Forgeline talks to itself
 	URL          string `json:"url"`
 	Auth         string `json:"auth"` // none, token, or oauth
 	AuthHeader   string `json:"auth_header,omitempty"`

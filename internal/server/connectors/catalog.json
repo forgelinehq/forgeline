@@ -41,15 +41,14 @@
   {
     "id": "jenkins",
     "name": "Jenkins",
-    "summary": "Jobs, builds and logs of your own Jenkins, through its MCP Server plugin.",
-    "kind": "remote",
-    "url": "https://jenkins.example.com/mcp-server/mcp",
+    "summary": "Jobs, builds, build logs and the queue of your own Jenkins, any version, with no plugin to install.",
+    "kind": "builtin",
+    "builtin": "jenkins",
+    "url": "https://jenkins.example.com",
     "auth": "token",
-    "auth_header": "Authorization",
-    "auth_scheme": "Basic",
     "allow_private": true,
-    "token_help": "Replace jenkins.example.com with your Jenkins address, keeping the path /mcp-server/mcp (http:// is fine on your own network). The secret is user:api-token encoded as base64 (echo -n 'user:token' | base64), saved under Settings › Secrets. The Jenkins MCP Server plugin must be installed.",
-    "docs": "https://plugins.jenkins.io/mcp-server/",
+    "token_help": "Your Jenkins address, with its path if it has one (http:// is fine on your own network). The secret holds user:api-token (your Jenkins user name, a colon, and an API token from that user's page), saved under Settings › Secrets. Forgeline reads through Jenkins's own web API, so it works on old versions and needs nothing installed on Jenkins; every tool only reads.",
+    "docs": "https://www.jenkins.io/doc/book/using/remote-access-api/",
     "checked": "2026-12-03"
   },
   {

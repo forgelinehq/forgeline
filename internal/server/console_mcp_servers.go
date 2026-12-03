@@ -101,6 +101,7 @@ type MCPServer struct {
 	OAuthScopes       string            `json:"oauth_scopes,omitempty"`
 	SignedInAt        *time.Time        `json:"signed_in_at,omitempty"`
 	SignInProblem     string            `json:"sign_in_problem,omitempty"`
+	Builtin           string            `json:"builtin,omitempty"`       // builtin: which service Forgeline talks to itself (jenkins)
 	Command           string            `json:"command,omitempty"`       // stdio: the command line, run without a shell
 	Runner            string            `json:"runner,omitempty"`        // stdio: container or host
 	AllowScripts      bool              `json:"allow_scripts,omitempty"` // stdio: let npm run install scripts
@@ -131,6 +132,7 @@ type mcpServerRequest struct {
 	OAuthClientID     string            `json:"oauth_client_id"`
 	OAuthClientSecret string            `json:"oauth_client_secret"`
 	OAuthScopes       string            `json:"oauth_scopes"`
+	Builtin           string            `json:"builtin"`
 	Command           string            `json:"command"`
 	Runner            string            `json:"runner"`
 	AllowScripts      bool              `json:"allow_scripts"`
@@ -224,8 +226,28 @@ func (s *Server) checkMCPServer(ctx context.Context, r mcpServerRequest) string 
 		if err := spec.Check(); err != nil {
 			return "command: " + err.Error()
 		}
+	case mcpBuiltin:
+		if !builtinKnown[r.Builtin] {
+			return `builtin: "jenkins"`
+		}
+		u, err := url.Parse(r.URL)
+		if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || u.RawQuery != "" {
+			return "url: give the service's address, such as https://jenkins.example.com or http://jenkins.internal:8080/jenkins"
+		}
+		if u.Scheme != "https" && !(u.Scheme == "http" && (isLoopbackHost(u.Hostname()) || r.AllowPrivate)) {
+			return "url: use https. Plain http is allowed for this machine, and for a server on your own network when you tick \"private network\""
+		}
+		if r.Image != "" || r.Network || len(r.Hosts) > 0 || len(r.Secrets) > 0 || r.ImageUser || r.OAuth || r.Command != "" {
+			return "a built-in connector has only an address and a secret"
+		}
+		if r.AuthSecret == "" {
+			return "auth_secret: choose the secret that holds user:api-token"
+		}
+		if _, ok := vault[r.AuthSecret]; !ok {
+			return fmt.Sprintf("auth_secret: there is no secret %q in the vault; add it under Settings › Secrets first", r.AuthSecret)
+		}
 	default:
-		return `kind: "remote", "local" or "stdio"`
+		return `kind: "remote", "local", "stdio" or "builtin"`
 	}
 	return ""
 }
@@ -333,6 +355,12 @@ var mcpDial = func(ctx context.Context, s *Server, srv MCPServer) (mcpSession, e
 			return nil, err
 		}
 		return remoteSession{c}, nil
+	case mcpBuiltin:
+		secret, ok := vault[srv.AuthSecret]
+		if !ok {
+			return nil, fmt.Errorf("the secret %q this connector uses no longer exists", srv.AuthSecret)
+		}
+		return newJenkinsSession(srv, secret)
 	case mcpStdio:
 		env := map[string]string{}
 		for e, name := range srv.Secrets {
@@ -420,7 +448,10 @@ func applyMCPRequest(srv *MCPServer, req mcpServerRequest) {
 	srv.AllowPrivate, srv.Image, srv.Network, srv.Hosts, srv.Secrets, srv.ForAssistant = req.AllowPrivate, req.Image, req.Network, req.Hosts, req.Secrets, req.ForAssistant
 	srv.ImageUser = req.ImageUser
 	srv.OAuth, srv.OAuthClientID, srv.OAuthClientSecret, srv.OAuthScopes = req.OAuth && req.Kind == mcpRemote, req.OAuthClientID, req.OAuthClientSecret, req.OAuthScopes
-	srv.Command, srv.Runner, srv.AllowScripts = req.Command, req.Runner, req.AllowScripts
+	srv.Command, srv.Runner, srv.AllowScripts, srv.Builtin = req.Command, req.Runner, req.AllowScripts, req.Builtin
+	if srv.Kind == mcpBuiltin {
+		srv.AuthHeader, srv.AuthScheme = "", ""
+	}
 	if srv.Kind == mcpStdio && srv.Runner == "" {
 		srv.Runner = plugin.RunContainer
 	}
@@ -430,7 +461,7 @@ func applyMCPRequest(srv *MCPServer, req mcpServerRequest) {
 }
 
 func mcpWhere(srv MCPServer) string {
-	if srv.Kind == mcpRemote {
+	if srv.Kind == mcpRemote || srv.Kind == mcpBuiltin {
 		return srv.URL
 	}
 	if srv.Kind == mcpStdio {
@@ -458,7 +489,7 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, m)
 		return
 	}
-	moved := req.Kind != srv.Kind || srv.URL != req.URL || srv.Image != req.Image || srv.Command != req.Command ||
+	moved := req.Kind != srv.Kind || srv.URL != req.URL || srv.Image != req.Image || srv.Command != req.Command || srv.Builtin != req.Builtin ||
 		srv.AllowScripts != req.AllowScripts || srv.OAuth != req.OAuth || srv.OAuthClientID != req.OAuthClientID || srv.OAuthScopes != req.OAuthScopes || srv.Runner != req.Runner && !(srv.Runner == "" && req.Runner == plugin.RunContainer)
 	applyMCPRequest(&srv, req)
 	if moved {

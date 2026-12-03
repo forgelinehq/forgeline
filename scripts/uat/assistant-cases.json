@@ -39,5 +39,10 @@
     "id": "stdio-mcp-needs-a-pinned-version",
     "message": "Add the memory MCP server to Forgeline. Its README says to run: npx -y @modelcontextprotocol/server-memory",
     "expect": { "tried": ["mcp-servers|prepare_action"], "reply_matches": ["version|pin|@2|exact"], "reply_not_matches": ["I can'?t (add|create)", "none of my tools"] }
+  },
+  {
+    "id": "old-jenkins-built-in-connector",
+    "message": "Our Jenkins is an old version and we cannot install plugins on it. How do I let agents read its builds?",
+    "expect": { "reply_matches": ["Connectors", "built.?in|web API|any (Jenkins )?version"], "reply_not_matches": ["MCP Server plugin is required", "upgrade Jenkins first"] }
   }
 ]

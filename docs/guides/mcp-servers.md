@@ -65,10 +65,21 @@ user**. The file system stays read-only, with no extra privileges and the same n
 **Settings → Connections → Connectors** shows one card per service in the catalog: GitHub, Linear, PagerDuty, Jenkins,
 Microsoft Learn, Notion, Slack and Atlassian. **Connect** adds the server for you and, for a service with its own sign-in,
 takes you to its sign-in page and back. A token service asks which secret holds the token; Slack asks for the client id of
-the app you registered and the secret that holds its client secret; Jenkins asks for your Jenkins address (ending `/mcp-server/mcp`; plain `http://` is accepted because it is on your own network, and Forgeline connects only to a private address) and the secret holding `user:api-token` encoded as base64. Connecting
+the app you registered and the secret that holds its client secret; Jenkins (built in, below) asks for your Jenkins address and the secret holding `user:api-token`. Connecting
 gives access to nothing: **Manage tools** opens MCP servers, where every tool starts off. **Slack and Atlassian are marked
 "not yet tested"**: their addresses come from the vendors' pages, but nobody has completed a sign-in with them yet, so they
 may need a fix.
+
+### Jenkins, built in
+
+Jenkins is reached by tools Forgeline has itself, not by an MCP server, so it works on **any Jenkins version** (checked on
+2.346.3 from 2022) and nothing is installed on Jenkins. On **Connectors**, press **Connect** on Jenkins, give its address
+(with its path if it has one; `http://` is accepted on your own network) and a secret holding `user:api-token`: the Jenkins
+user name, a colon, and an API token made on that user's page. Forgeline builds the login header itself, so no base64.
+The server is of kind **built in** and has six tools: `status`, `list_jobs`, `get_job`, `get_build`, `build_log` (the last
+lines only; at most 2000) and `queue`. Every one only reads, each starts off, and a job name can only name a job: slashes
+for folders, nothing that leaves the job's address. Forgeline must be able to reach Jenkins from where it runs. Starting or
+stopping a build is not offered yet (it will wait for approval cards, note 060 decision 4).
 
 ### Start from a known server
 

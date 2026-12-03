@@ -117,6 +117,17 @@ secrets and external actions unless each is declared and granted: a launcher ser
 shows both, as separate grants, on its card. The AWS rule of note 006 is untouched; this note adds no path that changes the
 cloud.
 
+### 6. Built-in connectors for services whose MCP server does not fit (decided 2026-12-03, in the maintainer's absence)
+
+The maintainer's Jenkins is old and migrating it is a risk, so the Jenkins MCP Server plugin (decision 2) cannot be used, and
+a custom Node script is not something a container runner accepts (it runs `npx` and `uvx` only). A few connectors are
+therefore **written in Forgeline against the service's own web API**, as an MCP server of kind `builtin`. They share
+everything the other kinds have (discovery, a switch per tool, definition pinning, read-only only, untrusted output,
+audit); nothing about trust changes. Rules: every built-in tool only reads until decision 4 exists; the address is the
+administrator's and the only address a call reaches; what a caller sends can name a job and nothing else. First: Jenkins
+(six tools). Others (Jira, Slack) are added only where their MCP route does not work for the people using it. **Revisit
+when the maintainer is back**; the price is a client to keep up with each vendor's API.
+
 ## Slices, in order
 
 1. **Stdio servers** (container runner, long-lived sessions, version pin, review screen; then the host runner). Check: a real

@@ -62,7 +62,8 @@ export async function connectorsPage({ query } = {}) {
 
   async function add(c, extra) {
     const body = { id: c.id, name: c.name, kind: c.kind, url: c.url, allow_private: !!c.allow_private, for_assistant: false, oauth: c.auth === 'oauth' };
-    if (c.auth === 'token') Object.assign(body, { auth_header: c.auth_header, auth_scheme: c.auth_scheme || '' });
+    if (c.kind === 'builtin') body.builtin = c.builtin;
+    else if (c.auth === 'token') Object.assign(body, { auth_header: c.auth_header, auth_scheme: c.auth_scheme || '' });
     return post('/v1/mcp-servers', Object.assign(body, extra));
   }
 
@@ -94,9 +95,9 @@ export async function connectorsPage({ query } = {}) {
       } }, c.auth === 'oauth' ? 'Connect and sign in' : 'Connect');
       return h('div', { class: 'space-y-4' },
         c.token_help ? notice('info', c.token_help) : null,
-        url ? field('Address', url, 'Your own server\'s MCP address.') : null,
+        url ? field('Address', url, c.kind === 'builtin' ? 'Your Jenkins address, with its path if it has one.' : 'Your own server\'s MCP address.') : null,
         c.needs_app ? field('Client id', appId) : null,
-        c.auth === 'token' || c.needs_app ? field(c.needs_app ? 'Client secret (from Secrets)' : 'Token (from Secrets)', secret, secrets.length ? 'Add it first under Settings › Secrets if it is not listed.' : 'No secrets yet: add one under Settings › Secrets first.') : null,
+        c.auth === 'token' || c.needs_app ? field(c.needs_app ? 'Client secret (from Secrets)' : c.kind === 'builtin' ? 'Login (from Secrets): user:api-token' : 'Token (from Secrets)', secret, secrets.length ? 'Add it first under Settings › Secrets if it is not listed.' : 'No secrets yet: add one under Settings › Secrets first.') : null,
         err, h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'), go));
     });
   }
