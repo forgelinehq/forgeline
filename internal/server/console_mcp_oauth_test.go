@@ -62,7 +62,7 @@ func newOAuthVendor(t *testing.T) *oauthVendor {
 		}
 	})
 	mux.HandleFunc("/.well-known/oauth-protected-resource/mcp", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"resource": v.srv.URL + "/mcp", "authorization_servers": []string{v.srv.URL}})
+		json.NewEncoder(w).Encode(map[string]any{"resource": v.srv.URL + "/mcp", "authorization_servers": []string{v.srv.URL}, "scopes_supported": []string{"read:items", "write:items", "offline_access"}})
 	})
 	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"issuer": v.srv.URL, "authorization_endpoint": v.srv.URL + "/authorize", "token_endpoint": v.srv.URL + "/token",
@@ -124,6 +124,10 @@ func (m *mcpHarness) signIn(v *oauthVendor, id string, mutate func(state string,
 	if u.Host != strings.TrimPrefix(v.srv.URL, "http://") || q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != m.harness.http.URL+"/v1/mcp/oauth/callback" ||
 		q.Get("resource") != v.srv.URL+"/mcp" || q.Get("client_id") != "forgeline-client" {
 		m.t.Fatalf("the sign-in address is wrong: %s", out.URL)
+	}
+	// Nobody chose scopes, so only the ones that do not change anything are asked for.
+	if got := q.Get("scope"); got != "read:items offline_access" {
+		m.t.Fatalf("scope asked for: %q", got)
 	}
 	v.mu.Lock()
 	v.challenge = q.Get("code_challenge")

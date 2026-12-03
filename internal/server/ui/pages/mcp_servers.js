@@ -23,16 +23,16 @@ export async function mcpServersPage() {
 
   function card(s) {
     const on = s.tools.filter(t => t.enabled).length;
-    const where = s.kind === 'remote' ? s.url : s.kind === 'stdio' ? s.command : s.image;
+    const where = s.kind === 'remote' || s.kind === 'builtin' ? s.url : s.kind === 'stdio' ? s.command : s.image;
     return h('section', { class: 'card', 'data-mcp': s.id },
       h('div', { class: 'flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800' },
         h('div', { class: 'min-w-0' },
-          h('h2', { class: 'font-display text-lg font-semibold' }, s.name, h('span', { class: 'pill-idle ml-2 align-middle' }, s.kind === 'remote' ? 'remote' : s.kind === 'stdio' ? (s.runner === 'host' ? 'command on this machine' : 'command in a container') : 'local container')),
+          h('h2', { class: 'font-display text-lg font-semibold' }, s.name, h('span', { class: 'pill-idle ml-2 align-middle' }, s.kind === 'remote' ? 'remote' : s.kind === 'builtin' ? 'built in' : s.kind === 'stdio' ? (s.runner === 'host' ? 'command on this machine' : 'command in a container') : 'local container')),
           h('p', { class: 'muted mt-0.5 break-all font-mono text-xs' }, where),
           h('p', { class: 'muted mt-1 text-xs' }, [
-            s.discovered_at ? `Tools read ${relTime(s.discovered_at)}${s.protocol ? ' (' + (s.protocol === 'stdio' ? (s.kind === 'stdio' ? 'command' : 'container') : 'MCP ' + s.protocol) + ')' : ''}` : 'Tools not read yet',
+            s.discovered_at ? `Tools read ${relTime(s.discovered_at)}${s.protocol ? ' (' + (s.protocol === 'stdio' ? (s.kind === 'stdio' ? 'command' : 'container') : s.protocol === 'built-in' ? 'built in' : 'MCP ' + s.protocol) + ')' : ''}` : 'Tools not read yet',
             `${on} of ${s.tools.length} on`, s.for_assistant ? 'offered to the assistant' : 'agents only',
-            s.auth_secret ? 'token from secret ' + s.auth_secret : null, s.oauth ? (s.signed_in_at ? 'signed in ' + relTime(s.signed_in_at) : 'not signed in yet') : null, s.allow_private ? 'may reach a private network' : null,
+            s.auth_secret ? (s.kind === 'builtin' ? 'login from secret ' : 'token from secret ') + s.auth_secret : null, s.oauth ? (s.signed_in_at ? 'signed in ' + relTime(s.signed_in_at) : 'not signed in yet') : null, s.allow_private ? 'may reach a private network' : null,
             s.run_as_image_user ? "runs as the image's own user" : null, s.allow_scripts ? 'npm install scripts allowed' : null,
           ].filter(Boolean).join(' · '))),
         h('div', { class: 'flex flex-wrap gap-2' },
@@ -99,7 +99,24 @@ export async function mcpServersPage() {
     load();
   }
 
+  // A built-in connector has an address and a login secret, nothing else.
+  function builtinForm(s) {
+    modal('Change ' + s.name, (close) => {
+      const url = h('input', { id: 'mcp-url', class: 'input', value: s.url });
+      const secret = h('select', { id: 'mcp-secret', class: 'input' }, secrets.map(n => h('option', { value: n, selected: s.auth_secret === n }, n)));
+      const priv = h('input', { id: 'mcp-private', type: 'checkbox', class: 'size-4', checked: !!s.allow_private });
+      const err = h('div', {});
+      return h('div', { class: 'space-y-4' }, field('Address', url, 'Its address, with its path if it has one. Plain http only on your own network.'),
+        field('Login (user:api-token)', secret, 'A secret holding the Jenkins user name, a colon and an API token.'),
+        h('label', { class: 'flex items-center gap-2 text-sm', for: 'mcp-private' }, priv, 'It is on a private network'), err,
+        h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'),
+          h('button', { class: 'btn-primary', type: 'button', id: 'mcp-save', onclick: async () => {
+            try { await put('/v1/mcp-servers/' + encodeURIComponent(s.id), { id: s.id, name: s.name, kind: 'builtin', builtin: s.builtin, url: url.value.trim(), auth_secret: secret.value, allow_private: priv.checked, for_assistant: !!s.for_assistant });
+              close(); toast('Saved', 'ok'); load(); } catch (e) { mount(err, errorBox(e.message)); } } }, 'Save'))); });
+  }
+
   function form(s) {
+    if (s && s.kind === 'builtin') return builtinForm(s);
     modal(s ? 'Change ' + s.name : 'Add an MCP server', (close) => {
       let kind = s ? s.kind : 'remote';
       const v = (id, val, attrs = {}) => h('input', { id, class: 'input', value: val ?? '', ...attrs });
@@ -163,7 +180,7 @@ export async function mcpServersPage() {
       const hint = h('div', {});
       const catalogBox = s || !catalog.length ? null : h('div', { class: 'space-y-2' },
         h('p', { class: 'text-sm font-medium' }, 'Start from a known server'),
-        h('div', { class: 'grid grid-cols-2 gap-2', id: 'mcp-catalog' }, catalog.map(c => h('button', { type: 'button', class: 'rounded-lg border border-slate-300 px-3 py-2 text-left text-sm disabled:opacity-50 dark:border-slate-700',
+        h('div', { class: 'grid grid-cols-2 gap-2', id: 'mcp-catalog' }, catalog.filter(c => c.kind !== 'builtin').map(c => h('button', { type: 'button', class: 'rounded-lg border border-slate-300 px-3 py-2 text-left text-sm disabled:opacity-50 dark:border-slate-700',
           'data-catalog': c.id, disabled: !c.available, title: c.available ? c.summary : 'Its address or sign-in has not been checked against the vendor\'s documentation yet',
           onclick: () => pick(c) }, h('span', { class: 'block font-medium' }, c.name), h('span', { class: 'muted block text-xs' }, c.available ? c.summary : 'Not checked against the vendor yet')))),
         hint);

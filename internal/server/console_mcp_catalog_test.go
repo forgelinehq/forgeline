@@ -45,10 +45,10 @@ func TestMCPCatalogEntriesAreSound(t *testing.T) {
 			continue
 		}
 		// What the form would send must pass the same checks as a hand-typed server.
-		req := mcpServerRequest{ID: c.ID, Name: c.Name, Kind: c.Kind, URL: c.URL, AllowPrivate: c.AllowPrivate}
+		req := mcpServerRequest{ID: c.ID, Name: c.Name, Kind: c.Kind, Builtin: c.Builtin, URL: c.URL, AllowPrivate: c.AllowPrivate}
 		req.OAuth = c.Auth == "oauth"
 		if c.Auth == "token" {
-			if c.AuthHeader == "" || c.TokenHelp == "" {
+			if (c.AuthHeader == "" && c.Kind != mcpBuiltin) || c.TokenHelp == "" {
 				t.Errorf("%s: a token entry needs the header and help text", c.ID)
 			}
 			m.admin.expect(201, "PUT", "/v1/secrets/CAT_"+strings.ToUpper(c.ID), map[string]any{"value": "tok-0123456789abcdef"})

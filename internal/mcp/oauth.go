@@ -287,6 +287,30 @@ func tokenRequest(ctx context.Context, hc *http.Client, m OAuthMeta, form url.Va
 	return t, nil
 }
 
+var changesWords = map[string]bool{"write": true, "delete": true, "manage": true, "admin": true, "update": true, "create": true, "edit": true,
+	"modify": true, "remove": true, "post": true, "send": true, "publish": true, "full": true, "all": false}
+
+// ReadScopes keeps, from a space-separated list of scopes a server advertises, the ones that do not change anything:
+// a scope is dropped when any word in its name (split on : . _ - /) says write, delete, manage, admin, update, create,
+// edit, modify, remove, post, send, publish or full. Forgeline asks for these when nobody chose scopes, so a sign-in
+// never grants more than the read-only tools can use (note 060). It is a filter by name, so it can keep a scope that does
+// write under a name that does not say so; the administrator sets the scopes by hand where that matters.
+func ReadScopes(advertised string) string {
+	var keep []string
+	for _, sc := range strings.Fields(advertised) {
+		drop := false
+		for _, w := range strings.FieldsFunc(strings.ToLower(sc), func(r rune) bool { return strings.ContainsRune(":._-/", r) }) {
+			if changesWords[w] {
+				drop = true
+			}
+		}
+		if !drop {
+			keep = append(keep, sc)
+		}
+	}
+	return strings.Join(keep, " ")
+}
+
 // Exchange trades the code from the redirect for a token.
 func Exchange(ctx context.Context, hc *http.Client, m OAuthMeta, clientID, clientSecret, code, verifier, redirect string, now time.Time) (Token, error) {
 	return tokenRequest(ctx, hc, m, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {verifier},
