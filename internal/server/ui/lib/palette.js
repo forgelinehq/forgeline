@@ -34,6 +34,7 @@ export function actionEntries(role) {
     ['New agent', '/agents/new/build', 'developer', 'agents', 'create build'],
     ['New workflow', '/workflows/new/canvas', 'developer', 'workflows', 'create graph flow'],
     ['New pipeline', '/pipelines/new', 'developer', 'pipeline', 'create ci'],
+    ['Connect Slack, Jira, Notion…', '/connectors', 'admin', 'plug', 'connector slack atlassian jira confluence notion github jenkins pagerduty'],
     ['Add an MCP server', '/mcp-servers', 'admin', 'plug', 'connect tools'],
     ['Add a model provider', '/providers', 'developer', 'model', 'llm openai anthropic gemini bedrock'],
   ].filter(([, , min]) => atLeast(role, min))

@@ -132,7 +132,7 @@ export async function mcpServersPage() {
         notice('info', 'After you add the server, press Connect on its card to sign in. Forgeline asks only for the scopes the server names, and each tool still starts off.'));
       const drawHow = () => { tokenBox.hidden = how.value === 'oauth'; oauthBox.hidden = how.value !== 'oauth'; };
       how.onchange = drawHow;
-      const remoteBox = h('div', { class: 'space-y-3' }, field('Address', url, 'Its MCP endpoint over HTTPS (plain HTTP only for this machine).'),
+      const remoteBox = h('div', { class: 'space-y-3' }, field('Address', url, 'Its MCP endpoint over HTTPS. Plain HTTP only for this machine, or for a server on your own network when you tick private network below.'),
         field('How it signs in', how, 'OAuth keeps the tokens in the vault, never shown; an administrator signs in once for everyone.'),
         tokenBox, oauthBox,
         h('label', { class: 'flex items-center gap-2 text-sm', for: 'mcp-private' }, priv, 'It is on a private network (otherwise private and cloud-internal addresses are refused)'));

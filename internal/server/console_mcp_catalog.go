@@ -27,7 +27,9 @@ type Connector struct {
 	AllowPrivate bool   `json:"allow_private,omitempty"`
 	TokenHelp    string `json:"token_help,omitempty"`
 	Docs         string `json:"docs"`
-	Checked      string `json:"checked"` // the date the address and sign-in were checked against the vendor's documentation; empty if not
+	Checked      string `json:"checked"`             // the date the address and sign-in were checked against the vendor's documentation; empty if not
+	Untested     bool   `json:"untested,omitempty"`  // offered although nobody has completed it yet; the card says so
+	NeedsApp     bool   `json:"needs_app,omitempty"` // the vendor has no automatic registration: an administrator gives a client id and a secret
 	Available    bool   `json:"available"`
 }
 
@@ -37,7 +39,7 @@ var connectorCatalog = sync.OnceValue(func() []Connector {
 		panic("connectors/catalog.json: " + err.Error())
 	}
 	for i := range list {
-		list[i].Available = list[i].Checked != "" // an entry nobody checked against the vendor's documentation is listed, not offered
+		list[i].Available = list[i].Checked != "" || list[i].Untested // an entry nobody checked against the vendor's documentation is listed, not offered, unless the maintainer marks it for trial
 	}
 	return list
 })

@@ -141,7 +141,7 @@ func hostOfURL(u string) string {
 // by the session (which does not travel on a redirect from another site).
 func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	back := func(msg string) {
-		http.Redirect(w, r, "/#/mcp-servers?signin="+url.QueryEscape(msg), http.StatusSeeOther)
+		http.Redirect(w, r, "/#/connectors?signin="+url.QueryEscape(msg), http.StatusSeeOther)
 	}
 	http.SetCookie(w, &http.Cookie{Name: mcpOAuthCookie, Value: "", Path: mcpOAuthPath, MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	q := r.URL.Query()
@@ -234,14 +234,14 @@ func (s *Server) forgetMCPSignIn(ctx context.Context, id string) {
 // cannot (the sign-in was revoked, or has no refresh token), the server says so and every call fails until someone
 // signs in again.
 func (s *Server) mcpOAuthToken(ctx context.Context, srv MCPServer) (string, error) {
-	const again = "sign in again: press Connect on this server under Settings › MCP servers"
+	const again = "sign in again: press Connect on this server under Settings › Connectors"
 	mu, _ := s.mcpOAuth.locks.LoadOrStore(srv.ID, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 	var conn mcpConnection
 	if err := s.docs.Get(ctx, kindMCPOAuth, srv.ID, &conn); err != nil {
 		if errors.Is(err, docstore.ErrNotFound) {
-			return "", errMCPSignIn{"this server needs sign-in: press Connect on it under Settings › MCP servers"}
+			return "", errMCPSignIn{"this server needs sign-in: press Connect on it under Settings › Connectors"}
 		}
 		return "", err
 	}

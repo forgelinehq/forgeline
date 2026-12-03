@@ -37,6 +37,7 @@ import { resourceTypesPage } from './pages/resource_types.js';
 import { teamPage, teamDetailPage } from './pages/team.js';
 import { schedulesPage } from './pages/schedules.js';
 import { mcpServersPage } from './pages/mcp_servers.js';
+import { connectorsPage } from './pages/connectors.js';
 import { registriesPage } from './pages/registries.js';
 import { pushPage } from './pages/pushes.js';
 import { tracesPage } from './pages/traces.js';
@@ -300,6 +301,7 @@ async function boot() {
     route('/infrastructure', guard('viewer', infraPage));
     route('/settings', guard('developer', settingsPage));
     route('/integrations', guard('developer', inSettings(integrationsHubPage)));
+    route('/connectors', guard('admin', inSettings(connectorsPage)));
     route('/mcp-servers', guard('admin', inSettings(mcpServersPage)));
     route('/registries', guard('admin', inSettings(registriesPage)));
     route('/opentelemetry', guard('admin', inSettings(otelPage)));

@@ -77,10 +77,11 @@ func TestMCPServersRemoteDiscoverApproveAndUse(t *testing.T) {
 	}
 	// Refusals.
 	for name, over := range map[string]map[string]any{
-		"plain http to another host": {"url": "http://mcp.example.com/mcp"},
-		"secret not in the vault":    {"auth_secret": "NOPE"},
-		"local image by tag":         {"kind": "local", "url": "", "auth_secret": "", "image": "mcp/fetch:latest"},
-		"bad id":                     {"id": "Weather!"},
+		"plain http to another host":        {"url": "http://mcp.example.com/mcp"},
+		"plain http, private ticked, OAuth": {"url": "http://jenkins.internal:8080/mcp", "allow_private": true, "oauth": true, "auth_secret": ""},
+		"secret not in the vault":           {"auth_secret": "NOPE"},
+		"local image by tag":                {"kind": "local", "url": "", "auth_secret": "", "image": "mcp/fetch:latest"},
+		"bad id":                            {"id": "Weather!"},
 	} {
 		if msg := string(m.admin.expect(400, "POST", "/v1/mcp-servers", body(over))); msg == "" {
 			t.Errorf("%s: accepted", name)
@@ -285,6 +286,34 @@ func TestMCPServersWhoMayCall(t *testing.T) {
 	m.run(m.dev, map[string]any{"message": "weather?"}, call)
 	if u := m.llm.lastUser(1); strings.Contains(u, "sunny") {
 		t.Errorf("a tool whose stored definition changed still ran: %s", u)
+	}
+}
+
+// A Jenkins on the company network is often plain http. That is allowed only when the administrator says the server is
+// on a private network, and the connection is then made only to a private address, so a token never crosses the internet.
+func TestMCPPlainHTTPOnlyOnAPrivateNetwork(t *testing.T) {
+	m := newMCPHarness(t)
+	m.admin.expect(201, "PUT", "/v1/secrets/JENKINS_TOKEN", map[string]any{"value": "dXNlcjp0b2tlbg=="})
+	req := func(over map[string]any) map[string]any {
+		b := map[string]any{"id": "jenkins", "name": "Jenkins", "kind": "remote", "url": "http://jenkins.qa.example.com:8080/mcp-server/mcp", "auth_header": "Authorization", "auth_scheme": "Basic", "auth_secret": "JENKINS_TOKEN"}
+		for k, v := range over {
+			b[k] = v
+		}
+		return b
+	}
+	m.admin.expect(400, "POST", "/v1/mcp-servers", req(nil)) // not ticked
+	m.admin.expect(201, "POST", "/v1/mcp-servers", req(map[string]any{"allow_private": true}))
+	// The client for such a server refuses a public address, even though plain http was accepted.
+	c := newMCPHTTPClient(true, true, true)
+	if _, err := c.Get("http://93.184.216.34/"); err == nil || !strings.Contains(err.Error(), "public address") {
+		t.Errorf("plain http reached a public address: %v", err)
+	}
+	srv := httptest.NewServer(&weatherMCP{desc: "w"})
+	defer srv.Close()
+	if res, err := c.Get(srv.URL); err != nil {
+		t.Errorf("plain http to a private address was refused: %v", err)
+	} else {
+		res.Body.Close()
 	}
 }
 
