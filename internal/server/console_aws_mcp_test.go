@@ -103,6 +103,7 @@ type mcpHarness struct {
 	llm                   *scriptedLLM
 	mcp                   *fakeMCP
 	admin, admin2, dev, v *browser
+	lastSignInPage        string // where the last sign-in callback sent the browser
 }
 
 func newMCPHarness(t *testing.T) *mcpHarness {

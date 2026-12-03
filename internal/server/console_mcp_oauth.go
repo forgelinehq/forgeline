@@ -140,8 +140,14 @@ func hostOfURL(u string) string {
 // handleMCPOAuthCallback is where the vendor sends the person back. It is bound by the one-use state and the cookie, not
 // by the session (which does not travel on a redirect from another site).
 func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) {
-	back := func(msg string) {
-		http.Redirect(w, r, "/#/connectors?signin="+url.QueryEscape(msg), http.StatusSeeOther)
+	// why is shown on the page, so a person can see what went wrong; it never carries a token (errors from the token
+	// request name the vendor's error code or status only).
+	back := func(msg string, why ...string) {
+		to := "/#/connectors?signin=" + url.QueryEscape(msg)
+		if len(why) > 0 && why[0] != "" {
+			to += "&why=" + url.QueryEscape(truncate(why[0], 200))
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
 	}
 	http.SetCookie(w, &http.Cookie{Name: mcpOAuthCookie, Value: "", Path: mcpOAuthPath, MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	q := r.URL.Query()
@@ -164,14 +170,14 @@ func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) 
 	}
 	code := q.Get("code")
 	if code == "" || len(code) > 2000 || strings.ContainsAny(code, " \r\n") {
-		back("failed")
+		back("failed", "the vendor sent no usable code")
 		return
 	}
 	ctx := r.Context()
 	actor := Principal{Name: f.by}
 	var srv MCPServer
 	if err := s.docs.Get(ctx, kindMCPServer, f.id, &srv); err != nil {
-		back("failed")
+		back("failed", "the server was removed while you were signing in")
 		return
 	}
 	secret := ""
@@ -183,17 +189,17 @@ func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) 
 	tok, err := mcp.Exchange(tctx, s.mcpOAuthHTTP(srv), f.meta, f.clientID, secret, code, f.verifier, f.redirect, time.Now())
 	if err != nil {
 		s.audit(ctx, actor, clientIP(r), "mcp.server.signin", "mcpserver/"+f.id, truncate(err.Error(), 200), false)
-		back("failed")
+		back("failed", err.Error())
 		return
 	}
 	if err := s.saveMCPToken(ctx, actor.Name, f.id, tok); err != nil {
 		s.log.Error("saving an MCP sign-in", "err", err)
-		back("failed")
+		back("failed", "the vendor signed you in but Forgeline could not store the token: "+err.Error())
 		return
 	}
 	conn := mcpConnection{Meta: f.meta, ClientID: f.clientID, By: actor.Name, At: time.Now().UTC()}
 	if err := s.docs.Put(ctx, kindMCPOAuth, f.id, conn); err != nil {
-		back("failed")
+		back("failed", "Forgeline could not save the connection: "+err.Error())
 		return
 	}
 	now := time.Now().UTC()
