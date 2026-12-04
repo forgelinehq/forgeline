@@ -30,6 +30,7 @@ type Connector struct {
 	Docs         string `json:"docs"`
 	Checked      string `json:"checked"`             // the date the address and sign-in were checked against the vendor's documentation; empty if not
 	Untested     bool   `json:"untested,omitempty"`  // offered although nobody has completed it yet; the card says so
+	Scopes       string `json:"scopes,omitempty"` // read-only scopes asked for instead of everything the server advertises
 	NeedsApp     bool   `json:"needs_app,omitempty"` // the vendor has no automatic registration: an administrator gives a client id and a secret
 	Available    bool   `json:"available"`
 }

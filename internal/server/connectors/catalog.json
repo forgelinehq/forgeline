@@ -70,9 +70,10 @@
     "auth": "oauth",
     "docs": "https://docs.slack.dev/ai/slack-mcp-server/",
     "checked": "",
-    "token_help": "Slack needs an app you register at api.slack.com (internal to your workspace is enough). Give its client id and a secret holding its client secret, and add this console's address ending /v1/mcp/oauth/callback as the app's redirect URL.",
+    "token_help": "Slack's MCP server only accepts an app you register (internal to your workspace, or published in the Slack directory) and signs in as the person, with a user token. Steps: 1) create the app at api.slack.com/apps; 2) under OAuth & Permissions add the redirect URL https://<this console's address>/v1/mcp/oauth/callback and these user token scopes: search:read.public, search:read.private, search:read.users, channels:history, groups:history, channels:read, groups:read, users:read (read-only; public and private channels, no direct messages); 3) save the app's client secret under Settings › Secrets; 4) give the client id and that secret here. A Slack workspace administrator may have to approve the app. Slack does not register clients automatically, so Forgeline cannot do these steps for you.",
     "untested": true,
-    "needs_app": true
+    "needs_app": true,
+    "scopes": "search:read.public search:read.private search:read.users channels:history groups:history channels:read groups:read users:read"
   },
   {
     "id": "atlassian",

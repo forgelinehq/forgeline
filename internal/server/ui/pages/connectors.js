@@ -62,6 +62,7 @@ export async function connectorsPage({ query } = {}) {
 
   async function add(c, extra) {
     const body = { id: c.id, name: c.name, kind: c.kind, url: c.url, allow_private: !!c.allow_private, for_assistant: false, oauth: c.auth === 'oauth' };
+    if (c.scopes) body.oauth_scopes = c.scopes;
     if (c.kind === 'builtin') body.builtin = c.builtin;
     else if (c.auth === 'token') Object.assign(body, { auth_header: c.auth_header, auth_scheme: c.auth_scheme || '' });
     return post('/v1/mcp-servers', Object.assign(body, extra));

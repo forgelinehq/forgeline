@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"github.com/forgelinehq/forgeline/internal/mcp"
 	"net/url"
 	"strings"
 	"testing"
@@ -41,12 +42,15 @@ func TestMCPCatalogEntriesAreSound(t *testing.T) {
 		if c.Untested && c.Checked != "" {
 			t.Errorf("%s: marked untested although it has a checked date", c.ID)
 		}
+		if c.Scopes != "" && mcp.ReadScopes(c.Scopes) != c.Scopes {
+			t.Errorf("%s: scopes %q include one that changes things", c.ID, c.Scopes)
+		}
 		if !c.Available {
 			continue
 		}
 		// What the form would send must pass the same checks as a hand-typed server.
 		req := mcpServerRequest{ID: c.ID, Name: c.Name, Kind: c.Kind, Builtin: c.Builtin, URL: c.URL, AllowPrivate: c.AllowPrivate}
-		req.OAuth = c.Auth == "oauth"
+		req.OAuth, req.OAuthScopes = c.Auth == "oauth", c.Scopes
 		if c.Auth == "token" {
 			if (c.AuthHeader == "" && c.Kind != mcpBuiltin) || c.TokenHelp == "" {
 				t.Errorf("%s: a token entry needs the header and help text", c.ID)
