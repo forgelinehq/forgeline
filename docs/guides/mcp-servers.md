@@ -63,10 +63,10 @@ user**. The file system stays read-only, with no extra privileges and the same n
 ### Connectors page
 
 **Settings → Connections → Connectors** shows one card per service in the catalog: GitHub, Linear, PagerDuty, Jenkins,
-Microsoft Learn, Notion, Slack and Atlassian. **Connect** adds the server for you and, for a service with its own sign-in,
+Microsoft Learn, Notion, Slack, Atlassian and Atlassian with an API token (the way scripts connect). **Connect** adds the server for you and, for a service with its own sign-in,
 takes you to its sign-in page and back. A token service asks which secret holds the token; Slack asks for the client id of
 the app you registered and the secret that holds its client secret; Jenkins (built in, below) asks for your Jenkins address and the secret holding `user:api-token`. Connecting
-gives access to nothing: **Manage tools** opens MCP servers, where every tool starts off. **Slack and Atlassian are marked
+gives access to nothing: **Manage tools** opens MCP servers, where every tool starts off. **Slack and both Atlassian cards are marked
 "not yet tested"**: their addresses come from the vendors' pages, but nobody has completed a sign-in with them yet, so they
 may need a fix.
 
