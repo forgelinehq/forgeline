@@ -51,8 +51,8 @@ func TestMCPCatalogEntriesAreSound(t *testing.T) {
 			if (c.AuthHeader == "" && c.Kind != mcpBuiltin) || c.TokenHelp == "" {
 				t.Errorf("%s: a token entry needs the header and help text", c.ID)
 			}
-			m.admin.expect(201, "PUT", "/v1/secrets/CAT_"+strings.ToUpper(c.ID), map[string]any{"value": "tok-0123456789abcdef"})
-			req.AuthSecret, req.AuthHeader, req.AuthScheme = "CAT_"+strings.ToUpper(c.ID), c.AuthHeader, c.AuthScheme
+			m.admin.expect(201, "PUT", "/v1/secrets/CAT_"+strings.ToUpper(strings.ReplaceAll(c.ID, "-", "_")), map[string]any{"value": "tok-0123456789abcdef"})
+			req.AuthSecret, req.AuthHeader, req.AuthScheme = "CAT_"+strings.ToUpper(strings.ReplaceAll(c.ID, "-", "_")), c.AuthHeader, c.AuthScheme
 		}
 		if msg := m.harness.srv.checkMCPServer(context.Background(), req); msg != "" {
 			t.Errorf("%s: the form's request is refused: %s", c.ID, msg)

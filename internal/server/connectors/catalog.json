@@ -87,6 +87,20 @@
     "untested": true
   },
   {
+    "id": "atlassian-token",
+    "name": "Atlassian with an API token",
+    "summary": "Jira and Confluence with your own Atlassian API token instead of the sign-in page, the way scripts and agent frameworks connect.",
+    "kind": "remote",
+    "url": "https://mcp.atlassian.com/v1/mcp",
+    "auth": "token",
+    "auth_header": "Authorization",
+    "auth_scheme": "Basic",
+    "untested": true,
+    "token_help": "Make an API token at id.atlassian.com (Security › API tokens). The secret is your Atlassian email, a colon and the token, encoded as base64 (echo -n 'you@example.com:TOKEN' | base64), saved under Settings › Secrets. An Atlassian organisation administrator must allow API-token sign-in for the Rovo MCP server. A service-account API key goes as Bearer instead of Basic, and Atlassian's pages give https://mcp.atlassian.com/v2/mcp for it: change both under Settings › MCP servers.",
+    "docs": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/configuring-authentication-via-api-token",
+    "checked": ""
+  },
+  {
     "id": "notion",
     "name": "Notion",
     "summary": "Search and read pages and databases.",
