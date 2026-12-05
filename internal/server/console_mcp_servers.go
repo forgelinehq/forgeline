@@ -761,3 +761,57 @@ func (s *Server) extMCPForAssistant(ctx context.Context, name string) bool {
 	}
 	return false
 }
+
+// handleMCPProbe finds out how the server at an address wants to be reached, so the administrator gives an address and
+// nothing else (as in other MCP clients): no sign-in needed, a sign-in page (with or without self-registration), or a
+// token. It sends one request without credentials.
+func (s *Server) handleMCPProbe(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL          string `json:"url"`
+		AllowPrivate bool   `json:"allow_private"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	u, err := url.Parse(strings.TrimSpace(req.URL))
+	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || u.Scheme != "https" && u.Scheme != "http" {
+		writeError(w, http.StatusBadRequest, "url: give the server's address, starting with https://")
+		return
+	}
+	plain := u.Scheme == "http"
+	if plain && !req.AllowPrivate {
+		writeError(w, http.StatusBadRequest, "url: plain http is only for a server on your own network; tick private network, or use https")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), mcpOAuthTimeout)
+	defer cancel()
+	found, err := mcp.ProbeServer(ctx, newMCPHTTPClient(req.AllowPrivate, plain, plain), u.String())
+	if err != nil {
+		s.auditReq(r, "mcp.server.probe", "mcpserver/"+u.Host, truncate(err.Error(), 160), false)
+		writeError(w, http.StatusBadGateway, truncate(err.Error(), 300))
+		return
+	}
+	s.auditReq(r, "mcp.server.probe", "mcpserver/"+u.Host, "found "+found.Auth, true)
+	id, name := mcpIDFromHost(u.Hostname())
+	writeJSON(w, http.StatusOK, map[string]any{"probe": found, "id": id, "name": name})
+}
+
+// mcpIDFromHost suggests an id and a name from a server's host: mcp.atlassian.com gives atlassian.
+func mcpIDFromHost(host string) (string, string) {
+	labels := strings.Split(strings.ToLower(host), ".")
+	if len(labels) > 1 {
+		labels = labels[:len(labels)-1] // the top-level domain
+	}
+	for len(labels) > 1 && (labels[0] == "mcp" || labels[0] == "www" || labels[0] == "api") {
+		labels = labels[1:]
+	}
+	id := strings.Trim(regexp.MustCompile(`[^a-z0-9-]+`).ReplaceAllString(strings.Join(labels, "-"), "-"), "-")
+	if id == "" || id[0] < 'a' || id[0] > 'z' {
+		id = "server-" + id
+	}
+	if len(id) > 30 {
+		id = strings.TrimRight(id[:30], "-")
+	}
+	name := strings.ToUpper(id[:1]) + id[1:]
+	return id, name
+}

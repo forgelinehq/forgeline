@@ -26,7 +26,9 @@ export async function connectorsPage({ query } = {}) {
     const other = servers.filter(s => !mine.has(s.id));
     mount(el,
       pageHeader('Connectors', 'Connect the services your team works in, so agents and the assistant can work in them. Connecting gives access to nothing by itself: you turn on each tool afterwards, the ones that change things too, and whatever you turn on they can use.',
-        h('a', { class: 'btn-secondary', href: '#/mcp-servers', id: 'connectors-advanced' }, icon('plug', 'size-4'), 'MCP servers (any server, advanced)')),
+        h('div', { class: 'flex flex-wrap gap-2' },
+          h('button', { class: 'btn-primary', type: 'button', id: 'connectors-by-address', onclick: addByAddress }, icon('plus', 'size-4'), 'Add by address'),
+          h('a', { class: 'btn-secondary', href: '#/mcp-servers', id: 'connectors-advanced' }, icon('plug', 'size-4'), 'MCP servers (advanced)'))),
       result ? notice(result[0], result[1] + (query?.why ? ' Reason: ' + query.why : '')) : null,
       h('div', { class: 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3', id: 'connector-list' }, catalog.map(c => card(c, by.get(c.id)))),
       other.length ? h('p', { class: 'muted mt-4 text-sm' }, `${other.length} more server${other.length === 1 ? '' : 's'} you added by hand ${other.length === 1 ? 'is' : 'are'} under `, h('a', { class: 'underline', href: '#/mcp-servers' }, 'MCP servers'), '.') : null);
@@ -100,6 +102,64 @@ export async function connectorsPage({ query } = {}) {
         c.needs_app ? field('Client id', appId) : null,
         c.auth === 'token' || c.needs_app ? field(c.needs_app ? 'Client secret (from Secrets, optional)' : c.kind === 'builtin' ? 'Login (from Secrets): user:api-token' : 'Token (from Secrets)', secret, secrets.length ? 'Add it first under Settings › Secrets if it is not listed.' : 'No secrets yet: add one under Settings › Secrets first.') : null,
         err, h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'), go));
+    });
+  }
+
+  // Any remote MCP server: give its address and Forgeline finds out how it signs in, as other MCP clients do.
+  function addByAddress() {
+    modal('Add a server by its address', (close) => {
+      const url = h('input', { id: 'address-url', class: 'input', placeholder: 'https://mcp.example.com/mcp', autofocus: true });
+      const priv = h('input', { id: 'address-private', type: 'checkbox', class: 'size-4' });
+      const out = h('div', { class: 'space-y-3' });
+      const checkBtn = h('button', { class: 'btn-primary', type: 'button', id: 'address-check', onclick: () => check() }, 'Check the address');
+      async function check() {
+        mount(out, spinner());
+        let r;
+        try { r = await post('/v1/mcp/probe', { url: url.value.trim(), allow_private: priv.checked }); } catch (e) { mount(out, errorBox(e.message)); return; }
+        const p = r.probe;
+        const name = h('input', { id: 'address-name', class: 'input', value: r.name });
+        const secret = h('select', { id: 'address-secret', class: 'input' }, [h('option', { value: '' }, 'Choose a secret')].concat(secrets.map(n => h('option', { value: n }, n))));
+        const appId = h('input', { id: 'address-client', class: 'input', placeholder: 'Client id of your app' });
+        const err = h('div', {});
+        const what = p.auth === 'none' ? 'This server needs no sign-in.'
+          : p.auth === 'oauth' ? 'This server signs people in at ' + p.authorization + '.' + (p.registration === 'automatic' ? ' Forgeline registers itself there; nothing else is needed.' : ' It does not register apps itself: create an app with the vendor and give its client id below.')
+          : 'This server wants a ' + p.scheme + ' credential and has no sign-in page.';
+        const go = h('button', { class: 'btn-primary', type: 'button', id: 'address-add', onclick: async () => {
+          const body = { name: name.value.trim() || r.name, kind: 'remote', url: url.value.trim(), allow_private: priv.checked, for_assistant: false, oauth: p.auth === 'oauth' };
+          if (p.auth === 'token') {
+            if (!secret.value) { mount(err, errorBox('Choose the secret that holds the credential.')); return; }
+            Object.assign(body, { auth_header: 'Authorization', auth_scheme: p.scheme === 'Basic' ? 'Basic' : 'Bearer', auth_secret: secret.value });
+          }
+          if (p.auth === 'oauth' && p.registration === 'client_id') {
+            if (!appId.value.trim()) { mount(err, errorBox('Give the app\'s client id.')); return; }
+            body.oauth_client_id = appId.value.trim();
+            if (secret.value) body.oauth_client_secret = secret.value;
+          }
+          try {
+            const taken = new Set((await get('/v1/mcp-servers')).servers.map(x => x.id));
+            let id = r.id; for (let n = 2; taken.has(id); n++) id = r.id.slice(0, 26) + '-' + n;
+            body.id = id;
+            await post('/v1/mcp-servers', body);
+            close();
+            if (p.auth === 'oauth') { const st = await post('/v1/mcp-servers/' + encodeURIComponent(id) + '/oauth/start', {}); location.assign(st.url); return; }
+            await post('/v1/mcp-servers/' + encodeURIComponent(id) + '/discover').catch(() => {});
+            toast('Added. Turn on the tools you want next.', 'ok');
+            location.hash = '#/mcp-servers';
+          } catch (e) { mount(err, errorBox(e.message)); }
+        } }, p.auth === 'oauth' ? 'Add and sign in' : 'Add');
+        mount(out, notice('info', what), p.note ? notice('warn', p.note) : null,
+          field('Name', name),
+          p.auth === 'oauth' && p.registration === 'client_id' ? field('Client id', appId) : null,
+          p.auth === 'token' || p.auth === 'oauth' && p.registration === 'client_id'
+            ? field(p.auth === 'token' ? (p.scheme === 'Basic' ? 'Credential (from Secrets): base64 of user:token' : 'Token (from Secrets)') : 'Client secret (from Secrets, optional)', secret,
+              secrets.length ? 'Add it first under Settings › Secrets if it is not listed.' : 'No secrets yet: add one under Settings › Secrets first.') : null,
+          err, h('div', { class: 'flex justify-end' }, go));
+      }
+      return h('div', { class: 'space-y-4' },
+        field('Server address', url, 'The address of its MCP endpoint, usually ending in /mcp.'),
+        h('label', { class: 'flex items-center gap-2 text-sm' }, priv, 'This server is on my own network (plain http is allowed there)'),
+        h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'), checkBtn),
+        out);
     });
   }
 

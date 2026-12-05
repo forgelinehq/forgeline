@@ -114,6 +114,9 @@ func (s *Server) handleMCPOAuthStart(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	scope := srv.OAuthScopes
+	if scope == "" && meta.ChallengeScope != "" {
+		scope = meta.ChallengeScope // the server named what it wants when it refused the first request; clients prefer that
+	}
 	if scope == "" {
 		scope = meta.Scopes // everything the server advertises, as MCP clients do: the administrator decides what is turned on
 	}

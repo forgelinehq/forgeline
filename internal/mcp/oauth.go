@@ -29,8 +29,9 @@ type OAuthMeta struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	RegistrationEndpoint  string `json:"registration_endpoint,omitempty"`
-	Resource              string `json:"resource"`         // what the token is for (the MCP server's canonical address)
-	Scopes                string `json:"scopes,omitempty"` // space separated, from the server's metadata
+	Resource              string `json:"resource"`                  // what the token is for (the MCP server's canonical address)
+	Scopes                string `json:"scopes,omitempty"`          // space separated, from the server's metadata
+	ChallengeScope        string `json:"challenge_scope,omitempty"` // the scope the server named when it refused the first request
 }
 
 // Token is a signed-in session with a server.
@@ -102,7 +103,7 @@ func Discover(ctx context.Context, hc *http.Client, serverURL string) (OAuthMeta
 		return m, errors.New("the server's address must be https")
 	}
 	// The server says where its metadata is when it refuses an unsigned request; otherwise use the standard place.
-	prmURL := ""
+	prmURL, challengeScope := "", ""
 	if req, err := http.NewRequestWithContext(ctx, http.MethodPost, serverURL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"forgeline","version":"1"}}}`)); err == nil {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
@@ -111,6 +112,7 @@ func Discover(ctx context.Context, hc *http.Client, serverURL string) (OAuthMeta
 			res.Body.Close()
 			if res.StatusCode == http.StatusUnauthorized {
 				prmURL = paramOf(res.Header.Get("WWW-Authenticate"), "resource_metadata")
+				challengeScope = paramOf(res.Header.Get("WWW-Authenticate"), "scope")
 			}
 		}
 	}
@@ -144,6 +146,7 @@ func Discover(ctx context.Context, hc *http.Client, serverURL string) (OAuthMeta
 		m.Resource = serverURL
 	}
 	m.Scopes = strings.Join(prm.Scopes, " ")
+	m.ChallengeScope = challengeScope
 	var as struct {
 		OAuthMeta
 		Methods []string `json:"code_challenge_methods_supported"`

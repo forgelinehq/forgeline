@@ -89,6 +89,19 @@ Atlassian can be added but are marked not yet tested. Each entry's address was c
 vendor's own documentation on the date in the catalog; change the address in the form if yours differs (PagerDuty's EU
 accounts, your Jenkins).
 
+### Add by address
+
+On **Settings › Connectors**, **Add by address** takes only the server's address (the MCP endpoint, usually ending in `/mcp`).
+Forgeline sends one request without credentials, as other MCP clients do, and tells you what it found:
+
+- **No sign-in needed**: it adds the server.
+- **A sign-in page**: it registers itself with the vendor where the vendor allows (Atlassian, Notion and Linear do) and sends
+  you to sign in. Where it does not (Slack, GitHub, PagerDuty), it asks for the client id of an app you made, and the client
+  secret from Secrets if the vendor gives one.
+- **A token or header**: it says whether the server wants a Bearer or a Basic credential and asks which secret holds it.
+
+Tick *This server is on my own network* for a plain-http address. Nothing is added until you press the button.
+
 ### Signing in with OAuth
 
 Some servers (Notion, Atlassian, Slack) have no token to paste: you sign in on the vendor's own page. Choose **Sign in with
