@@ -37,12 +37,9 @@ Every tool starts off, and a tool that changes things can never be turned on.
    again). A local one is a fresh container per call, with no network unless you grant it (all of it, or only named
    hosts) and secrets from the vault as environment variables.
 2. **Read its tools** shows what it offers. Every tool starts off.
-3. The administrator turns tools on:
-   - A tool its server marks read-only can be turned on.
-   - Many servers do not mark their tools at all. If you have checked that such a tool only reads, turning it on asks you
-     to confirm, and the tool shows **marked by** you here and in the audit log.
-   - A tool its server says changes things (`readOnlyHint: false`) or is destructive can never be turned on, because it
-     would bypass approvals.
+3. The administrator turns tools on, any of them. Each shows what its server says about it: **reads only**, **changes
+   things** or **can delete**. Whatever you turn on, agents and the assistant can use; there is no second approval. The
+   audit log records who turned each tool on and marks every call to one that can change things.
 4. A turned-on tool is named `mcp_<server>_<tool>`. Agents get it only when you add it to their tools.
 5. Arguments are checked against the tool's own schema before the call. Every call is in the audit log, and what the tool
    returns is shown to the model as untrusted data.
@@ -67,7 +64,7 @@ Microsoft Learn, Notion, Slack, Atlassian and Atlassian with an API token (the w
 takes you to its sign-in page and back. A token service asks which secret holds the token; Slack asks for the client id of
 the app you registered and the secret that holds its client secret (Slack's MCP server accepts only an app internal to your workspace or
 published in its directory, signs in as the person, and needs the redirect URL `https://<console>/v1/mcp/oauth/callback` on the
-app; Forgeline asks for read-only user scopes: search, channel history, channel and user lists, no direct messages); Jenkins (built in, below) asks for your Jenkins address and the secret holding `user:api-token`. Connecting
+app; Forgeline asks for search, channel history, channel and user lists, and `chat:write` to post messages; no direct messages); Jenkins (built in, below) asks for your Jenkins address and the secret holding `user:api-token`. Connecting
 gives access to nothing: **Manage tools** opens MCP servers, where every tool starts off. **Slack and both Atlassian cards are marked
 "not yet tested"**: their addresses come from the vendors' pages, but nobody has completed a sign-in with them yet, so they
 may need a fix.
@@ -153,7 +150,7 @@ At most 30 servers, and the first 200 tools of a server are kept.
 {: .warning }
 **Checked against real servers on 2026-11-13** ([test note](../testing/2026-11-13-mcp-servers.md)): two public remote
 servers and real local servers in containers, with a real model, on the maintainer's Raspberry Pi. Servers that do not
-mark their tools read-only (DeepWiki, for example) cannot have a tool turned on without your own check.
+mark their tools read-only (DeepWiki, for example) can have a tool turned on like any other.
 
 {: .warning }
 **Command servers (npx, uvx) checked on 2026-12-02** ([test note](../testing/2026-12-02-stdio-mcp-servers.md)): a real
@@ -164,7 +161,7 @@ form in a browser and the host runner with a real program.
 
 | Symptom | Likely cause |
 | --- | --- |
-| A tool cannot be turned on | Its server says it changes things or is destructive, or it carries no read-only mark and you have not confirmed that it only reads. |
+| A tool cannot be turned on | Its name has characters Forgeline does not pass on, or its arguments use JSON Schema Forgeline cannot check (an unknown type). What a tool does is never the reason. |
 | A tool turned itself off | The server's description or arguments changed; read its tools again. |
 | All tools are off after an edit | Changing a server's address, image or command turns all its tools off. |
 | A command server says it needs an exact version | Write `name@1.2.3` for npx or `name==1.2.3` for uvx. |

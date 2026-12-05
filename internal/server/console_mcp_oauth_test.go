@@ -126,8 +126,8 @@ func (m *mcpHarness) signIn(v *oauthVendor, id string, mutate func(state string,
 		q.Get("resource") != v.srv.URL+"/mcp" || q.Get("client_id") != "forgeline-client" {
 		m.t.Fatalf("the sign-in address is wrong: %s", out.URL)
 	}
-	// Nobody chose scopes, so only the ones that do not change anything are asked for.
-	if got := q.Get("scope"); got != "read:items offline_access" {
+	// Nobody chose scopes, so everything the server advertises is asked for.
+	if got := q.Get("scope"); got != "read:items write:items offline_access" {
 		m.t.Fatalf("scope asked for: %q", got)
 	}
 	v.mu.Lock()

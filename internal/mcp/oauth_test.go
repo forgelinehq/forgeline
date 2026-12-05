@@ -157,20 +157,3 @@ func TestOAuthDiscoverRefusesWhatIsNotSafe(t *testing.T) {
 		t.Fatal("a server with no sign-in metadata was accepted")
 	}
 }
-
-func TestReadScopesDropsEverythingThatChangesThings(t *testing.T) {
-	atlassian := "read:me read:account offline_access email read:jira:agent-interface write:jira:agent-interface search:jira:agent-interface " +
-		"delete:jira:agent-interface manage:jira:agent-interface read:confluence:agent-interface write:confluence:agent-interface search:rovo:agent-interface " +
-		"read:all:twg write:all:twg read:bitbucket:agent-interface write:bitbucket:agent-interface"
-	want := "read:me read:account offline_access email read:jira:agent-interface search:jira:agent-interface read:confluence:agent-interface search:rovo:agent-interface read:all:twg read:bitbucket:agent-interface"
-	if got := ReadScopes(atlassian); got != want {
-		t.Errorf("got  %q\nwant %q", got, want)
-	}
-	// Other vendors' spellings.
-	if got := ReadScopes("channels:read chat:write files:write groups:history admin.users:read users:read.email"); got != "channels:read groups:history users:read.email" {
-		t.Errorf("slack-like: %q", got)
-	}
-	if got := ReadScopes(""); got != "" {
-		t.Errorf("empty: %q", got)
-	}
-}

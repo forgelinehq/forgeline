@@ -115,7 +115,7 @@ func (s *Server) handleMCPOAuthStart(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := srv.OAuthScopes
 	if scope == "" {
-		scope = mcp.ReadScopes(meta.Scopes) // never the write scopes a server advertises: nothing that changes things is on (note 060)
+		scope = meta.Scopes // everything the server advertises, as MCP clients do: the administrator decides what is turned on
 	}
 	verifier, challenge := mcp.PKCE()
 	state, binding := randHex(24), randHex(24)

@@ -1,5 +1,5 @@
 // Settings › MCP servers (design note 042): remote servers over HTTPS, local ones as containers, and stdio servers run from a command (note 060). Tools are discovered,
-// start off, and are turned on one by one; only read-only tools can be. A tool whose definition changes after it was
+// start off, and are turned on one by one, any of them. A tool whose definition changes after it was
 // turned on is off again, with the reason shown.
 import { h, icon, mount, pageHeader, spinner, errorBox, notice, toast, modal, field, emptyState, relTime, confirmDialog } from '../lib/dom.js';
 import { get, post, put, del } from '../lib/api.js';
@@ -15,7 +15,7 @@ export async function mcpServersPage() {
       [list, secrets] = await Promise.all([get('/v1/mcp-servers').then(r => r.servers), get('/v1/secrets').then(r => (r.secrets || []).map(s => s.name)).catch(() => [])]);
       catalog = await get('/v1/mcp-catalog').then(r => r.connectors).catch(() => []);
     } catch (e) { mount(el, pageHeader('MCP servers', ''), errorBox(e.message)); return; }
-    mount(el, pageHeader('MCP servers', 'Connections that give agents and the assistant more tools. A tool is off until you turn it on, and only tools that only read can be turned on.',
+    mount(el, pageHeader('MCP servers', 'Connections that give agents and the assistant more tools. A tool is off until you turn it on; whatever you turn on, agents and the assistant can use.',
       h('button', { class: 'btn-primary', type: 'button', id: 'mcp-add', onclick: () => form(null) }, icon('plus', 'size-4'), 'Add MCP server')),
       list.length ? h('div', { class: 'space-y-4', id: 'mcp-list' }, list.map(card))
         : emptyState('plug', 'No MCP servers yet', 'Add a remote server by its HTTPS address, a command such as npx or uvx, or a container image. Agents get its tools only when you add them to an agent.'));
@@ -48,7 +48,7 @@ export async function mcpServersPage() {
   }
 
   function tool(s, t) {
-    const can = !t.problem || t.problem.startsWith('its definition changed') || t.markable;
+    const can = !t.problem || t.problem.startsWith('its definition changed');
     const cb = h('input', { type: 'checkbox', class: 'mt-1 size-4', checked: !!t.enabled, disabled: !can && !t.enabled, 'aria-label': 'Turn on ' + t.name,
       onchange: () => setTools(s, t, cb) });
     return h('li', { class: 'flex items-start gap-3 px-5 py-3', 'data-tool': t.name },
@@ -56,9 +56,8 @@ export async function mcpServersPage() {
       h('div', { class: 'min-w-0 flex-1' },
         h('div', { class: 'flex flex-wrap items-center gap-2' }, h('code', { class: 'text-sm font-medium' }, t.name),
           t.read_only ? h('span', { class: 'pill-ok' }, 'reads only')
-            : t.marked_read_only_by ? h('span', { class: 'pill-ok' }, 'reads only, marked by ' + t.marked_read_only_by)
-            : t.destructive ? h('span', { class: 'pill-bad' }, 'destructive')
-            : t.writes ? h('span', { class: 'pill-bad' }, 'changes things') : h('span', { class: 'pill-wait' }, 'not marked by its server'),
+            : t.destructive ? h('span', { class: 'pill-bad' }, 'can delete')
+            : t.writes ? h('span', { class: 'pill-bad' }, 'changes things') : h('span', { class: 'pill-wait' }, 'may change things'),
           t.enabled ? h('span', { class: 'muted text-xs' }, 'agents use it as ' + toolName(s.id, t.name)) : null),
         h('p', { class: 'muted mt-0.5 text-sm' }, t.description || 'No description.'),
         t.problem ? h('p', { class: 'mt-1 text-xs text-amber-700 dark:text-amber-400' }, t.problem) : null));
@@ -66,15 +65,9 @@ export async function mcpServersPage() {
 
   async function setTools(s, tool, cb) {
     const on = cb.checked;
-    // A tool its server does not call read-only is turned on only when the administrator says they checked it.
-    if (on && !tool.read_only && tool.markable && !await confirmDialog({ title: 'Mark ' + tool.name + ' read-only?',
-      body: 'Its server does not say this tool only reads. Turn it on only if you have checked that it changes nothing: ' +
-        'a tool that changes things would bypass approvals. You are named as the one who marked it, in the audit log and on this page. ' +
-        'If the server changes the tool, it turns off again.', confirmLabel: 'It only reads: turn it on' })) { cb.checked = false; return; }
     const others = s.tools.filter(t => t.enabled && t.name !== tool.name);
     const enabled = others.map(t => t.name).concat(on ? [tool.name] : []);
-    const readOnly = others.filter(t => t.marked_read_only_by).map(t => t.name).concat(on && !tool.read_only ? [tool.name] : []);
-    try { await put('/v1/mcp-servers/' + encodeURIComponent(s.id) + '/tools', { enabled, read_only: readOnly }); toast(on ? 'Turned on' : 'Turned off', 'ok'); } catch (e) { toast(e.message, 'error'); }
+    try { await put('/v1/mcp-servers/' + encodeURIComponent(s.id) + '/tools', { enabled }); toast(on ? 'Turned on' : 'Turned off', 'ok'); } catch (e) { toast(e.message, 'error'); }
     load();
   }
 

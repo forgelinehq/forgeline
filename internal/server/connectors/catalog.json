@@ -15,7 +15,7 @@
   {
     "id": "linear",
     "name": "Linear",
-    "summary": "Issues, projects and cycles. The read-only address never offers a tool that changes things.",
+    "summary": "Issues, projects and cycles. ",
     "kind": "remote",
     "url": "https://mcp.linear.app/mcp/readonly",
     "auth": "token",
@@ -73,7 +73,7 @@
     "token_help": "Slack's MCP server only accepts an app you register (internal to your workspace, or published in the Slack directory) and signs in as the person, with a user token. Steps: 1) create the app at api.slack.com/apps; 2) under OAuth & Permissions add the redirect URL https://<this console's address>/v1/mcp/oauth/callback and these user token scopes: search:read.public, search:read.private, search:read.users, channels:history, groups:history, channels:read, groups:read, users:read (read-only; public and private channels, no direct messages); 3) save the app's client secret under Settings › Secrets; 4) give the client id and that secret here. A Slack workspace administrator may have to approve the app. Slack does not register clients automatically, so Forgeline cannot do these steps for you.",
     "untested": true,
     "needs_app": true,
-    "scopes": "search:read.public search:read.private search:read.users channels:history groups:history channels:read groups:read users:read"
+    "scopes": "search:read.public search:read.private search:read.users channels:history groups:history channels:read groups:read users:read chat:write"
   },
   {
     "id": "atlassian",

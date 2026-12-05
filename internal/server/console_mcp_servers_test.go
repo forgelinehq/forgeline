@@ -105,9 +105,8 @@ func TestMCPServersRemoteDiscoverApproveAndUse(t *testing.T) {
 	if ws.authSeen[0] != "Bearer tok-0123456789abcdef" {
 		t.Errorf("the token was not sent: %q", ws.authSeen[0])
 	}
-	if msg := string(m.admin.expect(400, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"set_alert"}})); !strings.Contains(msg, "not marked read-only") {
-		t.Errorf("a write tool was turned on: %s", msg)
-	}
+	// A tool its server does not call read-only can be turned on too: what an administrator allows, agents may use.
+	m.admin.expect(200, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"set_alert"}})
 	tool := "mcp_weather_get_weather"
 	newAgentWith := func(want int) {
 		m.admin.expect(want, "POST", "/v1/ai/agents", agentBody("Forecaster", nil, []string{tool}, "T0"))
@@ -201,23 +200,17 @@ func TestMCPServersWhoMayCall(t *testing.T) {
 	var got MCPServer
 	json.Unmarshal(m.admin.expect(200, "POST", "/v1/mcp-servers/weather/discover", nil), &got)
 	for _, tl := range got.Tools {
-		if tl.Name == "wipe" && (tl.ReadOnly || tl.Problem == "") {
+		if tl.Name == "wipe" && tl.ReadOnly {
 			t.Errorf("a destructive tool counts as read-only: %+v", tl)
 		}
-	}
-	for _, tl := range got.Tools {
-		if tl.Name == "post_note" && (tl.ReadOnly || tl.Markable || !tl.Writes || !strings.Contains(tl.Problem, "says it changes things")) {
-			t.Errorf("a tool its server says writes = %+v", tl)
-		}
-		if tl.Name == "set_alert" && !tl.Markable {
-			t.Errorf("a tool its server says nothing about should be markable: %+v", tl)
+		if tl.Problem != "" {
+			t.Errorf("a tool that changes things is refused: %+v", tl)
 		}
 	}
-	if msg := string(m.admin.expect(400, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"post_note"}, "read_only": []string{"post_note"}})); !strings.Contains(msg, "says it changes things") {
-		t.Errorf("a tool its server says writes was marked read-only: %s", msg)
-	}
-	if msg := string(m.admin.expect(400, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"wipe"}, "read_only": []string{"wipe"}})); !strings.Contains(msg, "destructive") {
-		t.Errorf("a destructive tool was turned on: %s", msg)
+	// Turning on tools that write and that are destructive works, and the log says so.
+	m.admin.expect(200, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"post_note", "wipe", "set_alert"}})
+	if a := string(m.admin.expect(200, "GET", "/v1/audit?action=mcp.server.tools", nil)); !strings.Contains(a, "these can change things: ") || !strings.Contains(a, "wipe") {
+		t.Errorf("turning on tools that change things is not audited as such: %s", a)
 	}
 	m.admin.expect(200, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"get_weather"}})
 	tool := "mcp_weather_get_weather"
@@ -252,22 +245,6 @@ func TestMCPServersWhoMayCall(t *testing.T) {
 	m.run(m.dev, map[string]any{"message": "weather?"}, call)
 	if u := m.llm.lastUser(1); !strings.Contains(u, "sunny") {
 		t.Fatalf("a developer could not use it: %s", u)
-	}
-
-	// A destructive tool marked read-only and turned on in storage, behind Forgeline's back, is still not offered.
-	var st0 MCPServer
-	m.harness.srv.docs.Get(t.Context(), kindMCPServer, "weather", &st0)
-	for i, tl := range st0.Tools {
-		if tl.Name == "wipe" || tl.Name == "post_note" {
-			st0.Tools[i].MarkedReadOnly, st0.Tools[i].Enabled = "ada", true
-			st0.Tools[i].Pinned = st0.Tools[i].defHash()
-		}
-	}
-	m.harness.srv.docs.Put(t.Context(), kindMCPServer, "weather", st0)
-	for _, n := range m.harness.srv.extMCPToolNames(t.Context()) {
-		if n == "mcp_weather_wipe" || n == "mcp_weather_post_note" {
-			t.Errorf("%s, which its server says writes, is offered with a mark", n)
-		}
 	}
 
 	// The stored definition is changed behind Forgeline's back: the pin no longer matches, so the tool is not offered.
@@ -451,11 +428,11 @@ func TestMCPServersLocalRunsAsContainer(t *testing.T) {
 	}
 }
 
-// A tool its server does not mark read-only can be turned on only when an administrator marks it read-only; the mark
-// is named, audited, pinned with the definition and dropped when the definition changes.
-func TestMCPServersAdminMarksReadOnly(t *testing.T) {
+// An administrator may turn on any tool, one that writes or deletes included; the log says so, and a changed definition
+// turns the tool off again.
+func TestMCPServersAdminMayTurnOnAnyTool(t *testing.T) {
 	m := newMCPHarness(t)
-	ws := &weatherMCP{desc: "Weather for a city"}
+	ws := &weatherMCP{desc: "Weather for a city", destructive: true}
 	srv := httptest.NewServer(ws)
 	defer srv.Close()
 	m.admin.expect(201, "POST", "/v1/mcp-servers", map[string]any{"id": "weather", "name": "Weather", "kind": "remote", "url": srv.URL + "/mcp", "for_assistant": true})
@@ -470,61 +447,32 @@ func TestMCPServersAdminMarksReadOnly(t *testing.T) {
 		t.Fatalf("no tool %s in %+v", name, got.Tools)
 		return MCPServerTool{}
 	}
-	if st := find("set_alert"); !st.Markable || st.ReadOnly || !strings.Contains(st.Problem, "mark it read-only yourself") {
-		t.Fatalf("set_alert = %+v", st)
-	}
-	tools := func(want int, body map[string]any) string {
-		t.Helper()
-		raw := m.admin.expect(want, "PUT", "/v1/mcp-servers/weather/tools", body)
-		if want == 200 {
-			got = MCPServer{}
-			json.Unmarshal(raw, &got)
+	for _, n := range []string{"set_alert", "post_note", "wipe"} {
+		if st := find(n); st.ReadOnly || st.Problem != "" || st.Enabled {
+			t.Fatalf("%s = %+v: it should be off, not read-only, and with nothing in the way", n, st)
 		}
-		return string(raw)
 	}
-	tools(400, map[string]any{"enabled": []string{"set_alert"}})                                       // not marked
-	tools(400, map[string]any{"enabled": []string{"get_weather"}, "read_only": []string{"set_alert"}}) // marked but not turned on
-	m.dev.expect(403, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"set_alert"}, "read_only": []string{"set_alert"}})
-	tools(200, map[string]any{"enabled": []string{"set_alert"}, "read_only": []string{"set_alert"}})
-	if st := find("set_alert"); !st.Enabled || st.MarkedReadOnly != "ada" || st.Problem != "" {
-		t.Fatalf("after marking: %+v", st)
-	}
-	if a := string(m.admin.expect(200, "GET", "/v1/audit?action=mcp.server.tools", nil)); !strings.Contains(a, "marked read-only by an administrator: set_alert") {
-		t.Errorf("the mark is not audited: %s", a)
-	}
+	m.dev.expect(403, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"set_alert"}})
+	json.Unmarshal(m.admin.expect(200, "PUT", "/v1/mcp-servers/weather/tools", map[string]any{"enabled": []string{"set_alert", "post_note", "wipe"}}), &got)
 	names := func() string { return strings.Join(m.harness.srv.extMCPToolNames(t.Context()), ",") }
-	if names() != "mcp_weather_set_alert" {
-		t.Fatalf("offered = %s", names())
+	if got := names(); !strings.Contains(got, "mcp_weather_set_alert") || !strings.Contains(got, "mcp_weather_post_note") || !strings.Contains(got, "mcp_weather_wipe") {
+		t.Fatalf("offered = %s", got)
 	}
-	// Read again, unchanged: still on and still marked.
-	got = MCPServer{}
-	json.Unmarshal(m.admin.expect(200, "POST", "/v1/mcp-servers/weather/discover", nil), &got)
-	if st := find("set_alert"); !st.Enabled || st.MarkedReadOnly != "ada" {
-		t.Fatalf("an unchanged marked tool lost its mark: %+v", st)
+	// A call to a tool that changes things is marked so in the log.
+	m.run(m.dev, map[string]any{"message": "alert"}, lookupReply("mcp_weather_set_alert", map[string]any{}))
+	if a := string(m.admin.expect(200, "GET", "/v1/audit?action=mcp.tool.call", nil)); !strings.Contains(a, "a tool that can change things") {
+		t.Errorf("a call to a tool that changes things is not marked: %s", a)
 	}
-	// The server changes the marked tool: off, the mark gone, and it can be looked at and marked again.
+	// The server changes the tool: off until an administrator looks at it again.
 	ws.mu.Lock()
 	ws.desc = "Weather for a city, and it now also deletes alerts"
 	ws.mu.Unlock()
 	got = MCPServer{}
 	json.Unmarshal(m.admin.expect(200, "POST", "/v1/mcp-servers/weather/discover", nil), &got)
-	if st := find("set_alert"); st.Enabled || st.MarkedReadOnly != "" || !st.Markable || !strings.Contains(st.Problem, "definition changed") {
-		t.Fatalf("a changed marked tool = %+v", st)
+	if st := find("set_alert"); st.Enabled || !strings.Contains(st.Problem, "definition changed") {
+		t.Fatalf("a changed tool = %+v", st)
 	}
-	if names() != "" {
-		t.Fatalf("a changed marked tool is offered: %s", names())
-	}
-	tools(200, map[string]any{"enabled": []string{"set_alert"}, "read_only": []string{"set_alert"}})
-	// Saving the list again without the mark turns it off rather than keeping an unmarked tool on.
-	tools(400, map[string]any{"enabled": []string{"set_alert"}})
-	// The stored mark is removed behind Forgeline's back: the tool is not offered.
-	var stored MCPServer
-	m.harness.srv.docs.Get(t.Context(), kindMCPServer, "weather", &stored)
-	for i := range stored.Tools {
-		stored.Tools[i].MarkedReadOnly = ""
-	}
-	m.harness.srv.docs.Put(t.Context(), kindMCPServer, "weather", stored)
-	if names() != "" {
-		t.Errorf("a tool without its mark is offered: %s", names())
+	if strings.Contains(names(), "set_alert") {
+		t.Fatalf("a changed tool is offered: %s", names())
 	}
 }
