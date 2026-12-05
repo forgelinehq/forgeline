@@ -31,7 +31,7 @@ export async function mcpServersPage() {
           h('p', { class: 'muted mt-0.5 break-all font-mono text-xs' }, where),
           h('p', { class: 'muted mt-1 text-xs' }, [
             s.discovered_at ? `Tools read ${relTime(s.discovered_at)}${s.protocol ? ' (' + (s.protocol === 'stdio' ? (s.kind === 'stdio' ? 'command' : 'container') : s.protocol === 'built-in' ? 'built in' : 'MCP ' + s.protocol) + ')' : ''}` : 'Tools not read yet',
-            `${on} of ${s.tools.length} on`, s.for_assistant ? 'offered to the assistant' : 'agents only',
+            `${on} of ${s.tools.length} on`,
             s.auth_secret ? (s.kind === 'builtin' ? 'login from secret ' : 'token from secret ') + s.auth_secret : null, s.oauth ? (s.signed_in_at ? 'signed in ' + relTime(s.signed_in_at) : 'not signed in yet') : null, s.allow_private ? 'may reach a private network' : null,
             s.run_as_image_user ? "runs as the image's own user" : null, s.allow_scripts ? 'npm install scripts allowed' : null,
           ].filter(Boolean).join(' · '))),
@@ -135,7 +135,6 @@ export async function mcpServersPage() {
       const scripts = h('input', { id: 'mcp-scripts', type: 'checkbox', class: 'size-4', checked: !!s?.allow_scripts });
       const imgUser = h('input', { id: 'mcp-image-user', type: 'checkbox', class: 'size-4', checked: !!s?.run_as_image_user });
       const envs = h('textarea', { id: 'mcp-env', class: 'input font-mono text-xs', rows: '2', placeholder: 'API_KEY=NAME_OF_A_SECRET' }, Object.entries(s?.secrets || {}).map(([k, n]) => k + '=' + n).join('\n'));
-      const asst = h('input', { id: 'mcp-assistant', type: 'checkbox', class: 'size-4', checked: !!s?.for_assistant });
       const err = h('div', {});
       const tokenBox = h('div', { class: 'grid grid-cols-3 gap-2' }, field('Token (from Secrets)', secret), field('Header', header), field('Scheme', scheme));
       const oauthBox = h('div', { class: 'space-y-3' }, h('div', { class: 'grid grid-cols-2 gap-2' }, field('Client id', oClient, 'Most servers register Forgeline by themselves'), field('Client secret', oSecret)), field('Scopes', oScopes),
@@ -180,7 +179,7 @@ export async function mcpServersPage() {
       const save = h('button', { class: 'btn-primary', type: 'button', id: 'mcp-save', onclick: async () => {
         const secretsMap = {};
         for (const line of envs.value.split('\n')) { const i = line.indexOf('='); if (i > 0) secretsMap[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
-        const body = { id: id.value.trim(), name: name.value.trim(), kind, for_assistant: asst.checked };
+        const body = { id: id.value.trim(), name: name.value.trim(), kind };
         if (kind === 'remote') {
           const oauth = how.value === 'oauth';
           Object.assign(body, { url: url.value.trim(), auth_secret: oauth ? '' : secret.value, auth_header: !oauth && secret.value ? header.value.trim() : '', auth_scheme: !oauth && secret.value ? scheme.value.trim() : '', allow_private: priv.checked,
@@ -198,7 +197,6 @@ export async function mcpServersPage() {
       } }, s ? 'Save' : 'Add');
       return h('div', { class: 'space-y-4' }, catalogBox, kindBtns, h('div', { class: 'grid grid-cols-2 gap-2' }, field('Id', id, 'Used in tool names'), field('Name', name)),
         remoteBox, localBox, stdioBox, shareBox,
-        h('label', { class: 'flex items-center gap-2 text-sm', for: 'mcp-assistant' }, asst, 'Offer its turned-on tools to the assistant (agents get them only when you add them)'),
         notice('info', 'What a tool returns is treated as data, never as instructions. Every call is in the audit log.'), err,
         h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'), save));
     }, { wide: true });

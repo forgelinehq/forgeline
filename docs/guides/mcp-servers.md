@@ -29,7 +29,7 @@ Every tool starts off, and a tool that changes things can never be turned on.
 | See, add, change, remove a server | Administrator | |
 | Read its tools, turn tools on | Administrator | |
 | Use a turned-on tool in an agent | Developer | The tool must be in the agent's tools |
-| Use it from the assistant | Developer | The server must be marked **Offer its turned-on tools to the assistant** |
+| Use it from the assistant | Developer | Any tool an administrator turned on |
 
 ## How it works
 
@@ -154,7 +154,7 @@ Redirects are never followed.
 - Local servers run with a read-only file system, no extra privileges, and no network unless granted.
 - Secrets come from the vault and are never shown again.
 - Results are untrusted data for the model; every call is audited.
-- The assistant gets a server's tools only if you mark the server for it, and only for developers and above.
+- The assistant gets every tool you turn on, for developers and above. There is no separate switch on the server.
 
 ## Limits and verification
 
@@ -188,7 +188,7 @@ form in a browser and the host runner with a real program.
 | A remote address is refused | The console says `refused: ... is a private or reserved address (tick "private network" for a server on your own network)`; tick **It is on a private network**. |
 | Adding a 31st server fails | "at most 30 MCP servers" (409). |
 | A call fails with "the secret ... no longer exists" | The secret the server uses was deleted from the vault; add it again under **Settings → Secrets**. |
-| The assistant does not offer the tool | The server is not marked **Offer its turned-on tools to the assistant**. |
+| The assistant does not offer the tool | The tool is not turned on, the person is a viewer, or its definition changed and it turned itself off. |
 
 ## Related
 

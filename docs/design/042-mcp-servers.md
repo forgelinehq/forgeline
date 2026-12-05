@@ -28,8 +28,8 @@ server, remote or local, without giving agents a way around Forgeline's rules?
    If the server later offers a different definition (the "rug pull" where a trusted tool quietly changes), that tool is
    treated as off until an administrator looks at the change and turns it on again. Tools that disappear are dropped.
 4. **Who may use them.** An enabled tool becomes a lookup named `mcp_<server>_<tool>`. Agents get it only when an
-   administrator adds it to the agent's tools (like every other tool); the assistant gets it when the server is marked
-   "for the assistant". Every call runs as the person or workflow that asked, is audited (server, tool, argument size,
+   administrator adds it to the agent's tools (like every other tool); the assistant gets every enabled tool (since 2026-12-05; the
+   per-server "for the assistant" switch is gone). Every call runs as the person or workflow that asked, is audited (server, tool, argument size,
    answer size, duration), and is limited in time and size. What a tool returns is wrapped as untrusted data, never
    instructions, like every lookup.
 5. **Remote addresses are checked.** HTTPS only (plain HTTP only for loopback during development); no redirects followed;

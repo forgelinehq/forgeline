@@ -63,7 +63,7 @@ export async function connectorsPage({ query } = {}) {
   }
 
   async function add(c, extra) {
-    const body = { id: c.id, name: c.name, kind: c.kind, url: c.url, allow_private: !!c.allow_private, for_assistant: false, oauth: c.auth === 'oauth' };
+    const body = { id: c.id, name: c.name, kind: c.kind, url: c.url, allow_private: !!c.allow_private, oauth: c.auth === 'oauth' };
     if (c.scopes) body.oauth_scopes = c.scopes;
     if (c.kind === 'builtin') body.builtin = c.builtin;
     else if (c.auth === 'token') Object.assign(body, { auth_header: c.auth_header, auth_scheme: c.auth_scheme || '' });
@@ -125,7 +125,7 @@ export async function connectorsPage({ query } = {}) {
           : p.auth === 'oauth' ? 'This server signs people in at ' + p.authorization + '.' + (p.registration === 'automatic' ? ' Forgeline registers itself there; nothing else is needed.' : ' It does not register apps itself: create an app with the vendor and give its client id below.')
           : 'This server wants a ' + p.scheme + ' credential and has no sign-in page.';
         const go = h('button', { class: 'btn-primary', type: 'button', id: 'address-add', onclick: async () => {
-          const body = { name: name.value.trim() || r.name, kind: 'remote', url: url.value.trim(), allow_private: priv.checked, for_assistant: false, oauth: p.auth === 'oauth' };
+          const body = { name: name.value.trim() || r.name, kind: 'remote', url: url.value.trim(), allow_private: priv.checked, oauth: p.auth === 'oauth' };
           if (p.auth === 'token') {
             if (!secret.value) { mount(err, errorBox('Choose the secret that holds the credential.')); return; }
             Object.assign(body, { auth_header: 'Authorization', auth_scheme: p.scheme === 'Basic' ? 'Basic' : 'Bearer', auth_secret: secret.value });
