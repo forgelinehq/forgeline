@@ -154,12 +154,7 @@ func TestMCPServersRemoteDiscoverApproveAndUse(t *testing.T) {
 		t.Error("a call with unknown arguments reached the server")
 	}
 
-	// The assistant does not get it until the server is offered to it.
-	m.run(m.dev, map[string]any{"message": "weather?"}, lookupReply(tool, map[string]any{"city": "Pune"}), "done")
-	if !strings.Contains(m.llm.lastUser(1), "not offered to the assistant") {
-		t.Errorf("the assistant used it: %s", m.llm.lastUser(1))
-	}
-	m.admin.expect(200, "PUT", "/v1/mcp-servers/weather", body(map[string]any{"for_assistant": true}))
+	// The assistant gets every tool an administrator turned on, with no second switch on the server.
 	m.run(m.dev, map[string]any{"message": "weather?"}, lookupReply(tool, map[string]any{"city": "Delhi"}), "done")
 	if !strings.Contains(m.llm.lastUser(1), "Weather in Delhi") {
 		t.Errorf("the assistant could not use it: %s", m.llm.lastUser(1))

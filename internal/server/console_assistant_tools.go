@@ -190,9 +190,9 @@ func (s *Server) lookupLines(ctx context.Context, role authn.Role) []helpLine {
 				out = append(out, helpLine{t.name, t.help})
 			}
 		}
-		// MCP servers (note 042): an agent sees the ones in its tool list; the assistant those marked for it.
+		// MCP servers (note 042): an agent sees the ones in its tool list; the assistant every tool an administrator turned on.
 		for _, t := range s.extMCPTools(ctx) {
-			if sc := scopeFrom(ctx); (sc != nil && sc.allows(t.name)) || (sc == nil && t.server.ForAssistant) {
+			if sc := scopeFrom(ctx); sc == nil || sc.allows(t.name) {
 				out = append(out, helpLine{t.name, t.help})
 			}
 		}
@@ -303,9 +303,6 @@ func (s *Server) runLookup(ctx context.Context, p Principal, c lookupCall) (stri
 		sc := scopeFrom(ctx)
 		if sc != nil && !sc.allows(c.Tool) {
 			return "", fmt.Errorf("%s is not one of this agent's tools", c.Tool)
-		}
-		if sc == nil && !s.extMCPForAssistant(ctx, c.Tool) {
-			return "", fmt.Errorf("%s is not offered to the assistant", c.Tool)
 		}
 		if len(c.Args) == 0 {
 			c.Args = json.RawMessage(`{}`)
