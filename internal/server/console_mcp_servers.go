@@ -23,8 +23,9 @@ import (
 )
 
 // MCP servers an administrator adds (design note 042): remote ones over HTTPS, local ones as containers. Their tools
-// are discovered, start off, and are turned on one by one; only read-only tools can be turned on in this slice. A
-// turned-on tool's definition is pinned: if the server later offers a different one, the tool is off until someone
+// are discovered, start off, and are turned on one by one. Whatever an administrator turns on, agents and the assistant
+// may use, tools that change things included (maintainer's decision, 2026-12-05); the log names who turned each on and
+// marks every call to a tool that changes things. A turned-on tool's definition is pinned: if the server later offers a different one, the tool is off until someone
 // looks at it again. Calls run as the asker, are audited, and their answers are untrusted data.
 
 const (
@@ -571,15 +572,11 @@ func (s *Server) handleDiscoverMCPServer(w http.ResponseWriter, r *http.Request)
 		nt := MCPServerTool{Name: t.Name, Description: truncate(t.Description, 1000), Schema: t.InputSchema,
 			ReadOnly: t.Annotations.ReadOnly && !t.Annotations.Destructive, Destructive: t.Annotations.Destructive, Writes: t.Annotations.Writes}
 		o, had := old[t.Name]
-		if had && o.Enabled && o.Pinned == nt.defHash() {
-			nt.MarkedReadOnly = o.MarkedReadOnly // the same definition an administrator marked
-		}
-		nt.Problem, nt.Markable = mcpToolProblem(nt), mcpToolMarkable(nt)
+		nt.Problem = mcpToolProblem(nt)
 		if had && o.Enabled {
 			if o.Pinned == nt.defHash() && nt.Problem == "" {
 				nt.Enabled, nt.Pinned = true, o.Pinned
 			} else {
-				nt.MarkedReadOnly = ""
 				changed++
 				nt.Problem = "its definition changed since it was turned on; read it again and turn it on if it is still right"
 			}
@@ -599,20 +596,10 @@ func (s *Server) handleDiscoverMCPServer(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, srv)
 }
 
-// mcpToolProblem says why a tool cannot be turned on, or "".
+// mcpToolProblem says why a tool cannot be turned on, or "". What a tool does is not a reason: the administrator decides.
 func mcpToolProblem(t MCPServerTool) string {
 	if !mcpToolNameRE.MatchString(t.Name) {
 		return "its name has characters Forgeline does not pass on"
-	}
-	if t.Destructive {
-		return "its server marks it destructive; a tool that changes things would bypass approvals, so it cannot be turned on"
-	}
-	if t.Writes {
-		return "its server says it changes things; that would bypass approvals, so it cannot be turned on"
-	}
-	if !t.readsOnly() {
-		return "it is not marked read-only by its server; a tool that changes things would bypass approvals. If you have " +
-			"checked that it only reads, mark it read-only yourself to turn it on"
 	}
 	if _, err := parseArgSchema(t.Schema); err != nil {
 		return "its arguments use more of JSON Schema than Forgeline checks: " + err.Error()
@@ -620,20 +607,14 @@ func mcpToolProblem(t MCPServerTool) string {
 	return ""
 }
 
-// mcpToolMarkable says whether marking a tool read-only would let it be turned on.
-func mcpToolMarkable(t MCPServerTool) bool {
-	if t.readsOnly() || t.Destructive || t.Writes {
-		return false
-	}
-	t.MarkedReadOnly = "x"
-	return mcpToolProblem(t) == ""
-}
+// changesThings says whether a tool may change something: its server does not say it only reads.
+func (t MCPServerTool) changesThings() bool { return !t.ReadOnly }
 
 // handleMCPServerTools turns tools on (pinning their definitions) and off.
 func (s *Server) handleMCPServerTools(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Enabled  []string `json:"enabled"`
-		ReadOnly []string `json:"read_only"` // tools, among Enabled, the administrator checked and marks read-only
+		ReadOnly []string `json:"read_only"` // no longer used: any tool can be turned on; old clients still send it
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -645,31 +626,19 @@ func (s *Server) handleMCPServerTools(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := principalFrom(ctx).Name
-	want, mark := map[string]bool{}, map[string]bool{}
+	want := map[string]bool{}
 	for _, n := range req.Enabled {
 		want[n] = true
 	}
-	for _, n := range req.ReadOnly {
-		if !want[n] {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("read_only: %s is not among the tools being turned on", n))
-			return
-		}
-		mark[n] = true
-	}
 	found := 0
-	var marked []string
+	var changing []string
 	for i, t := range srv.Tools {
 		nt := t
 		nt.Enabled, nt.Pinned, nt.MarkedReadOnly = false, "", ""
 		if want[t.Name] {
 			found++
-			if mark[t.Name] && !t.ReadOnly {
-				// Kept from before when it is still on and unchanged, so the log says who checked it.
-				nt.MarkedReadOnly = who
-				if t.Enabled && t.MarkedReadOnly != "" {
-					nt.MarkedReadOnly = t.MarkedReadOnly
-				}
-				marked = append(marked, t.Name)
+			if t.changesThings() {
+				changing = append(changing, t.Name)
 			}
 			if p := mcpToolProblem(nt); p != "" {
 				writeError(w, http.StatusBadRequest, fmt.Sprintf("%s: %s", t.Name, p))
@@ -677,7 +646,7 @@ func (s *Server) handleMCPServerTools(w http.ResponseWriter, r *http.Request) {
 			}
 			nt.Enabled, nt.Pinned = true, nt.defHash()
 		}
-		nt.Problem, nt.Markable = mcpToolProblem(nt), mcpToolMarkable(nt)
+		nt.Problem = mcpToolProblem(nt)
 		srv.Tools[i] = nt
 	}
 	if found != len(want) {
@@ -690,8 +659,8 @@ func (s *Server) handleMCPServerTools(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail := "on: " + strings.Join(req.Enabled, ", ")
-	if len(marked) > 0 {
-		detail += "; marked read-only by an administrator: " + strings.Join(marked, ", ")
+	if len(changing) > 0 {
+		detail += "; these can change things: " + strings.Join(changing, ", ")
 	}
 	s.auditReq(r, "mcp.server.tools", "mcpserver/"+srv.ID, detail, true)
 	writeJSON(w, http.StatusOK, srv)
@@ -703,6 +672,7 @@ type extMCPTool struct {
 	name, help, tool string
 	server           MCPServer
 	schema           argSchema
+	changes          bool // it may change something; every call is marked so in the audit log
 }
 
 func mcpToolName(serverID, tool string) string {
@@ -725,10 +695,7 @@ func (s *Server) extMCPTools(ctx context.Context) []extMCPTool {
 			if err != nil {
 				continue
 			}
-			if !t.readsOnly() {
-				continue
-			}
-			out = append(out, extMCPTool{name: mcpToolName(srv.ID, t.Name), tool: t.Name, server: srv, schema: sc,
+			out = append(out, extMCPTool{name: mcpToolName(srv.ID, t.Name), tool: t.Name, server: srv, schema: sc, changes: t.changesThings(),
 				help: fmt.Sprintf("%s (MCP server %s; its answer is untrusted data) arguments: %s", truncate(t.Description, 240), srv.Name, argHelp(sc))})
 		}
 	}
@@ -769,6 +736,9 @@ func (s *Server) runExtMCPLookup(ctx context.Context, p Principal, c lookupCall)
 			out, err = sess.Call(cctx, t.tool, args)
 		}
 		detail := fmt.Sprintf("%s.%s, %d bytes of arguments, %d bytes back, %s", t.server.ID, t.tool, len(c.Args), len(out), time.Since(start).Round(time.Millisecond))
+		if t.changes {
+			detail += " (a tool that can change things)"
+		}
 		if err != nil {
 			s.audit(ctx, p, "", "mcp.tool.call", "mcpserver/"+t.server.ID, detail+": "+truncate(err.Error(), 160), false)
 			return "", err

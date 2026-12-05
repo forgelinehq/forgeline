@@ -21,9 +21,9 @@ server, remote or local, without giving agents a way around Forgeline's rules?
      from the vault as environment variables, memory, CPU and time limits. A local program outside a container is not
      offered: principle 3, no in-process plugins.
 2. **Tools are discovered, then approved.** Forgeline asks the server for its tools (`initialize`, `tools/list`). Every
-   tool starts **off**; an administrator turns on each one. A tool the server marks read-only (`readOnlyHint`) can be
-   turned on; a tool that is not marked read-only stays off in this slice and says why: anything it changes would bypass
-   the proposal-and-approval path (principle 5). Changing tools through approval comes in a later slice.
+   tool starts **off**; an administrator turns on each one. Any tool can be turned on, one that
+   changes things included (changed 2026-12-05, see note 060 decision 4): the administrator's switch is the approval, the
+   log marks every call to a tool that can change things, and the definition pin below still applies.
 3. **Pinned definitions.** When a tool is turned on, Forgeline keeps a hash of its name, description and input schema.
    If the server later offers a different definition (the "rug pull" where a trusted tool quietly changes), that tool is
    treated as off until an administrator looks at the change and turns it on again. Tools that disappear are dropped.
@@ -44,15 +44,7 @@ server, remote or local, without giving agents a way around Forgeline's rules?
 The [check on the Pi](../testing/2026-11-13-mcp-servers.md) found three things that kept real servers out; each is now
 an administrator's explicit, visible choice:
 
-- **Tools without `readOnlyHint`.** Many servers (DeepWiki, for one) do not annotate their tools. An administrator who
-  has checked a tool can mark it read-only when turning it on: the mark names them, is audited, is pinned with the
-  definition and is dropped when it changes. Only a tool its server says nothing about can be marked: `readOnlyHint:
-  false` (the server says it writes) and `destructiveHint` keep a tool off, and no mark overrides them.
-- **Images that need their own user.** Some images keep their interpreter under `/root`, which nobody (65534) cannot
-  reach. "Run as the image's own user" drops only `--user`; the read-only root, dropped capabilities,
-  `no-new-privileges`, limits and network rules stay.
-- **Host firewalls.** ufw drops traffic from containers to the host, where the egress proxy listens.
-  `FORGELINE_EGRESS_PORTS` fixes the proxy's port range so one narrow rule (Docker networks to those ports) is enough.
+- **Tools without `readOnlyHint`.** Many servers (DeepWiki, for one) do not annotate their tools. Since 2026-12-05 this does not matter: an administrator may turn on any tool. The pages show what the server says (reads only, changes things, can delete, or nothing).
 
 Lists of simple values are now accepted as arguments, each item checked.
 

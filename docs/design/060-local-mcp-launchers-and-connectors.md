@@ -99,16 +99,15 @@ administrator pastes in. Rules:
     administrators only; note 054). Every call is audited with the identity used (org or personal, whose account).
   - Order: org connection in slice 3, personal connections in slice 5 (a token per person, the connect card, revocation).
 
-### 4. Tools that change things go through an approval card
+### 4. An administrator may turn on any tool, writes included (decided 2026-12-05)
 
-The useful half of Slack, Jira, Jenkins and mail is writing: post a message, move a ticket, start a build. Note 042 keeps
-those off because they would bypass proposal and approval. Proposed, as its own slice after read-only connectors work: a tool
-the server does not mark read-only can be turned on as an **action**. The assistant or an agent calling it does not run it; it
-produces an approval card with the exact arguments (as note 052 does for the assistant acting as the person), and it runs only
-after the person approves. Rules that stay: administrators decide which actions exist; developers' and agents' actions wait for
-an administrator (the 2026-12-02 rule: an administrator may approve their own); a destructive-hinted tool also needs the
-resource named; every approval and run is audited. An agent in a workflow that has no person watching cannot run an action at
-all, only propose one.
+The useful half of Slack, Jira, Jenkins and mail is writing: post a message, move a ticket, start a build. This note first
+proposed an approval card for every such call. The maintainer decided against it: the application exists to help people, not
+to block them, and whatever an administrator (or the only user) has allowed, the assistant and agents may do. So there is no
+second approval: an administrator turns a tool on, one that writes or deletes included, and agents and the assistant can use
+it. What stays: every tool starts off; the definition pin turns a tool off when its server changes it; every switch and every
+call is audited, calls to tools that can change things marked as such; answers are untrusted data. A sign-in asks the vendor
+for everything the server advertises (as other MCP clients do) so write tools work. Built: 2026-12-05.
 
 ### 5. What does not change
 
@@ -122,8 +121,8 @@ cloud.
 The maintainer's Jenkins is old and migrating it is a risk, so the Jenkins MCP Server plugin (decision 2) cannot be used, and
 a custom Node script is not something a container runner accepts (it runs `npx` and `uvx` only). A few connectors are
 therefore **written in Forgeline against the service's own web API**, as an MCP server of kind `builtin`. They share
-everything the other kinds have (discovery, a switch per tool, definition pinning, read-only only, untrusted output,
-audit); nothing about trust changes. Rules: every built-in tool only reads until decision 4 exists; the address is the
+everything the other kinds have (discovery, a switch per tool, definition pinning, untrusted output,
+audit); nothing about trust changes. Rules: the built-in Jenkins tools only read, for now; the address is the
 administrator's and the only address a call reaches; what a caller sends can name a job and nothing else. First: Jenkins
 (six tools). Others (Jira, Slack) are added only where their MCP route does not work for the people using it. **Revisit
 when the maintainer is back**; the price is a client to keep up with each vendor's API.

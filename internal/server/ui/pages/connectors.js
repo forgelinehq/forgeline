@@ -25,7 +25,7 @@ export async function connectorsPage({ query } = {}) {
     const mine = new Set(catalog.map(c => c.id));
     const other = servers.filter(s => !mine.has(s.id));
     mount(el,
-      pageHeader('Connectors', 'Connect the services your team works in, so agents and the assistant can read from them. Connecting gives access to nothing by itself: you turn on each tool afterwards, and only tools that only read can be turned on.',
+      pageHeader('Connectors', 'Connect the services your team works in, so agents and the assistant can work in them. Connecting gives access to nothing by itself: you turn on each tool afterwards, the ones that change things too, and whatever you turn on they can use.',
         h('a', { class: 'btn-secondary', href: '#/mcp-servers', id: 'connectors-advanced' }, icon('plug', 'size-4'), 'MCP servers (any server, advanced)')),
       result ? notice(result[0], result[1] + (query?.why ? ' Reason: ' + query.why : '')) : null,
       h('div', { class: 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3', id: 'connector-list' }, catalog.map(c => card(c, by.get(c.id)))),

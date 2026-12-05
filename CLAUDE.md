@@ -97,6 +97,12 @@ what to do next**. The project is pre-alpha and maintained by one person.
   Third change, by the maintainer on 2026-12-02: there is no "different administrator" rule anywhere. An administrator approves
   their own proposals, pushes, blueprints and runbooks (one administrator is a normal setup). A developer's or an agent's work
   still waits for an administrator; approval counts an administrator sets in approval rules (note 032) still apply.
+  Fourth change, by the maintainer on 2026-12-05 (direction for the whole product): make the assistant and agents more
+  powerful and do not block people. Whatever an administrator (or the only user) has allowed, the assistant and agents may do,
+  with no second approval; the administrator's switch is the approval. First built for MCP tools (any tool, writes included,
+  note 060 decision 4). Do not add warnings of the kind "this would bypass approvals" or refusals of what an administrator
+  has allowed; keep the audit log, definition pins and untrusted-output handling. Other areas (the AWS proposal path above)
+  change when a slice is built for them, not silently.
 
 ## Working here
 

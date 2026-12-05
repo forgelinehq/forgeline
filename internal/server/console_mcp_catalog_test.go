@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"github.com/forgelinehq/forgeline/internal/mcp"
 	"net/url"
 	"strings"
 	"testing"
@@ -41,9 +40,6 @@ func TestMCPCatalogEntriesAreSound(t *testing.T) {
 		}
 		if c.Untested && c.Checked != "" {
 			t.Errorf("%s: marked untested although it has a checked date", c.ID)
-		}
-		if c.Scopes != "" && mcp.ReadScopes(c.Scopes) != c.Scopes {
-			t.Errorf("%s: scopes %q include one that changes things", c.ID, c.Scopes)
 		}
 		if !c.Available {
 			continue
