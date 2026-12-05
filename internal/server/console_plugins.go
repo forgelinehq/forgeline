@@ -205,13 +205,16 @@ func (p MarketPackage) checkPlugins() ([]string, error) {
 // --- argument schema: a small subset, enough to refuse anything unexpected ---
 
 type argProp struct {
-	Type      string   `json:"type"`
-	MaxLength int      `json:"maxLength"`
-	Minimum   *float64 `json:"minimum"`
-	Maximum   *float64 `json:"maximum"`
-	Enum      []any    `json:"enum"`
-	Items     *argProp `json:"items"`    // for an array: the type of every element (a simple type)
-	MaxItems  int      `json:"maxItems"` // for an array; never more than maxArgItems
+	Type       string             `json:"type"`
+	MaxLength  int                `json:"maxLength"`
+	Minimum    *float64           `json:"minimum"`
+	Maximum    *float64           `json:"maximum"`
+	Enum       []any              `json:"enum"`
+	Items      *argProp           `json:"items"`      // for an array: what every element is; none means anything of a plain shape
+	MaxItems   int                `json:"maxItems"`   // for an array; never more than maxArgItems
+	Properties map[string]argProp `json:"properties"` // for an object
+	Required   []string           `json:"required"`
+	Additional json.RawMessage    `json:"additionalProperties"` // for an object: false forbids names it does not declare
 }
 
 type argSchema struct {
@@ -220,8 +223,13 @@ type argSchema struct {
 	Required   []string           `json:"required"`
 }
 
-// maxArgItems caps any array argument, whatever its schema says.
-const maxArgItems = 100
+// The limits that keep any argument small, whatever its schema says.
+const (
+	maxArgItems = 100  // items in one list
+	maxArgKeys  = 50   // names in one object
+	maxArgDepth = 5    // lists and objects inside each other
+	maxArgNodes = 2000 // values in all of one call's arguments
+)
 
 func simpleArgType(t string) bool {
 	switch t {
@@ -241,14 +249,8 @@ func parseArgSchema(raw json.RawMessage) (argSchema, error) {
 		return sc, errors.New(`the schema must be {"type":"object","properties":{...}}`)
 	}
 	for k, pr := range sc.Properties {
-		switch {
-		case simpleArgType(pr.Type):
-		case pr.Type == "array":
-			if pr.Items == nil || !simpleArgType(pr.Items.Type) {
-				return sc, fmt.Errorf("argument %q is a list of something other than text, numbers or true/false", k)
-			}
-		default:
-			return sc, fmt.Errorf("argument %q has an unsupported type %q", k, pr.Type)
+		if err := pr.validate(fmt.Sprintf("argument %q", k), 1); err != nil {
+			return sc, err
 		}
 	}
 	for _, r := range sc.Required {
@@ -259,30 +261,44 @@ func parseArgSchema(raw json.RawMessage) (argSchema, error) {
 	return sc, nil
 }
 
-// checkArgs refuses unknown, missing or wrongly typed arguments.
+// validate says whether the schema of one argument is one Forgeline can check. what names it in an error.
+func (pr argProp) validate(what string, depth int) error {
+	if depth > maxArgDepth {
+		return fmt.Errorf("%s is nested more than %d levels deep", what, maxArgDepth)
+	}
+	switch {
+	case simpleArgType(pr.Type), pr.Type == "":
+	case pr.Type == "array":
+		if pr.Items != nil {
+			return pr.Items.validate(what+" item", depth+1)
+		}
+	case pr.Type == "object":
+		for k, c := range pr.Properties {
+			if err := c.validate(fmt.Sprintf("%s.%s", what, k), depth+1); err != nil {
+				return err
+			}
+		}
+		for _, r := range pr.Required {
+			if _, ok := pr.Properties[r]; !ok {
+				return fmt.Errorf("%s: required %q is not declared", what, r)
+			}
+		}
+	default:
+		return fmt.Errorf("%s has an unsupported type %q", what, pr.Type)
+	}
+	return nil
+}
+
+// checkArgs refuses unknown, missing, wrongly typed or oversized arguments.
 func (sc argSchema) checkArgs(args map[string]any) error {
+	nodes := 0
 	for k, v := range args {
 		pr, ok := sc.Properties[k]
 		if !ok {
 			return fmt.Errorf("unknown argument %q", k)
 		}
-		if pr.Type != "array" {
-			if err := pr.checkValue(fmt.Sprintf("argument %q", k), v); err != nil {
-				return err
-			}
-			continue
-		}
-		list, ok := v.([]any)
-		if !ok {
-			return fmt.Errorf("argument %q must be a list", k)
-		}
-		if len(list) > maxArgItems || pr.MaxItems > 0 && len(list) > pr.MaxItems {
-			return fmt.Errorf("argument %q has too many items", k)
-		}
-		for i, e := range list {
-			if err := pr.Items.checkValue(fmt.Sprintf("argument %q item %d", k, i), e); err != nil {
-				return err
-			}
+		if err := pr.checkValue(fmt.Sprintf("argument %q", k), v, 1, &nodes); err != nil {
+			return err
 		}
 	}
 	for _, r := range sc.Required {
@@ -293,8 +309,14 @@ func (sc argSchema) checkArgs(args map[string]any) error {
 	return nil
 }
 
-// checkValue checks one value of a simple type; what names it in an error.
-func (pr argProp) checkValue(what string, v any) error {
+// checkValue checks one value against its schema; what names it in an error. nodes counts every value seen in the call.
+func (pr argProp) checkValue(what string, v any, depth int, nodes *int) error {
+	if *nodes++; *nodes > maxArgNodes {
+		return errors.New("the arguments hold too many values")
+	}
+	if depth > maxArgDepth {
+		return fmt.Errorf("%s is nested too deeply", what)
+	}
 	switch pr.Type {
 	case "string":
 		str, ok := v.(string)
@@ -315,6 +337,68 @@ func (pr argProp) checkValue(what string, v any) error {
 	case "boolean":
 		if _, ok := v.(bool); !ok {
 			return fmt.Errorf("%s must be true or false", what)
+		}
+	case "array":
+		list, ok := v.([]any)
+		if !ok {
+			return fmt.Errorf("%s must be a list", what)
+		}
+		if len(list) > maxArgItems || pr.MaxItems > 0 && len(list) > pr.MaxItems {
+			return fmt.Errorf("%s has too many items", what)
+		}
+		item := pr.Items
+		if item == nil {
+			item = &argProp{}
+		}
+		for i, e := range list {
+			if err := item.checkValue(fmt.Sprintf("%s item %d", what, i), e, depth+1, nodes); err != nil {
+				return err
+			}
+		}
+	case "object":
+		m, ok := v.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%s must be an object", what)
+		}
+		if len(m) > maxArgKeys {
+			return fmt.Errorf("%s has too many names", what)
+		}
+		open := len(pr.Properties) == 0 || len(pr.Additional) > 0 && strings.TrimSpace(string(pr.Additional)) != "false"
+		for k, e := range m {
+			if len(k) > 200 {
+				return fmt.Errorf("%s has a name that is too long", what)
+			}
+			if c, declared := pr.Properties[k]; declared {
+				if err := c.checkValue(fmt.Sprintf("%s.%s", what, k), e, depth+1, nodes); err != nil {
+					return err
+				}
+			} else if !open {
+				return fmt.Errorf("%s has an unknown name %q", what, k)
+			} else if err := (argProp{}).checkValue(fmt.Sprintf("%s.%s", what, k), e, depth+1, nodes); err != nil {
+				return err
+			}
+		}
+		for _, r := range pr.Required {
+			if _, ok := m[r]; !ok {
+				return fmt.Errorf("%s needs %q", what, r)
+			}
+		}
+	case "":
+		// No type: any plain value, still bounded.
+		switch x := v.(type) {
+		case nil, bool, float64:
+		case string:
+			if len(x) > 2000 {
+				return fmt.Errorf("%s is too long", what)
+			}
+		case []any, map[string]any:
+			kind := "array"
+			if _, isMap := x.(map[string]any); isMap {
+				kind = "object"
+			}
+			return argProp{Type: kind}.checkValue(what, v, depth, nodes)
+		default:
+			return fmt.Errorf("%s has a value Forgeline does not pass on", what)
 		}
 	default:
 		return fmt.Errorf("%s has a type Forgeline does not check", what)
@@ -539,6 +623,13 @@ func (s *Server) pluginTools(ctx context.Context) []pluginTool {
 	return out
 }
 
+func orAny(t string) string {
+	if t == "" {
+		return "any"
+	}
+	return t
+}
+
 func argHelp(sc argSchema) string {
 	names := make([]string, 0, len(sc.Properties))
 	for k := range sc.Properties {
@@ -549,10 +640,10 @@ func argHelp(sc argSchema) string {
 	for i, k := range names {
 		pr := sc.Properties[k]
 		if pr.Type == "array" && pr.Items != nil {
-			parts[i] = fmt.Sprintf("%q:[%s]", k, pr.Items.Type)
+			parts[i] = fmt.Sprintf("%q:[%s]", k, orAny(pr.Items.Type))
 			continue
 		}
-		parts[i] = fmt.Sprintf("%q:%s", k, pr.Type)
+		parts[i] = fmt.Sprintf("%q:%s", k, orAny(pr.Type))
 	}
 	return "{" + strings.Join(parts, ",") + "}"
 }

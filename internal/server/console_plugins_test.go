@@ -67,8 +67,8 @@ func TestPluginPackageChecks(t *testing.T) {
 	bad := map[string]func(*MarketPackage){
 		"tag image":     func(p *MarketPackage) { p.Plugins[0].Image = "example/weather:latest" },
 		"bad tool name": func(p *MarketPackage) { p.Plugins[0].Tools[0].Name = "Forecast!" },
-		"object arg": func(p *MarketPackage) {
-			p.Plugins[0].Tools[0].Schema = json.RawMessage(`{"type":"object","properties":{"x":{"type":"object"}}}`)
+		"unknown argument type": func(p *MarketPackage) {
+			p.Plugins[0].Tools[0].Schema = json.RawMessage(`{"type":"object","properties":{"x":{"type":"null"}}}`)
 		},
 		"no schema":           func(p *MarketPackage) { p.Plugins[0].Tools[0].Schema = nil },
 		"bad env":             func(p *MarketPackage) { p.Plugins[0].Secrets = []string{"lower"} },
