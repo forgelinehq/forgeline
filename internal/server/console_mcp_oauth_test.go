@@ -16,18 +16,19 @@ import (
 
 // oauthVendor is an MCP server with its own authorization server: it hands out tokens only for the right PKCE verifier.
 type oauthVendor struct {
-	code        string // the one code the vendor will trade for a token
-	mu          sync.Mutex
-	srv         *httptest.Server
-	challenge   string
-	access      string
-	refresh     string
-	expiresIn   int
-	revoked     bool
-	bearers     []string
-	exchanges   int
-	refreshes   int
-	registerHit int
+	code           string // the one code the vendor will trade for a token
+	mu             sync.Mutex
+	srv            *httptest.Server
+	challenge      string
+	access         string
+	refresh        string
+	expiresIn      int
+	revoked        bool
+	bearers        []string
+	exchanges      int
+	refreshes      int
+	registerHit    int
+	noRegistration bool // the authorization server does not register clients itself
 }
 
 func newOAuthVendor(t *testing.T) *oauthVendor {
@@ -66,8 +67,12 @@ func newOAuthVendor(t *testing.T) *oauthVendor {
 		json.NewEncoder(w).Encode(map[string]any{"resource": v.srv.URL + "/mcp", "authorization_servers": []string{v.srv.URL}, "scopes_supported": []string{"read:items", "write:items", "offline_access"}})
 	})
 	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"issuer": v.srv.URL, "authorization_endpoint": v.srv.URL + "/authorize", "token_endpoint": v.srv.URL + "/token",
-			"registration_endpoint": v.srv.URL + "/register", "code_challenge_methods_supported": []string{"S256"}})
+		meta := map[string]any{"issuer": v.srv.URL, "authorization_endpoint": v.srv.URL + "/authorize", "token_endpoint": v.srv.URL + "/token",
+			"registration_endpoint": v.srv.URL + "/register", "code_challenge_methods_supported": []string{"S256"}}
+		if v.noRegistration {
+			delete(meta, "registration_endpoint")
+		}
+		json.NewEncoder(w).Encode(meta)
 	})
 	mux.HandleFunc("/register", func(w http.ResponseWriter, r *http.Request) {
 		v.mu.Lock()
