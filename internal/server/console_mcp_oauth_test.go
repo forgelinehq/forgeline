@@ -16,6 +16,7 @@ import (
 
 // oauthVendor is an MCP server with its own authorization server: it hands out tokens only for the right PKCE verifier.
 type oauthVendor struct {
+	code        string // the one code the vendor will trade for a token
 	mu          sync.Mutex
 	srv         *httptest.Server
 	challenge   string
@@ -30,7 +31,7 @@ type oauthVendor struct {
 }
 
 func newOAuthVendor(t *testing.T) *oauthVendor {
-	v := &oauthVendor{expiresIn: 3600}
+	v := &oauthVendor{expiresIn: 3600, code: "the-code"}
 	mux := http.NewServeMux()
 	v.srv = httptest.NewServer(mux)
 	t.Cleanup(v.srv.Close)
@@ -83,7 +84,7 @@ func newOAuthVendor(t *testing.T) *oauthVendor {
 		switch r.PostForm.Get("grant_type") {
 		case "authorization_code":
 			h := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-			if r.PostForm.Get("code") != "the-code" || base64.RawURLEncoding.EncodeToString(h[:]) != v.challenge {
+			if r.PostForm.Get("code") != v.code || base64.RawURLEncoding.EncodeToString(h[:]) != v.challenge {
 				fail()
 				return
 			}
@@ -221,6 +222,10 @@ func TestMCPServersOAuthSignInRefreshAndRevoke(t *testing.T) {
 	}
 
 	// The real thing, and a state cannot be used twice, even by the browser that has the cookie.
+	// Atlassian's codes are signed tokens of about 2,300 characters, so a long code must get through.
+	v.mu.Lock()
+	v.code = strings.Repeat("c", 2400)
+	v.mu.Unlock()
 	var state string
 	var binding string
 	if got := m.signIn(v, "vendor", func(s string, c *http.Client) string {
@@ -231,7 +236,7 @@ func TestMCPServersOAuthSignInRefreshAndRevoke(t *testing.T) {
 				binding = ck.Value
 			}
 		}
-		return m.harness.http.URL + "/v1/mcp/oauth/callback?code=the-code&state=" + s
+		return m.harness.http.URL + "/v1/mcp/oauth/callback?code=" + strings.Repeat("c", 2400) + "&state=" + s
 	}); got != "ok" {
 		t.Fatalf("signing in: %q", got)
 	}

@@ -168,8 +168,8 @@ func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) 
 		back("refused")
 		return
 	}
-	code := q.Get("code")
-	if code == "" || len(code) > 2000 || strings.ContainsAny(code, " \r\n") {
+	code := q.Get("code") // Atlassian sends a signed token of about 2,300 characters; refuse only the absurd
+	if code == "" || len(code) > 8192 || strings.ContainsAny(code, " \r\n") {
 		back("failed", "the vendor sent no usable code")
 		return
 	}
