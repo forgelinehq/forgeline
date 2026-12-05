@@ -91,14 +91,14 @@ export async function connectorsPage({ query } = {}) {
         const extra = {};
         if (url) extra.url = url.value.trim();
         if (c.auth === 'token') { if (!secret.value) { mount(err, errorBox('Choose the secret that holds the token.')); return; } extra.auth_secret = secret.value; }
-        if (c.needs_app) { if (!appId.value.trim() || !secret.value) { mount(err, errorBox('Give the app\'s client id and choose the secret that holds its client secret.')); return; } Object.assign(extra, { oauth_client_id: appId.value.trim(), oauth_client_secret: secret.value }); }
+        if (c.needs_app) { if (!appId.value.trim()) { mount(err, errorBox('Give the app\'s client id.')); return; } Object.assign(extra, { oauth_client_id: appId.value.trim() }); if (secret.value) extra.oauth_client_secret = secret.value; }
         run(extra, close, err);
       } }, c.auth === 'oauth' ? 'Connect and sign in' : 'Connect');
       return h('div', { class: 'space-y-4' },
         c.token_help ? notice('info', c.token_help) : null,
         url ? field('Address', url, c.kind === 'builtin' ? 'Your Jenkins address, with its path if it has one.' : 'Your own server\'s MCP address.') : null,
         c.needs_app ? field('Client id', appId) : null,
-        c.auth === 'token' || c.needs_app ? field(c.needs_app ? 'Client secret (from Secrets)' : c.kind === 'builtin' ? 'Login (from Secrets): user:api-token' : 'Token (from Secrets)', secret, secrets.length ? 'Add it first under Settings › Secrets if it is not listed.' : 'No secrets yet: add one under Settings › Secrets first.') : null,
+        c.auth === 'token' || c.needs_app ? field(c.needs_app ? 'Client secret (from Secrets, optional)' : c.kind === 'builtin' ? 'Login (from Secrets): user:api-token' : 'Token (from Secrets)', secret, secrets.length ? 'Add it first under Settings › Secrets if it is not listed.' : 'No secrets yet: add one under Settings › Secrets first.') : null,
         err, h('div', { class: 'flex justify-end gap-2' }, h('button', { class: 'btn-secondary', type: 'button', onclick: () => close() }, 'Cancel'), go));
     });
   }
