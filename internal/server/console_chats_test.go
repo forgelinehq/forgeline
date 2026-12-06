@@ -12,6 +12,7 @@ import (
 const chatsCases = `
 import { chatPath, isChatPath, chatIdOf, recentChats } from './chats.mjs';
 import { canvasItems, canvasOpens } from './runcanvas.mjs';
+import { filterAgents, stateCounts } from './agentlist.mjs';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -46,6 +47,13 @@ eq('what a run made, in reading order', canvasItems(busy).map(i => [i.kind, i.ti
 eq('one item is enough to open it', canvasOpens({ ...plain, files: [{ name: 'x' }] }), true);
 eq('a run with nothing set is fine', canvasOpens({}), false);
 
+const ags = [{ id: 'triage', name: 'Triage', description: 'Reads failed runs' }, { id: 'cost', name: 'Cost reviewer', description: 'Looks at AWS spend', disabled: true }, { id: 'x' }];
+eq('no filter keeps all', filterAgents(ags).map(a => a.id), ['triage', 'cost', 'x']);
+eq('every word must match name, description or id', [filterAgents(ags, { query: 'aws spend' }).map(a => a.id), filterAgents(ags, { query: 'failed spend' }).map(a => a.id), filterAgents(ags, { query: 'TRIAGE' }).map(a => a.id)], [['cost'], [], ['triage']]);
+eq('on and off', [filterAgents(ags, { state: 'on' }).map(a => a.id), filterAgents(ags, { state: 'off' }).map(a => a.id)], [['triage', 'x'], ['cost']]);
+eq('search and state together', filterAgents(ags, { query: 'cost', state: 'on' }), []);
+eq('counts, and missing lists', [stateCounts(ags), stateCounts(null), filterAgents(null)], [{ all: 3, on: 2, off: 1 }, { all: 0, on: 0, off: 0 }, []]);
+
 if (failed) process.exit(1);
 console.log('ok');
 `
@@ -63,12 +71,14 @@ func TestConsoleChats(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "chats.mjs"), src, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rc, err := uiFiles.ReadFile("ui/lib/runcanvas.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(tmp, "runcanvas.mjs"), rc, 0o600); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"runcanvas", "agentlist"} {
+		b, err := uiFiles.ReadFile("ui/lib/" + name + ".js")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tmp, name+".mjs"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	test := filepath.Join(tmp, "cases.mjs")
 	if err := os.WriteFile(test, []byte(chatsCases), 0o600); err != nil {

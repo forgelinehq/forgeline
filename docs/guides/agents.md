@@ -81,6 +81,12 @@ workflow whose agent has a tool its run-as role may never use is refused, with t
 
 You can also ask the [assistant](assistant.md) to write one; it prepares a card you confirm.
 
+## Find an agent
+
+The Agents tab is a table: name with its On or Off state and description, tier, number of tools and skills, and the current
+version. **Search agents** matches every word against the name, description and id, and the **All / On / Off** chips filter by
+state; the two work together. Checked 2026-12-06 in a browser with three agents stood in; not checked with a long list.
+
 ## Delete and restore
 
 **Delete** on an agent's page archives it: it is turned off, anyone who reported to it reports to people again, and it is listed under **Archived (n)** at the bottom
