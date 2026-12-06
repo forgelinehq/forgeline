@@ -104,6 +104,10 @@ machine with a scrubbed environment; the process stays up between calls. Checked
 containers. Add by address (note 061, 2026-12-05) finds the sign-in type by itself. The catalog (GitHub, Linear, PagerDuty, Jenkins, Microsoft Learn, Notion; Slack and Atlassian offered as not yet tested) has its own page, Settings › Connectors, with a card and Connect per service, and grants nothing. OAuth sign-in (PKCE, tokens in the vault) is tested against a stand-in authorization server only, not yet a real vendor. Jenkins is also built in (six read-only tools over its web API, checked on Jenkins 2.346.3), for installations that cannot take the plugin. Next, in order: tools that change things through approval
 cards, per-person connections. See [note 060](design/060-local-mcp-launchers-and-connectors.md).
 
+## The console, agent first (note 062)
+
+Status: **proposed 2026-12-06; nothing built.** One level of navigation, a searchable Settings hub with a state on every row, list and detail pages (MCP servers first), Chat as a full page with sessions in the sidebar and a canvas that opens by itself, personal and team connections with an access and policy page, and an activity stream with Undo. Whatever an administrator allows, a person and the assistant may do. See [note 062](design/062-console-agent-first.md).
+
 ## Next: more blueprint blocks (note 039)
 
 Status: **built (2026-11-08).** Databases (RDS MySQL or Postgres, with the password created and kept by AWS),
