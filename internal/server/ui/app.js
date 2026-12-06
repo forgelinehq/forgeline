@@ -27,7 +27,9 @@ import { auditPage } from './pages/audit.js';
 import { notificationsPage } from './pages/notifications.js';
 import { accountPage } from './pages/account.js';
 import { memoryPage } from './pages/memory.js';
-import { assistantButton } from './lib/assistant.js';
+import { assistantButton, CHATS_EVENT } from './lib/assistant.js';
+import { chatPage } from './pages/chat.js';
+import { chatPath, isChatPath, chatIdOf, recentChats } from './lib/chats.js';
 import { isSettingsPath, activeItem, activeGroup, canOpenSettings } from './lib/settingsnav.js';
 import { settingsPage } from './pages/settings.js';
 import { ssoPage } from './pages/sso.js';
@@ -65,6 +67,8 @@ const root = document.getElementById('root');
 export const session = { role: 'viewer', name: '', user: null };
 let approvalsTimer = 0; // one poll of the approvals count, kept across sign-ins
 let approvalsOnNav = null; // the hashchange listener that refreshes it, so it is added once
+let chatsTimer = 0; // one poll of the recent chats, kept across sign-ins
+let chatsOnChange = null; // the listener for 'a chat changed', added once
 
 function setTheme(dark) {
   document.documentElement.classList.toggle('dark', dark);
@@ -81,6 +85,32 @@ function shell() {
   const outlet = h('main', { id: 'main', tabindex: '-1', class: 'mx-auto w-full max-w-7xl flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 min-[1800px]:max-w-[96rem] min-[2300px]:max-w-[120rem]' });
   const nav = h('nav', { class: 'flex flex-col gap-0.5 px-3', 'aria-label': 'Main' });
   const gearSlot = h('div', { class: 'mt-auto' });
+  // Chat (design note 062): a new chat and the recent ones, above the spaces, for developers and administrators.
+  const chatBox = h('div', { class: 'mb-3 px-3', id: 'sidebar-chats' });
+  let chatRows = [];
+  const renderChats = () => {
+    if (!atLeast(session.role, 'developer')) return mount(chatBox);
+    const here = currentPath(), cur = isChatPath(here) ? chatIdOf(here) : '';
+    mount(chatBox,
+      h('a', { href: '#' + chatPath('new'), id: 'new-chat', onclick: () => sidebar.classList.add('hidden'),
+        class: 'btn-primary mb-2 w-full justify-center' }, icon('plus', 'size-4'), 'New chat'),
+      chatRows.length ? [
+        h('div', { class: 'h-section mb-1 px-1' }, 'Chats'),
+        h('ul', { class: 'space-y-0.5', 'aria-label': 'Recent chats' }, chatRows.map(c => h('li', {},
+          h('a', { href: '#' + chatPath(c.id), 'data-chat': c.id, title: c.title, 'aria-current': c.id === cur ? 'page' : null, onclick: () => sidebar.classList.add('hidden'),
+            class: 'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ' + (c.id === cur
+              ? 'bg-white font-medium text-brand-700 shadow-sm ring-1 ring-slate-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-0'
+              : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800') },
+            c.running ? h('span', { class: 'size-2 shrink-0 animate-pulse rounded-full bg-brand-500', title: 'The assistant is working on it' }) : null,
+            h('span', { class: 'truncate' }, c.title)))))] : null);
+  };
+  const loadChats = async () => {
+    if (!atLeast(session.role, 'developer')) return;
+    const [rows, act] = await Promise.all([get('/v1/assistant/conversations').catch(() => null), get('/v1/assistant/runs/active').catch(() => null)]);
+    if (!Array.isArray(rows)) return;
+    chatRows = recentChats(rows, ((act && act.runs) || []).map(r => r.conversation), 6);
+    renderChats();
+  };
   const tabBar = h('div', { id: 'space-tabs' });
   const spaceLink = (s, on) =>
     h('a', {
@@ -111,16 +141,17 @@ function shell() {
     const sp = activeSpace(currentPath());
     mount(nav, spacesFor(session.role).map(s => spaceLink(s, !isSettingsPath(currentPath()) && sp && sp.id === s.id)));
     renderTabs();
+    renderChats();
     mount(gearSlot, canOpenSettings(session.role) ? h('a', { href: '#/settings', 'aria-current': isSettingsPath(currentPath()) ? 'page' : null,
       class: 'mx-3 mb-2 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ' + (isSettingsPath(currentPath())
         ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200'
         : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800') }, icon('gear', 'size-[18px]'), 'Settings') : null);
   };
 
-  const sidebar = h('aside', { class: 'fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-slate-200 bg-slate-100/80 pt-4 backdrop-blur lg:flex dark:border-slate-800 dark:bg-slate-900' },
+  const sidebar = h('aside', { class: 'fixed inset-y-0 left-0 z-40 hidden w-64 flex-col overflow-y-auto border-r border-slate-200 bg-slate-100/80 pt-4 backdrop-blur lg:flex dark:border-slate-800 dark:bg-slate-900' },
     h('a', { href: '#/', class: 'mb-5 flex items-center gap-2.5 px-6' },
       h('img', { src: '/ui/favicon.svg', alt: '', class: 'size-8' }), h('span', { class: 'font-display text-xl font-bold tracking-tight' }, 'Forgeline')),
-    nav, gearSlot,
+    chatBox, nav, gearSlot,
     h('div', { class: 'border-t border-slate-200 p-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400' }, h('div', { id: 'build-info' }, 'Delivery where AI agents run safely')));
 
   const dark = () => document.documentElement.classList.contains('dark');
@@ -155,6 +186,12 @@ function shell() {
     if (n !== waiting) { waiting = n; renderApprovals(); renderTabs(); }
   };
   renderApprovals(); loadApprovals();
+  loadChats();
+  clearInterval(chatsTimer);
+  chatsTimer = setInterval(() => { if (!document.hidden) loadChats(); }, 20000);
+  if (chatsOnChange) removeEventListener(CHATS_EVENT, chatsOnChange); // once, however many times someone signs in
+  chatsOnChange = loadChats;
+  addEventListener(CHATS_EVENT, chatsOnChange);
   clearInterval(approvalsTimer);
   approvalsTimer = setInterval(() => { if (!document.hidden) loadApprovals(); }, 60000);
   if (approvalsOnNav) removeEventListener('hashchange', approvalsOnNav); // once, however many times someone signs in
@@ -280,6 +317,8 @@ async function boot() {
     route('/workflows/:id/canvas', guard('developer', graphEditorPage));
     route('/workflows/:id', guard('developer', workflowPage));
     route('/workflow-runs/:id', guard('developer', workflowRunPage));
+    route('/chat', guard('developer', chatPage));
+    route('/chat/:id', guard('developer', chatPage));
     route('/proposals', guard('viewer', proposalsPage));
     route('/proposals/:id', guard('viewer', proposalsPage));
     route('/pushes/:id', guard('developer', pushPage));

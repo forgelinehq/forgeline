@@ -7,6 +7,7 @@ import { pageContext as contextOf } from './pagectx.js';
 import { renderReply } from './mdview.js';
 import { newRun, applyEvent, progressLabel, closeRun } from './runstate.js';
 import { dockWidth, wideDockWidth, floatRect, readPrefs } from './panelgeom.js';
+import { isChatPath, chatPath } from './chats.js';
 import { stepLabel, stepsSummary, permissionWording, planItems, permissionChoices } from './steplabel.js';
 import { newQueue, queueView, decide, takeReply } from './cardqueue.js';
 import { MODES, modeFields, carryOutChoices, CARRY_OUT } from './modes.js';
@@ -50,6 +51,23 @@ const FULL_CLASS = 'fixed inset-0 z-40 flex flex-col overflow-hidden bg-white lg
 const FLOAT_CLASS = 'fixed z-40 flex resize flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl dark:border-slate-600 dark:bg-slate-900';
 
 let opener = null; // set by the button that owns the panel
+let chatApi = null; // set by the same button: opens and closes the panel as the Chat page (design note 062)
+
+/** Fired when the list of chats changes (a new chat got its id, one was deleted), so the sidebar can read it again. */
+export const CHATS_EVENT = 'forgeline:chats';
+const chatsChanged = () => { try { dispatchEvent(new Event(CHATS_EVENT)); } catch { /* nothing is listening */ } };
+
+/** Opens the assistant as the Chat page: the whole page, on one conversation (`new` starts one, '' carries on the last). False when there is none for this role. */
+export function openChat(id) {
+  if (!chatApi) return false;
+  chatApi.open(id);
+  return true;
+}
+
+/** Closes the Chat page's panel when the person has left the Chat page. */
+export function closeChat() {
+  if (chatApi) chatApi.close();
+}
 
 /** Opens the assistant and asks it a question, as if typed (Home's ask bar). False when there is none for this role. */
 export function openAssistant(question) {
@@ -59,11 +77,21 @@ export function openAssistant(question) {
 }
 
 export function assistantButton(role, who = '') {
-  if (!atLeast(role, 'developer')) { opener = null; return null; }
+  if (!atLeast(role, 'developer')) { opener = null; chatApi = null; return null; }
   let panel = null;
   const btn = h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'assistant-open', 'aria-haspopup': 'dialog', onclick: () => toggle() }, icon('sparkle'), h('span', { class: 'hidden sm:inline' }, 'Assistant'));
-  const close = () => { if (!panel) return; panel.dispose(); panel.remove(); panel = null; btn.focus(); };
+  // Closing the Chat page's own panel goes back Home; closing the side panel puts the focus back on the button.
+  const close = () => {
+    if (!panel) return;
+    const chat = panel.chatMode();
+    panel.dispose(); panel.remove(); panel = null;
+    if (chat && isChatPath(currentPath())) location.hash = '#/'; else btn.focus();
+  };
   opener = (q) => { if (!panel) toggle(); if (q) panel.ask(q); };
+  chatApi = {
+    open: (id) => { if (!panel) toggle(); panel.showChat(id); },
+    close: () => { if (panel && panel.chatMode() && !isChatPath(currentPath())) close(); },
+  };
 
   function toggle() {
     if (panel) return close();
@@ -492,7 +520,13 @@ function build(close, role, who) {
     draw(); list.scrollTop = list.scrollHeight;
     const c = pageContext();
     try {
-      const onEvent = (ev) => { applyEvent(run, ev); if (run.autopilot) { apLeft = run.autopilot; if (run.autopilot.state === 'off') apOn = false; drawAutopilot(); } draw(); };
+      const onEvent = (ev) => {
+        applyEvent(run, ev);
+        // The server names the conversation with its first event: the sidebar lists it and, on the Chat page, the address follows.
+        if (run.conversation && run.conversation !== conversation) {
+          conversation = run.conversation; saveConversation(who, conversation); chatsChanged();
+          if (chatMode && isChatPath(currentPath()) && location.hash !== '#' + chatPath(conversation)) window.history.replaceState(null, '', '#' + chatPath(conversation));
+        } if (run.autopilot) { apLeft = run.autopilot; if (run.autopilot.state === 'off') apOn = false; drawAutopilot(); } draw(); };
       if (join) {
         await streamGet('/v1/assistant/runs/' + encodeURIComponent(join.conversation) + '/stream', onEvent, ctl.signal);
       } else {
@@ -507,7 +541,7 @@ function build(close, role, who) {
     }
     closeRun(run);
     draw();
-    if (run.conversation) { conversation = run.conversation; saveConversation(who, conversation); }
+    if (run.conversation) { conversation = run.conversation; saveConversation(who, conversation); chatsChanged(); }
     if (run.status === 'finished') history.push({ role: 'user', content: q }, { role: 'assistant', content: run.text });
     busy = false; sendBtn.disabled = false; input.focus();
     const choices = carryOutChoices(sentMode, run.status);
@@ -531,7 +565,7 @@ function build(close, role, who) {
           h('div', { class: 'truncate font-medium' }, c.title || 'Untitled'),
           h('div', { class: 'muted text-xs' }, relTime(c.updated) + (c.refs && c.refs.length ? ' · filed ' + c.refs.length : ''))),
         h('button', { class: 'btn-ghost btn-sm', type: 'button', 'aria-label': 'Delete this conversation', onclick: async () => {
-          try { await del('/v1/assistant/conversations/' + encodeURIComponent(c.id)); if (conversation === c.id) { history.length = 0; conversation = ''; saveConversation(who, ''); } showHistory(); } catch (e) { toast(e.message, 'error'); }
+          try { await del('/v1/assistant/conversations/' + encodeURIComponent(c.id)); if (conversation === c.id) { history.length = 0; conversation = ''; saveConversation(who, ''); } chatsChanged(); showHistory(); } catch (e) { toast(e.message, 'error'); }
         } }, icon('trash', 'size-4')))) : h('p', { class: 'muted text-sm' }, 'Nothing yet. Conversations are saved as you have them.')));
   }
 
@@ -544,6 +578,9 @@ function build(close, role, who) {
     }
     list.scrollTop = list.scrollHeight;
   }
+
+  /** Starts a conversation that is not saved yet; the server saves it with the first answer. */
+  function startNew() { history.length = 0; conversation = ''; saveConversation(who, ''); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); }
 
   async function openConversation(id, quiet) {
     let c;
@@ -633,8 +670,9 @@ function build(close, role, who) {
   } });
   const handle = h('div', { class: 'absolute inset-y-0 -left-1.5 z-10 hidden w-3 cursor-col-resize touch-none after:absolute after:inset-y-0 after:left-1 after:w-0.5 after:bg-transparent hover:after:bg-brand-500 focus-visible:after:bg-brand-500', id: 'assistant-resize',
     role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize the assistant. Use the left and right arrow keys.', tabindex: '0' });
-  // Full page lasts until the person goes back or opens another page: it is not remembered.
+  // Full page lasts until the person goes back or opens another page: it is not remembered. On the Chat page it is the page.
   let full = false;
+  let chatMode = false;
   const fullBtn = h('button', { class: 'btn-ghost btn-sm hidden lg:inline-flex', type: 'button', id: 'assistant-full', onclick: () => { full = !full; layout(); fullBtn.focus(); } }); // focus inside, so Escape works
   const hdrBtn = (props, ic) => h('button', { class: 'btn-ghost btn-sm size-8 p-0', type: 'button', title: props['aria-label'], ...props }, icon(ic));
   const header = h('div', { class: 'flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800', id: 'assistant-header' },
@@ -642,15 +680,15 @@ function build(close, role, who) {
       h('span', { class: 'flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white' }, icon('sparkle', 'size-4')),
       h('div', { class: 'min-w-0' }, h('div', { class: 'font-display text-[15px] font-bold leading-tight' }, 'Assistant'), h('div', { class: 'muted truncate text-xs' }, 'Looking at ', ctxLabel))),
     h('div', { class: 'flex items-center gap-0.5' },
-      h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'assistant-new', title: 'Start a new conversation', onclick: () => { history.length = 0; conversation = ''; saveConversation(who, ''); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); } }, icon('plus', 'size-3.5'), h('span', { class: 'hidden sm:inline' }, 'New')),
+      h('button', { class: 'btn-ghost btn-sm', type: 'button', id: 'assistant-new', title: 'Start a new conversation', onclick: () => { if (chatMode) { location.hash = '#' + chatPath('new'); return; } startNew(); } }, icon('plus', 'size-3.5'), h('span', { class: 'hidden sm:inline' }, 'New')),
       hdrBtn({ id: 'assistant-history', 'aria-label': 'Your past conversations', onclick: showHistory }, 'history'),
       h('span', { class: 'mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700', 'aria-hidden': 'true' }),
       fullBtn, wideBtn, modeBtn,
       hdrBtn({ 'aria-label': 'Close the assistant', onclick: close }, 'x')));
   const panel = h('aside', { class: DOCK_CLASS, role: 'dialog', 'aria-label': 'Assistant', id: 'assistant-panel' }, handle, header, list, form);
-  panel.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (full) { full = false; layout(); } else close(); });
+  panel.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || chatMode) return; if (full) { full = false; layout(); } else close(); });
   // A link followed from the conversation has to show its page.
-  const leaveFull = () => { if (full) { full = false; layout(); } };
+  const leaveFull = () => { if (full && !chatMode) { full = false; layout(); } };
   addEventListener('hashchange', leaveFull);
 
   /** Applies the saved mode and size, kept inside the window. Docked: a width the page makes room for. Floating: a window. */
@@ -726,9 +764,19 @@ function build(close, role, who) {
     if (!cfg.ready) {
       form.classList.add('hidden');
       mount(list, notice('info', 'The assistant is not set up yet. ', atLeast(role, 'admin') ? h('a', { href: '#/integrations/claude/settings', class: 'underline', onclick: close }, 'Turn it on under Settings › Connections.') : 'Ask an administrator to turn it on.'));
-    } else if (!history.length && !busy) resume();
+    } else if (!history.length && !busy) return resume();
   }).catch(e => mount(list, errorBox(e.message)));
   panel.ask = (q) => checked.then(() => { if (ready) ask(q); });
+  panel.chatMode = () => chatMode;
+  // The Chat page: the panel is the page. `new` starts a conversation, an id opens that one, and '' (the bare /chat address) starts one too.
+  panel.showChat = (id) => {
+    chatMode = true; full = true; fullBtn.style.display = 'none'; layout();
+    checked.then(() => {
+      if (!ready) return;
+      if (!id || id === 'new') startNew();
+      else if (id !== conversation) openConversation(id).then(ok => { if (!ok) location.hash = '#' + chatPath('new'); });
+    });
+  };
   return panel;
 }
 

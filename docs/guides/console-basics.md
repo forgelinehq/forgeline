@@ -73,6 +73,13 @@ so something created a few seconds ago may not show yet. A viewer finds pages an
 
 ![The search box, opened with Ctrl K and the letters "sec"]({{ '/console/console-basics-search.png' | relative_url }})
 
+## Chat
+
+Developers and administrators see **New chat** and their recent chats at the top of the sidebar. A chat is the assistant as a
+whole page, at `#/chat/<id>`: the address names the conversation, so a chat can be bookmarked and the back button works. A chat
+the assistant is working on shows a dot. The assistant button in the top bar still opens the side panel; both show the same
+conversations. Checked 2026-12-06 in a browser with the assistant's replies stood in; **not checked:** a real model, a phone.
+
 ## Settings
 
 Choose **Settings** at the bottom of the sidebar (developers and administrators). The page groups its entries as
