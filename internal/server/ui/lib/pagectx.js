@@ -8,6 +8,7 @@ import { activeItem } from './settingsnav.js';
 export function whereIs(full) {
   const [p, query] = String(full).split('?');
   const sp = activeSpace(p), tab = activeTab(p);
+  if (p === '/chat' || p.startsWith('/chat/')) return 'Chat';
   let label = sp && tab ? (sp.label === tab.label ? sp.label : sp.label + ' › ' + tab.label) : activeItem(p) ? 'Settings › ' + activeItem(p).label : p === '/account' ? 'Your account' : 'Home › Today';
   const sub = new URLSearchParams(query || '').get('tab');
   if (sub) label += ' › ' + sub.charAt(0).toUpperCase() + sub.slice(1).replace(/-/g, ' ');
