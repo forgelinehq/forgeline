@@ -278,7 +278,7 @@ do something else meanwhile.
    workspace's owner, so `strict` needs no `DAC_OVERRIDE`.
 2. **Second user test with an administrator test user**, on an instance that can be reset: administrator-only pages,
    approval rules, policy packs and runbook runs were not covered. **Needs a decision**: which instance.
-3. **Console redesign (note 062, accepted 2026-12-06; slice 1 built):** one navigation level, a Settings hub, list and detail pages, Chat as a
+3. **Console redesign (note 062, accepted 2026-12-06; slices 1 to 4 built, slice 2 partly; 5 and 6 to do):** one navigation level, a Settings hub, list and detail pages, Chat as a
    full-page place with sessions whose canvas opens by itself, personal and team connections, an access and policy page, an
    activity stream. Slices 1 to 3 (shell and Settings hub, list and detail starting with MCP servers, Chat as a place) need no
    new trust decision; slices 5 and 6 are **needs a decision** (note 062, "Not decided").

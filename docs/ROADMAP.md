@@ -106,7 +106,7 @@ cards, per-person connections. See [note 060](design/060-local-mcp-launchers-and
 
 ## The console, agent first (note 062)
 
-Status: **accepted 2026-12-06; slice 1 built (Settings search, states, breadcrumb and tabs).** One level of navigation, a searchable Settings hub with a state on every row, list and detail pages (MCP servers first), Chat as a full page with sessions in the sidebar and a canvas that opens by itself, personal and team connections with an access and policy page, and an activity stream with Undo. Whatever an administrator allows, a person and the assistant may do. See [note 062](design/062-console-agent-first.md).
+Status: **accepted 2026-12-06; slices 1 to 4 built, slice 2 partly (Settings search, states, breadcrumb and tabs; MCP servers list and server page; Agents table; Chat as a full page with recent chats in the sidebar; a canvas that opens by itself). Not built: the other list and detail pages, personal connections and the access page (slice 5, a trust change), the activity stream with Undo (slice 6).** One level of navigation, a searchable Settings hub with a state on every row, list and detail pages (MCP servers first), Chat as a full page with sessions in the sidebar and a canvas that opens by itself, personal and team connections with an access and policy page, and an activity stream with Undo. Whatever an administrator allows, a person and the assistant may do. See [note 062](design/062-console-agent-first.md).
 
 ## Next: more blueprint blocks (note 039)
 
