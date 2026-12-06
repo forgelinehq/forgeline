@@ -8,6 +8,7 @@ import { renderReply } from './mdview.js';
 import { newRun, applyEvent, progressLabel, closeRun } from './runstate.js';
 import { dockWidth, wideDockWidth, floatRect, readPrefs } from './panelgeom.js';
 import { isChatPath, chatPath } from './chats.js';
+import { canvasItems, canvasOpens } from './runcanvas.js';
 import { stepLabel, stepsSummary, permissionWording, planItems, permissionChoices } from './steplabel.js';
 import { newQueue, queueView, decide, takeReply } from './cardqueue.js';
 import { MODES, modeFields, carryOutChoices, CARRY_OUT } from './modes.js';
@@ -515,6 +516,7 @@ function build(close, role, who) {
     const draw = () => {
       const near = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
       mount(host, runNode(run, opened, cards, stop));
+      drawCanvas(run);
       if (near) list.scrollTop = list.scrollHeight;
     };
     draw(); list.scrollTop = list.scrollHeight;
@@ -580,11 +582,12 @@ function build(close, role, who) {
   }
 
   /** Starts a conversation that is not saved yet; the server saves it with the first answer. */
-  function startNew() { history.length = 0; conversation = ''; saveConversation(who, ''); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); }
+  function startNew() { canvasShut = false; drawCanvas(null); history.length = 0; conversation = ''; saveConversation(who, ''); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); }
 
   async function openConversation(id, quiet) {
     let c;
     try { c = await get('/v1/assistant/conversations/' + encodeURIComponent(id)); } catch (e) { if (!quiet) toast(e.message, 'error'); return false; }
+    canvasShut = false; drawCanvas(null);
     history.length = 0;
     for (const m of c.messages) history.push({ role: m.role, content: m.text });
     conversation = c.id; saveConversation(who, c.id); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); // a mode never carries over to another conversation
@@ -685,7 +688,26 @@ function build(close, role, who) {
       h('span', { class: 'mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700', 'aria-hidden': 'true' }),
       fullBtn, wideBtn, modeBtn,
       hdrBtn({ 'aria-label': 'Close the assistant', onclick: close }, 'x')));
-  const panel = h('aside', { class: DOCK_CLASS, role: 'dialog', 'aria-label': 'Assistant', id: 'assistant-panel' }, handle, header, list, form);
+  // The canvas (design note 062, slice 4): on the Chat page it opens by itself beside the conversation when a run
+  // has made or is changing something, and the person can close it. A plain answer never opens it.
+  let canvasShut = false, canvasShown = false;
+  const canvasPane = h('aside', { id: 'chat-canvas', 'aria-label': 'What the assistant is doing', class: 'absolute inset-y-0 right-0 hidden w-80 flex-col overflow-y-auto border-l border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950' });
+  const DOT = { todo: 'bg-slate-300', doing: 'bg-brand-500 animate-pulse', done: 'bg-emerald-500', waiting: 'bg-amber-500' };
+  function drawCanvas(run) {
+    const items = run ? canvasItems(run) : [];
+    const open = chatMode && full && !canvasShut && items.length > 0 && canvasOpens(run);
+    canvasPane.classList.toggle('hidden', !open); canvasPane.classList.toggle('flex', open);
+    panel.classList.toggle('lg:pr-80', open); canvasShown = open;
+    if (!open) return;
+    mount(canvasPane,
+      h('div', { class: 'mb-3 flex items-center justify-between' }, h('h3', { class: 'text-sm font-semibold' }, 'What I am doing'),
+        h('button', { class: 'btn-ghost btn-sm size-8 p-0', type: 'button', id: 'chat-canvas-close', 'aria-label': 'Close this panel', onclick: () => { canvasShut = true; drawCanvas(run); } }, icon('x'))),
+      h('ul', { class: 'space-y-2' }, items.map(i => h('li', { class: 'rounded-lg border border-slate-200 bg-white p-2.5 text-sm dark:border-slate-700 dark:bg-slate-900', 'data-canvas-kind': i.kind, 'data-state': i.state },
+        h('div', { class: 'flex items-start gap-2' }, h('span', { class: 'mt-1.5 size-2 shrink-0 rounded-full ' + DOT[i.state], 'aria-hidden': 'true' }),
+          h('div', { class: 'min-w-0' }, h('div', { class: 'muted text-[11px] uppercase tracking-wide' }, i.kind + ' · ' + i.state),
+            i.link ? h('a', { href: '#' + i.link, class: 'break-words font-medium underline' }, i.title) : h('div', { class: 'break-words font-medium' }, i.title)))))));
+  }
+  const panel = h('aside', { class: DOCK_CLASS, role: 'dialog', 'aria-label': 'Assistant', id: 'assistant-panel' }, handle, header, list, form, canvasPane);
   panel.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || chatMode) return; if (full) { full = false; layout(); } else close(); });
   // A link followed from the conversation has to show its page.
   const leaveFull = () => { if (full && !chatMode) { full = false; layout(); } };
@@ -695,6 +717,7 @@ function build(close, role, who) {
   function layout() {
     const vw = innerWidth, vh = innerHeight, docked = !full && prefs.mode === 'dock';
     panel.className = full ? FULL_CLASS : docked ? DOCK_CLASS : FLOAT_CLASS;
+    if (canvasShown && full) panel.classList.add('lg:pr-80'); else if (!full) { canvasPane.classList.add('hidden'); canvasPane.classList.remove('flex'); canvasShown = false; }
     handle.classList.toggle('lg:block', docked);
     fullBtn.textContent = full ? 'Side panel' : 'Full page';
     fullBtn.title = full ? 'Show the page beside the assistant again' : 'Give the assistant the whole page';

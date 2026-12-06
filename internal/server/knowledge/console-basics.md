@@ -78,7 +78,9 @@ so something created a few seconds ago may not show yet. A viewer finds pages an
 Developers and administrators see **New chat** and their recent chats at the top of the sidebar. A chat is the assistant as a
 whole page, at `#/chat/<id>`: the address names the conversation, so a chat can be bookmarked and the back button works. A chat
 the assistant is working on shows a dot. The assistant button in the top bar still opens the side panel; both show the same
-conversations. Checked 2026-12-06 in a browser with the assistant's replies stood in; **not checked:** a real model, a phone.
+conversations. When a run makes or changes something (a plan, a pipeline, a proposal, an environment, a file, a memory), a panel **What I am
+doing** opens by itself beside the chat and lists it; a plain answer never opens it, and the panel's close button hides it for
+that chat. Checked 2026-12-06 in a browser with the assistant's replies stood in; **not checked:** a real model, a phone.
 
 ## Settings
 
