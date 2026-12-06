@@ -278,18 +278,22 @@ do something else meanwhile.
    workspace's owner, so `strict` needs no `DAC_OVERRIDE`.
 2. **Second user test with an administrator test user**, on an instance that can be reset: administrator-only pages,
    approval rules, policy packs and runbook runs were not covered. **Needs a decision**: which instance.
-3. **Verify against real services**, as the maintainer allows: a GitHub webhook delivery and commit status, single
+3. **Console redesign (note 062, proposed 2026-12-06):** one navigation level, a Settings hub, list and detail pages, Chat as a
+   full-page place with sessions whose canvas opens by itself, personal and team connections, an access and policy page, an
+   activity stream. Slices 1 to 3 (shell and Settings hub, list and detail starting with MCP servers, Chat as a place) need no
+   new trust decision; slices 5 and 6 are **needs a decision** (note 062, "Not decided").
+4. **Verify against real services**, as the maintainer allows: a GitHub webhook delivery and commit status, single
    sign-on with a real provider, the other model providers, TLS behind a proxy, the demo stack teardown
    (`deploy/aws/README.md`, never run).
-4. **Workflow canvas** follow-ups (note 044): run data per node, Team and sub-workflow nodes, re-run from a node.
-5. **Agent Studio**, the rest of note 045: unsaved drafts and model comparison in the builder, publishing (agent keys, MCP
+5. **Workflow canvas** follow-ups (note 044): run data per node, Team and sub-workflow nodes, re-run from a node.
+6. **Agent Studio**, the rest of note 045: unsaved drafts and model comparison in the builder, publishing (agent keys, MCP
    tool, A2A card), code mode in a local sandbox.
-6. **Self-update** (note 058, built 2026-12-02): servers update themselves from stable or edge releases. Next: a signature on releases.
-7. **Assistant**, open items of notes 052 and 053: a microVM. Note 057 (accepted 2026-12-01): an Auto mode where the assistant picks Ask, Accept edits or Plan, then the server shell (decision D of note 052), both built 2026-12. Since 2026-11-29: tools the assistant
+7. **Self-update** (note 058, built 2026-12-02): servers update themselves from stable or edge releases. Next: a signature on releases.
+8. **Assistant**, open items of notes 052 and 053: a microVM. Note 057 (accepted 2026-12-01): an Auto mode where the assistant picks Ask, Accept edits or Plan, then the server shell (decision D of note 052), both built 2026-12. Since 2026-11-29: tools the assistant
    writes (note 055, built), blueprints from chat (note 035), and open cloud accounts (note 056): all four steps built 2026-11-30; a live check on the Pi is next.
-8. **M4 security gates**: scanner steps in pipelines, SARIF findings, expiring waivers, SBOM and signing. Needs a design
+9. **M4 security gates**: scanner steps in pipelines, SARIF findings, expiring waivers, SBOM and signing. Needs a design
    note first.
-9. **Later:** audit forwarding to a SIEM with tamper evidence, a lead agent that hands out work, cost estimates, source
+10. **Later:** audit forwarding to a SIEM with tamper evidence, a lead agent that hands out work, cost estimates, source
    checkout for agent runs, Codex and Copilot as pipeline steps, M2b onboarding re-scoped (note 004), the light helper
    model (note 038), Google Cloud and Azure (after the AWS work, note 040), M5 and M7.
 
