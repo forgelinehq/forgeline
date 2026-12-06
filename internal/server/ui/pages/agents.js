@@ -8,6 +8,7 @@ import { markdownBox, renderReply } from '../lib/mdview.js';
 import { checkInstructions } from '../lib/markdown.js';
 import { groupTools, toolInfo, TIERS, tierTitle } from '../lib/tools.js';
 import { pushDrawer } from './pushes.js';
+import { filterAgents, stateCounts } from '../lib/agentlist.js';
 
 // Agents and skills. Every save is a new version; old versions are never edited, and a rollback is
 // a copy of an old version saved as the newest one.
@@ -82,14 +83,29 @@ export async function agentsPage({ query }) {
   const tabBtn = (id, label) => h('a', { href: '#/agents' + (id === 'agents' ? '' : '?tab=' + id), role: 'tab', 'aria-selected': String(tab === id), id: 'tab-' + id,
     class: 'rounded-lg px-3 py-1.5 text-sm font-medium ' + (tab === id ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-200' : 'muted hover:bg-slate-100 dark:hover:bg-slate-800') }, label);
 
-  const agentCards = agents.agents.length ? h('div', { class: 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' }, agents.agents.map(a =>
-    h('a', { href: '#/agents/' + a.id, class: 'card card-pad group flex flex-col gap-3 transition hover:border-brand-300 dark:hover:border-brand-500/50', 'data-agent': a.id },
-      h('div', { class: 'flex items-start gap-3' }, avatar(a.name, a.id),
-        h('div', { class: 'min-w-0 flex-1' }, h('h3', { class: 'truncate font-display text-base font-bold group-hover:text-brand-700 dark:group-hover:text-brand-200' }, a.name),
-          h('div', { class: 'mt-0.5 flex items-center gap-1.5 text-xs' }, a.disabled ? h('span', { class: 'pill-idle' }, 'Off') : h('span', { class: 'pill-ok' }, 'On'), tierPill(a.tier)))),
-      h('p', { class: 'muted line-clamp-2 text-sm' }, a.description || 'No description.'),
-      h('div', { class: 'muted mt-auto flex flex-wrap gap-x-4 border-t border-slate-100 pt-3 text-xs dark:border-slate-800' }, h('span', {}, a.tools.length + ' tool' + (a.tools.length === 1 ? '' : 's')), h('span', {}, a.skills.length + ' skill' + (a.skills.length === 1 ? '' : 's')), h('span', {}, 'version ' + a.current)))))
-    : emptyState('sparkle', 'No agents yet', writer ? 'An agent is instructions, skills and a short list of tools. Create one, then talk to it here or let the assistant hand it work.' : 'A developer or an administrator can create agents.');
+  // The agents as a table with a search and an On/Off filter (design note 062). Redrawn in place, so typing keeps its focus.
+  const view = { q: '', state: 'all' };
+  const agentBody = h('div', { id: 'agent-results' });
+  const chipBar = h('div', { class: 'flex flex-wrap gap-1.5', role: 'group', 'aria-label': 'Filter agents' });
+  const drawAgents = () => {
+    const counts = stateCounts(agents.agents);
+    mount(chipBar, [['all', 'All'], ['on', 'On'], ['off', 'Off']].map(([id, label]) => h('button', { type: 'button', 'data-state-chip': id, 'aria-pressed': String(view.state === id),
+      class: 'rounded-full border px-3 py-1 text-xs font-medium ' + (view.state === id ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/50 dark:bg-brand-950/40 dark:text-brand-200' : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'),
+      onclick: () => { view.state = id; drawAgents(); } }, label + ' ' + counts[id])));
+    const rows = filterAgents(agents.agents, { query: view.q, state: view.state });
+    mount(agentBody, rows.length ? h('div', { class: 'card overflow-x-auto' }, h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, ['Agent', 'Tier', 'Tools', 'Skills', 'Version'].map(x => h('th', {}, x)))),
+      h('tbody', {}, rows.map(a => h('tr', { class: 'row-link', tabindex: '0', 'data-agent': a.id, onclick: () => navigate('/agents/' + a.id), onkeydown: (e) => { if (e.key === 'Enter') navigate('/agents/' + a.id); } },
+        h('td', {}, h('div', { class: 'flex items-center gap-3' }, avatar(a.name, a.id, 'size-8 text-xs'),
+          h('div', { class: 'min-w-0' }, h('div', { class: 'flex items-center gap-2' }, h('span', { class: 'font-medium' }, a.name), a.disabled ? h('span', { class: 'pill-idle' }, 'Off') : h('span', { class: 'pill-ok' }, 'On')),
+            h('div', { class: 'muted max-w-md truncate text-xs' }, a.description || 'No description.')))),
+        h('td', {}, tierPill(a.tier)), h('td', { class: 'text-sm' }, String(a.tools.length)), h('td', { class: 'text-sm' }, String(a.skills.length)), h('td', { class: 'text-sm' }, 'v' + a.current))))))
+      : agents.agents.length ? h('p', { class: 'muted py-8 text-center text-sm', id: 'agent-none' }, 'No agent matches. Clear the search or the filter.')
+      : emptyState('sparkle', 'No agents yet', writer ? 'An agent is instructions, skills and a short list of tools. Create one, then talk to it here or let the assistant hand it work.' : 'A developer or an administrator can create agents.'));
+  };
+  drawAgents();
+  const agentCards = h('div', {}, agents.agents.length ? h('div', { class: 'mb-3 flex flex-wrap items-center gap-3' },
+    h('input', { class: 'input max-w-xs', type: 'search', id: 'agent-search', placeholder: 'Search agents', 'aria-label': 'Search agents', oninput: (e) => { view.q = e.target.value; drawAgents(); } }), chipBar) : null, agentBody);
 
   const skillRows = skills.skills.length ? h('div', { class: 'card overflow-x-auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Skill', 'Description', 'Version'].map(x => h('th', {}, x)))),
     h('tbody', {}, skills.skills.map(s => h('tr', { class: 'row-link', tabindex: '0', 'data-skill': s.id, onclick: () => navigate('/skills/' + s.id), onkeydown: (e) => { if (e.key === 'Enter') navigate('/skills/' + s.id); } },
