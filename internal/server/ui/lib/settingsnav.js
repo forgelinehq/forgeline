@@ -60,6 +60,39 @@ export function activeItem(path) {
   return best;
 }
 
+/** The group a Settings path belongs to, with the entries this role may open (they become the tabs of the page), or null. */
+export function activeGroup(path, role) {
+  const it = activeItem(path);
+  if (!it) return null;
+  return visibleGroups(role).find(g => g.items.some(i => i.path === it.path)) || null;
+}
+
+/** Does an entry match what was typed in the Settings search? Every word must appear in its name or its note. */
+export function matchesSearch(item, query) {
+  const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const text = (item.label + ' ' + (item.note || '')).toLowerCase();
+  return words.every(w => text.includes(w));
+}
+
+/**
+ * The words under a Settings entry that say what state it is in, from data the hub already has: `{ text, tone }` with
+ * tone `ok`, `warn` or `idle`, or null when nothing is known. `data.mcp` is the list of MCP servers and `data.secrets` the
+ * number of stored secrets; either may be null (not loaded, or this role may not read it).
+ */
+export function settingState(path, data) {
+  const d = data || {};
+  if (path === '/mcp-servers' && Array.isArray(d.mcp)) {
+    const n = d.mcp.length;
+    if (!n) return { text: 'None yet', tone: 'idle' };
+    const need = d.mcp.filter(s => s.oauth && (!s.signed_in_at || s.sign_in_problem)).length;
+    return { text: n + (n === 1 ? ' server' : ' servers') + (need ? ', ' + need + ' need sign-in' : ''), tone: need ? 'warn' : 'ok' };
+  }
+  if (path === '/secrets' && Number.isInteger(d.secrets)) {
+    return d.secrets ? { text: d.secrets + ' stored', tone: 'ok' } : { text: 'None yet', tone: 'idle' };
+  }
+  return null;
+}
+
 /** Can this role open Settings at all? Viewers have nothing to set up. */
 export function canOpenSettings(role) {
   return atLeast(role, 'developer');

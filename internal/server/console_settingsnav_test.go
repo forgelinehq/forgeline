@@ -10,7 +10,7 @@ import (
 // The Settings menu (ui/lib/settingsnav.js) is plain data and functions, so it runs under Node.
 // Skipped where Node is not installed.
 const settingsNavCases = `
-import { SETTINGS, visibleGroups, isSettingsPath, activeItem, canOpenSettings } from './settingsnav.mjs';
+import { SETTINGS, visibleGroups, isSettingsPath, activeItem, activeGroup, matchesSearch, settingState, canOpenSettings } from './settingsnav.mjs';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -49,6 +49,30 @@ eq('memory is a settings page', activeItem('/memory').label, 'Memory');
 eq('memory counts as settings', isSettingsPath('/memory'), true);
 eq('a connection address is Connections', activeItem('/integrations/aws').label, 'Connections');
 eq('no entry for a daily page', activeItem('/pipelines'), null);
+
+// The tabs of a Settings page are its group (note 062): the pages this role may open, never ones it may not.
+eq('mcp servers sit in Connections with its siblings', activeGroup('/mcp-servers', 'admin').title, 'Connections');
+eq('a developer gets only the siblings it may open', activeGroup('/secrets', 'developer').items.map(i => i.path), ['/integrations', '/secrets']);
+eq('a page the role may not open has no group', activeGroup('/mcp-servers', 'developer'), null);
+eq('a daily page has no group', activeGroup('/pipelines', 'admin'), null);
+eq('a popup deep link is in Connections', activeGroup('/integrations/aws', 'developer').title, 'Connections');
+
+// The search on the hub: every word must match the name or the note.
+const mcp = SETTINGS.flatMap(g => g.items).find(i => i.path === '/mcp-servers');
+eq('a name matches', matchesSearch(mcp, 'mcp'), true);
+eq('a word from the note matches', matchesSearch(mcp, 'container'), true);
+eq('every word must match', matchesSearch(mcp, 'mcp banana'), false);
+eq('case and spaces are ignored', matchesSearch(mcp, '  MCP   Servers '), true);
+eq('an empty search matches everything', matchesSearch(mcp, ''), true);
+
+// The state shown under an entry.
+const servers = [{ oauth: true }, { oauth: true, signed_in_at: '2026-12-01T00:00:00Z' }, { oauth: true, signed_in_at: '2026-12-01T00:00:00Z', sign_in_problem: 'expired' }, {}];
+eq('servers that need sign-in are counted', settingState('/mcp-servers', { mcp: servers }), { text: '4 servers, 2 need sign-in', tone: 'warn' });
+eq('all signed in is ok', settingState('/mcp-servers', { mcp: [{ oauth: true, signed_in_at: 'x' }] }), { text: '1 server', tone: 'ok' });
+eq('no servers is idle', settingState('/mcp-servers', { mcp: [] }), { text: 'None yet', tone: 'idle' });
+eq('not loaded shows nothing', settingState('/mcp-servers', { mcp: null }), null);
+eq('secrets are counted', [settingState('/secrets', { secrets: 7 }), settingState('/secrets', { secrets: 0 }), settingState('/secrets', { secrets: null })], [{ text: '7 stored', tone: 'ok' }, { text: 'None yet', tone: 'idle' }, null]);
+eq('a page with no state shows nothing', settingState('/people', { mcp: [], secrets: 1 }), null);
 
 if (failed) process.exit(1);
 console.log('ok');

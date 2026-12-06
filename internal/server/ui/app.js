@@ -28,7 +28,7 @@ import { notificationsPage } from './pages/notifications.js';
 import { accountPage } from './pages/account.js';
 import { memoryPage } from './pages/memory.js';
 import { assistantButton } from './lib/assistant.js';
-import { visibleGroups, isSettingsPath, activeItem, canOpenSettings } from './lib/settingsnav.js';
+import { isSettingsPath, activeItem, activeGroup, canOpenSettings } from './lib/settingsnav.js';
 import { settingsPage } from './pages/settings.js';
 import { ssoPage } from './pages/sso.js';
 import { approvalRulesPage } from './pages/approval_rules.js';
@@ -186,28 +186,32 @@ function guard(min, page) {
   return (ctx) => atLeast(session.role, min) ? page(ctx) : forbidden();
 }
 
-/** One entry of the Settings menu: a link, or a dimmed label when it is planned. */
-function settingsMenuItem(i, here) {
+/** One tab of a Settings page: a sibling in the same group, or a dimmed label when it is planned. */
+function settingsTab(i, here) {
   if (i.planned) {
-    return h('li', {}, h('span', { class: 'muted flex items-center justify-between rounded-md px-2 py-1 opacity-70', title: i.note },
-      i.label, h('span', { class: 'text-[10px] uppercase tracking-wide' }, 'soon')));
+    return h('span', { class: 'flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm text-slate-400 dark:text-slate-600', title: i.note }, i.label, h('span', { class: 'rounded bg-slate-100 px-1 font-mono text-[9px] uppercase tracking-wider dark:bg-slate-800' }, 'soon'));
   }
   const on = here && here.path === i.path;
-  const cls = on ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800';
-  return h('li', {}, h('a', { href: '#' + i.path, 'aria-current': on ? 'page' : null, class: 'flex items-center gap-2 rounded-md px-2 py-1 ' + cls }, i.icon ? icon(i.icon, 'size-4 opacity-70') : null, i.label));
+  const cls = on ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-200' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white';
+  return h('a', { href: '#' + i.path, 'aria-current': on ? 'page' : null, 'data-settings-tab': i.path, class: 'flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors ' + cls },
+    i.icon ? icon(i.icon, 'size-4 opacity-80') : null, i.label);
 }
 
-/** Setup pages show the Settings menu on the left, so the way to the others is one click away. */
+/** Setup pages show where they are (Settings › group › page) and the other pages of their group as tabs: one level of navigation, not a second menu (design note 062). */
 function inSettings(page) {
   return async (ctx) => {
     const el = await page(ctx);
     if (!(el instanceof Node)) return el;
     const here = activeItem(currentPath());
-    const groups = visibleGroups(session.role).map(g =>
-      h('div', {}, h('div', { class: 'h-section mb-1' }, g.title), h('ul', { class: 'space-y-0.5' }, g.items.map(i => settingsMenuItem(i, here)))));
-    const menu = h('nav', { 'aria-label': 'Settings', class: 'mb-6 space-y-4 text-sm lg:sticky lg:top-20 lg:mb-0 lg:self-start' },
-      h('a', { href: '#/settings', class: 'flex items-center gap-2 font-semibold hover:underline' }, icon('gear', 'size-4'), 'Settings'), groups);
-    const wrap = h('div', { class: 'lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10' }, menu, h('div', { class: 'min-w-0' }, el));
+    const group = activeGroup(currentPath(), session.role);
+    const crumbs = h('nav', { 'aria-label': 'Breadcrumb', class: 'muted mb-2 flex flex-wrap items-center gap-1.5 text-sm' },
+      h('a', { href: '#/settings', class: 'flex items-center gap-1.5 hover:underline' }, icon('gear', 'size-4'), 'Settings'),
+      group ? [h('span', { 'aria-hidden': 'true' }, '›'), h('span', {}, group.title)] : null,
+      here ? [h('span', { 'aria-hidden': 'true' }, '›'), h('span', { class: 'font-medium text-slate-900 dark:text-white' }, here.label)] : null);
+    const tabs = group && group.items.length > 1
+      ? h('nav', { 'aria-label': group.title, class: 'mb-6 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800' }, group.items.map(i => settingsTab(i, here)))
+      : h('div', { class: 'mb-4' });
+    const wrap = h('div', { class: 'min-w-0' }, crumbs, tabs, el);
     wrap.cleanup = el.cleanup;
     return wrap;
   };

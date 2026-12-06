@@ -76,8 +76,14 @@ so something created a few seconds ago may not show yet. A viewer finds pages an
 ## Settings
 
 Choose **Settings** at the bottom of the sidebar (developers and administrators). The page groups its entries as
-**Workspace**, **Connections**, **AI** and **Developer**, each with a one-line note, and every Settings page shows the
-same menu on its left. Day-to-day work stays in the sidebar.
+**Workspace**, **Connections**, **AI** and **Developer**, each with a one-line note. Type in the search box to find a
+setting by name or by what it is for (for example "slack" or "container"). Where the page already knows, a row shows its
+state: **Secrets** says how many are stored, and **MCP servers** says how many servers there are and how many still need
+a sign-in.
+
+Every Settings page shows where it is at the top (**Settings › Connections › MCP servers**) and, as tabs under it, the
+other pages of the same group, so there is one way to move around and no second menu. Day-to-day work stays in the
+sidebar.
 
 ![The Settings page with its groups]({{ '/console/console-basics-settings.png' | relative_url }})
 
@@ -102,7 +108,7 @@ The role rules for each tab are in `internal/server/ui/lib/nav.js` and `settings
 This page was checked against those two files, `app.js` and `lib/cmdk.js` and `lib/palette.js`.
 
 {: .warning }
-**Checked in a browser on 2026-11-27**, on the UAT instance (main at `487f373`), as a developer and as a viewer: every space and its tabs against the table, Ctrl K, `/`, a no-match search, the Settings groups, the theme (it survived a reload), the phone menu button, the "You do not have access to this page" page, and the viewer refusals. The two screenshots were taken from a throwaway local server with demo data; the search picture shows an administrator's list (it includes **Audit log**, which a developer does not see). **Not checked.** A screen reader, and a real phone.
+**Checked in a browser on 2026-11-27**, on the UAT instance (main at `487f373`), as a developer and as a viewer: every space and its tabs against the table, Ctrl K, `/`, a no-match search, the Settings groups, the theme (it survived a reload), the phone menu button, the "You do not have access to this page" page, and the viewer refusals. The two screenshots were taken from a throwaway local server with demo data; the search picture shows an administrator's list (it includes **Audit log**, which a developer does not see). **Settings search, states and tabs** (note 062, slice 1) were checked on 2026-12-06 on a local server as an administrator at 1440 pixels wide, not on the UAT instance; the Settings screenshot above predates the search box and was not retaken. **Not checked.** A screen reader, a real phone, and the new Settings tabs as a developer.
 
 ## Troubleshooting
 

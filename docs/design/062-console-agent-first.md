@@ -1,6 +1,6 @@
 # 062: The console, agent first and one place for each job
 
-Status: **proposed 2026-12-06; nothing built.** The maintainer's complaint, after looking at every page of the Pi instance:
+Status: **accepted 2026-12-06; slice 1 (Settings search, states and tabs) built.** The maintainer's complaint, after looking at every page of the Pi instance:
 the pages put all their information in one scroll with equal weight (the MCP page lists every server and every tool at once),
 the arrangement wastes the screen, and the assistant is a drawer. They asked for a better arrangement for every page, a
 **Chat** in the sidebar with sessions, a visual canvas of what the assistant is doing and configuring, and a design in which
