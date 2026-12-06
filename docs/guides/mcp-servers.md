@@ -17,7 +17,7 @@ Every tool starts off, and a tool that changes things can never be turned on.
 
 | | |
 | --- | --- |
-| Where in the console | **Settings → Connections → Connectors** (a card per service) and **MCP servers** (any server, and every tool) |
+| Where in the console | **Settings → Connections → Connectors** (a card per service) and **MCP servers** (a list, and a page per server with its tools) |
 | Needs | For a remote server, its HTTPS address (and a token from Secrets, or a vendor account to sign in with); for a command, an npx or uvx package with an exact version and Docker on the server; for an image, one pinned by digest |
 | Catalog | `GET /v1/mcp-catalog` (administrator), the list in the add form |
 | Design notes | [042](../design/042-mcp-servers.md), [060](../design/060-local-mcp-launchers-and-connectors.md) |
@@ -36,8 +36,14 @@ Every tool starts off, and a tool that changes things can never be turned on.
 1. An administrator chooses **Add MCP server**. A remote server takes a token or header value taken from Secrets (never shown
    again). A local one is a fresh container per call, with no network unless you grant it (all of it, or only named
    hosts) and secrets from the vault as environment variables.
-2. **Read its tools** shows what it offers. Every tool starts off.
-3. The administrator turns tools on, any of them. Each shows what its server says about it: **reads only**, **changes
+2. **Settings › Connections › MCP servers** is a short list: one row per server with its type, its sign-in, how many of its
+   tools are on and when they were read last. **Needs attention** shows the servers that are not signed in, whose sign-in
+   broke or whose last read failed. **Open** (or the server's name) goes to its own page, with three tabs: **Tools**,
+   **Sign-in** and **Settings**. **Read its tools** shows what it offers. Every tool starts off.
+3. On the **Tools** tab the administrator turns tools on, any of them. Tools are in three groups, **Reads**, **Changes
+   things** and **Can delete**; the search box and the chips (All, On, Reads, and so on) narrow the list, and **Turn on all
+   reads** switches on every tool that only reads in one step (it skips a tool that has a problem, and never turns on one that
+   changes things). Each shows what its server says about it: **reads only**, **changes
    things** or **can delete**. Whatever you turn on, agents and the assistant can use; there is no second approval. The
    audit log records who turned each tool on and marks every call to one that can change things.
 4. A turned-on tool is named `mcp_<server>_<tool>`. Agents get it only when you add it to their tools.
@@ -105,7 +111,7 @@ Tick *This server is on my own network* for a plain-http address. Nothing is add
 ### Signing in with OAuth
 
 Some servers (Notion, Atlassian, Slack) have no token to paste: you sign in on the vendor's own page. Choose **Sign in with
-OAuth** under *How it signs in*, add the server, then press **Connect** on its card.
+OAuth** under *How it signs in*, add the server, then press **Connect** on its row or on its page.
 
 - Forgeline reads how the server wants to be signed in to, registers itself with the vendor where that is allowed (Notion
   does), and sends you to the vendor. It uses PKCE and names the server the token is for. A vendor that needs an app you
@@ -114,7 +120,7 @@ OAuth** under *How it signs in*, add the server, then press **Connect** on its c
   the server's tools, so the vendor sees that one account. Every call is still in the audit log with who asked. Signing in
   per person comes later.
 - The access and refresh tokens are kept in the vault, never shown, logged or given to a model, and are renewed by themselves.
-  If the vendor revokes the sign-in, calls fail with "sign in again", the card says why, and **Sign in again** fixes it.
+  If the vendor revokes the sign-in, calls fail with "sign in again", the server's page says why, and **Sign in again** fixes it.
   **Disconnect** (and removing the server) makes Forgeline forget the tokens; revoke the app at the vendor too if you want it gone there.
 - You must open the console at the address people use (the sign-in comes back to it), and it must be reachable by your browser
   from the vendor's page.
@@ -169,6 +175,12 @@ mark their tools read-only (DeepWiki, for example) can have a tool turned on lik
 **Command servers (npx, uvx) checked on 2026-12-02** ([test note](../testing/2026-12-02-stdio-mcp-servers.md)): a real
 `uvx` and a real `npx` server in containers on the Pi, called by an agent with a real model. Not yet checked: the console
 form in a browser and the host runner with a real program.
+
+{: .warning }
+**The list and the server page (note 062, slice 2) were checked on 2026-12-06** on a local server as an administrator, against a
+stand-in MCP server with eight tools (reads, writes and a delete): the list and its Needs attention filter, the tool groups, the
+search, the chips, **Turn on all reads**, and a single switch with a search active. **Not checked:** a real vendor's tools, the
+UAT instance, a phone, and the Sign-in and Settings tabs (written, not opened in a browser).
 
 ## Troubleshooting
 

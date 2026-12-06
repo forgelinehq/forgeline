@@ -46,7 +46,7 @@ export async function connectorsPage({ query } = {}) {
       h('div', { class: 'mt-3 flex flex-wrap gap-2' },
         !s ? h('button', { class: 'btn-primary btn-sm', type: 'button', 'data-connect': c.id, disabled: !c.available, onclick: () => connect(c) }, c.available ? 'Connect' : 'Not available yet')
           : !signedIn ? h('button', { class: 'btn-primary btn-sm', type: 'button', 'data-connect': c.id, onclick: () => signIn(s) }, s.sign_in_problem ? 'Sign in again' : 'Sign in') : null,
-        s ? h('a', { class: 'btn-secondary btn-sm', href: '#/mcp-servers', 'data-manage': c.id }, 'Manage tools') : null,
+        s ? h('a', { class: 'btn-secondary btn-sm', href: '#/mcp-servers/' + encodeURIComponent(s.id), 'data-manage': c.id }, 'Manage tools') : null,
         s && s.oauth && s.signed_in_at ? h('button', { class: 'btn-ghost btn-sm', type: 'button', 'data-disconnect': c.id, onclick: () => disconnect(s) }, 'Disconnect') : null,
         h('a', { class: 'btn-ghost btn-sm', href: c.docs, target: '_blank', rel: 'noopener noreferrer' }, 'Documentation')));
   }
@@ -80,7 +80,7 @@ export async function connectorsPage({ query } = {}) {
         if (c.auth === 'oauth') { const r = await post('/v1/mcp-servers/' + encodeURIComponent(c.id) + '/oauth/start', {}); location.assign(r.url); return; }
         await post('/v1/mcp-servers/' + encodeURIComponent(c.id) + '/discover').catch(() => {});
         toast('Connected. Turn on the tools you want next.', 'ok');
-        location.hash = '#/mcp-servers';
+        location.hash = '#/mcp-servers/' + encodeURIComponent(c.id);
       } catch (e) { if (err) mount(err, errorBox(e.message)); else toast(e.message, 'error'); load(); }
     };
     if (!needsAsk) { run({}); return; }
@@ -144,7 +144,7 @@ export async function connectorsPage({ query } = {}) {
             if (p.auth === 'oauth') { const st = await post('/v1/mcp-servers/' + encodeURIComponent(id) + '/oauth/start', {}); location.assign(st.url); return; }
             await post('/v1/mcp-servers/' + encodeURIComponent(id) + '/discover').catch(() => {});
             toast('Added. Turn on the tools you want next.', 'ok');
-            location.hash = '#/mcp-servers';
+            location.hash = '#/mcp-servers/' + encodeURIComponent(id);
           } catch (e) { mount(err, errorBox(e.message)); }
         } }, p.auth === 'oauth' ? 'Add and sign in' : 'Add');
         mount(out, notice('info', what), p.note ? notice('warn', p.note) : null,

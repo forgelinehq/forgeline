@@ -1,76 +1,34 @@
-// Settings › MCP servers (design note 042): remote servers over HTTPS, local ones as containers, and stdio servers run from a command (note 060). Tools are discovered,
-// start off, and are turned on one by one, any of them. A tool whose definition changes after it was
-// turned on is off again, with the reason shown.
+// Settings › MCP servers (design notes 042, 060 and 062): a short list of servers, and a page for each server with its
+// tools, sign-in and settings on separate tabs. Remote servers over HTTPS, local ones as containers, and stdio servers run
+// from a command. Tools are discovered, start off, and are turned on one by one, any of them. A tool whose definition
+// changes after it was turned on is off again, with the reason shown.
 import { h, icon, mount, pageHeader, spinner, errorBox, notice, toast, modal, field, emptyState, relTime, confirmDialog } from '../lib/dom.js';
 import { get, post, put, del } from '../lib/api.js';
+import { riskOf, canToggle, needsAttention, toolCounts, filterTools, groupByRisk, enabledAfterToggle, enabledAfterReads } from '../lib/mcptools.js';
 
-export async function mcpServersPage() {
-  const el = h('div', {});
-  let secrets = [];
-  let catalog = [];
-  async function load() {
-    mount(el, pageHeader('MCP servers', 'Connections that give agents and the assistant more tools.'), spinner());
-    let list;
-    try {
-      [list, secrets] = await Promise.all([get('/v1/mcp-servers').then(r => r.servers), get('/v1/secrets').then(r => (r.secrets || []).map(s => s.name)).catch(() => [])]);
-      catalog = await get('/v1/mcp-catalog').then(r => r.connectors).catch(() => []);
-    } catch (e) { mount(el, pageHeader('MCP servers', ''), errorBox(e.message)); return; }
-    mount(el, pageHeader('MCP servers', 'Connections that give agents and the assistant more tools. A tool is off until you turn it on; whatever you turn on, agents and the assistant can use.',
-      h('button', { class: 'btn-primary', type: 'button', id: 'mcp-add', onclick: () => form(null) }, icon('plus', 'size-4'), 'Add MCP server')),
-      list.length ? h('div', { class: 'space-y-4', id: 'mcp-list' }, list.map(card))
-        : emptyState('plug', 'No MCP servers yet', 'Add a remote server by its HTTPS address, a command such as npx or uvx, or a container image. Agents get its tools only when you add them to an agent.'));
+const kindLabel = (s) => s.kind === 'remote' ? 'remote' : s.kind === 'builtin' ? 'built in' : s.kind === 'stdio' ? (s.runner === 'host' ? 'command on this machine' : 'command in a container') : 'local container';
+const whereOf = (s) => s.kind === 'remote' || s.kind === 'builtin' ? s.url : s.kind === 'stdio' ? s.command : s.image;
+const TONE = { ok: 'pill-ok', warn: 'pill-wait', bad: 'pill-bad', idle: 'pill-idle' };
+
+/** What the sign-in is like, in a word and a colour. */
+function signIn(s) {
+  if (s.oauth) {
+    if (s.sign_in_problem) return { text: 'Sign-in broken', tone: 'bad' };
+    if (!s.signed_in_at) return { text: 'Not signed in', tone: 'warn' };
+    return { text: 'Signed in ' + relTime(s.signed_in_at), tone: 'ok' };
   }
+  return s.auth_secret ? { text: s.kind === 'builtin' ? 'Login set' : 'Token set', tone: 'ok' } : { text: 'No sign-in', tone: 'idle' };
+}
 
-  function card(s) {
-    const on = s.tools.filter(t => t.enabled).length;
-    const where = s.kind === 'remote' || s.kind === 'builtin' ? s.url : s.kind === 'stdio' ? s.command : s.image;
-    return h('section', { class: 'card', 'data-mcp': s.id },
-      h('div', { class: 'flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800' },
-        h('div', { class: 'min-w-0' },
-          h('h2', { class: 'font-display text-lg font-semibold' }, s.name, h('span', { class: 'pill-idle ml-2 align-middle' }, s.kind === 'remote' ? 'remote' : s.kind === 'builtin' ? 'built in' : s.kind === 'stdio' ? (s.runner === 'host' ? 'command on this machine' : 'command in a container') : 'local container')),
-          h('p', { class: 'muted mt-0.5 break-all font-mono text-xs' }, where),
-          h('p', { class: 'muted mt-1 text-xs' }, [
-            s.discovered_at ? `Tools read ${relTime(s.discovered_at)}${s.protocol ? ' (' + (s.protocol === 'stdio' ? (s.kind === 'stdio' ? 'command' : 'container') : s.protocol === 'built-in' ? 'built in' : 'MCP ' + s.protocol) + ')' : ''}` : 'Tools not read yet',
-            `${on} of ${s.tools.length} on`,
-            s.auth_secret ? (s.kind === 'builtin' ? 'login from secret ' : 'token from secret ') + s.auth_secret : null, s.oauth ? (s.signed_in_at ? 'signed in ' + relTime(s.signed_in_at) : 'not signed in yet') : null, s.allow_private ? 'may reach a private network' : null,
-            s.run_as_image_user ? "runs as the image's own user" : null, s.allow_scripts ? 'npm install scripts allowed' : null,
-          ].filter(Boolean).join(' · '))),
-        h('div', { class: 'flex flex-wrap gap-2' },
-          s.oauth ? h('button', { class: s.signed_in_at && !s.sign_in_problem ? 'btn-secondary btn-sm' : 'btn-primary btn-sm', type: 'button', 'data-connect': s.id, onclick: () => connect(s) }, s.signed_in_at ? 'Sign in again' : 'Connect') : null,
-          s.oauth && s.signed_in_at ? h('button', { class: 'btn-secondary btn-sm', type: 'button', 'data-disconnect': s.id, onclick: () => disconnect(s) }, 'Disconnect') : null,
-          h('button', { class: 'btn-secondary btn-sm', type: 'button', 'data-discover': s.id, onclick: () => discover(s) }, icon('refresh', 'size-3.5'), 'Read its tools'),
-          h('button', { class: 'btn-secondary btn-sm', type: 'button', onclick: () => form(s) }, icon('edit', 'size-3.5'), 'Change'),
-          h('button', { class: 'btn-ghost btn-sm text-rose-600 dark:text-rose-400', type: 'button', 'aria-label': 'Remove ' + s.name, title: 'Remove', onclick: () => remove(s) }, icon('trash', 'size-3.5')))),
-      s.sign_in_problem ? h('div', { class: 'px-5 pt-3' }, notice('warn', 'The sign-in no longer works: ' + s.sign_in_problem)) : null,
-      s.error && !s.sign_in_problem ? h('div', { class: 'px-5 pt-3' }, errorBox('The last read failed: ' + s.error)) : null,
-      s.tools.length ? h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800', id: 'mcp-tools-' + s.id }, s.tools.map(t => tool(s, t)))
-        : h('p', { class: 'muted px-5 py-4 text-sm' }, 'Press Read its tools to see what it offers. Nothing is turned on until you choose.'));
-  }
+async function loadEnv() {
+  const [servers, secrets] = await Promise.all([get('/v1/mcp-servers').then(r => r.servers), get('/v1/secrets').then(r => (r.secrets || []).map(s => s.name)).catch(() => [])]);
+  const catalog = await get('/v1/mcp-catalog').then(r => r.connectors).catch(() => []);
+  return { servers, secrets, catalog };
+}
 
-  function tool(s, t) {
-    const can = !t.problem || t.problem.startsWith('its definition changed');
-    const cb = h('input', { type: 'checkbox', class: 'mt-1 size-4', checked: !!t.enabled, disabled: !can && !t.enabled, 'aria-label': 'Turn on ' + t.name,
-      onchange: () => setTools(s, t, cb) });
-    return h('li', { class: 'flex items-start gap-3 px-5 py-3', 'data-tool': t.name },
-      cb,
-      h('div', { class: 'min-w-0 flex-1' },
-        h('div', { class: 'flex flex-wrap items-center gap-2' }, h('code', { class: 'text-sm font-medium' }, t.name),
-          t.read_only ? h('span', { class: 'pill-ok' }, 'reads only')
-            : t.destructive ? h('span', { class: 'pill-bad' }, 'can delete')
-            : t.writes ? h('span', { class: 'pill-bad' }, 'changes things') : h('span', { class: 'pill-wait' }, 'may change things'),
-          t.enabled ? h('span', { class: 'muted text-xs' }, 'agents use it as ' + toolName(s.id, t.name)) : null),
-        h('p', { class: 'muted mt-0.5 text-sm' }, t.description || 'No description.'),
-        t.problem ? h('p', { class: 'mt-1 text-xs text-amber-700 dark:text-amber-400' }, t.problem) : null));
-  }
-
-  async function setTools(s, tool, cb) {
-    const on = cb.checked;
-    const others = s.tools.filter(t => t.enabled && t.name !== tool.name);
-    const enabled = others.map(t => t.name).concat(on ? [tool.name] : []);
-    try { await put('/v1/mcp-servers/' + encodeURIComponent(s.id) + '/tools', { enabled }); toast(on ? 'Turned on' : 'Turned off', 'ok'); } catch (e) { toast(e.message, 'error'); }
-    load();
-  }
-
+/** What can be done to a server, and the forms to add or change one. `env` has the secrets and the catalog, `reload` redraws the page, `afterRemove` leaves it. */
+function actions(env) {
+  const secrets = env.secrets, catalog = env.catalog, load = env.reload;
   async function discover(s) {
     try { await post('/v1/mcp-servers/' + encodeURIComponent(s.id) + '/discover'); toast('Read its tools', 'ok'); } catch (e) { toast(e.message, 'error'); }
     load();
@@ -88,8 +46,8 @@ export async function mcpServersPage() {
 
   async function remove(s) {
     if (!await confirmDialog({ title: 'Remove ' + s.name + '?', body: 'Agents that use its tools lose them. Their history is kept.', confirmLabel: 'Remove', danger: true })) return;
-    try { await del('/v1/mcp-servers/' + encodeURIComponent(s.id)); toast('Removed', 'ok'); } catch (e) { toast(e.message, 'error'); }
-    load();
+    try { await del('/v1/mcp-servers/' + encodeURIComponent(s.id)); toast('Removed', 'ok'); } catch (e) { toast(e.message, 'error'); return; }
+    env.afterRemove();
   }
 
   // A built-in connector has an address and a login secret, nothing else.
@@ -202,6 +160,211 @@ export async function mcpServersPage() {
     }, { wide: true });
   }
 
+  return { discover, connect, disconnect, remove, form };
+}
+
+// ---- the list ----
+
+export async function mcpServersPage() {
+  const el = h('div', {});
+  const view = { q: '', filter: 'all' };
+  let env = null;
+  const addBtn = () => h('button', { class: 'btn-primary', type: 'button', id: 'mcp-add', onclick: () => env.act.form(null) }, icon('plus', 'size-4'), 'Add MCP server');
+  const sub = 'Connections that give agents and the assistant more tools. A tool is off until you turn it on; whatever you turn on, agents and the assistant can use.';
+
+  async function load() {
+    mount(el, pageHeader('MCP servers', 'Connections that give agents and the assistant more tools.'), spinner());
+    let e;
+    try { e = await loadEnv(); } catch (err) { mount(el, pageHeader('MCP servers', ''), errorBox(err.message)); return; }
+    env = { ...e, reload: load, afterRemove: load };
+    env.act = actions(env);
+    draw();
+  }
+
+  const row = (s) => {
+    const si = signIn(s);
+    const on = s.tools.filter(t => t.enabled).length;
+    const needs = s.oauth && (!s.signed_in_at || s.sign_in_problem);
+    return h('div', { class: 'grid items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 md:grid-cols-[minmax(0,2.4fr)_1fr_1.2fr_.8fr_1fr_9.5rem] dark:border-slate-800', 'data-mcp': s.id },
+      h('div', { class: 'min-w-0' },
+        h('a', { class: 'font-display text-base font-semibold hover:underline', href: '#/mcp-servers/' + encodeURIComponent(s.id) }, s.name),
+        h('p', { class: 'muted truncate font-mono text-xs' }, whereOf(s))),
+      h('div', {}, h('span', { class: 'pill-idle' }, kindLabel(s))),
+      h('div', {}, h('span', { class: TONE[si.tone] }, si.text)),
+      h('div', { class: 'muted text-sm' }, s.discovered_at ? `${on} of ${s.tools.length}` : 'Not read yet'),
+      h('div', { class: 'muted text-sm' }, s.discovered_at ? relTime(s.discovered_at) : '—'),
+      h('div', { class: 'flex gap-2 md:justify-end' },
+        needs ? h('button', { class: 'btn-primary btn-sm', type: 'button', 'data-connect': s.id, onclick: () => env.act.connect(s) }, 'Connect') : null,
+        h('a', { class: 'btn-secondary btn-sm', href: '#/mcp-servers/' + encodeURIComponent(s.id), 'data-open': s.id }, 'Open')));
+  };
+
+  function draw() {
+    const list = env.servers;
+    const attention = list.filter(needsAttention);
+    const chip = (key, label, n) => h('button', { type: 'button', 'aria-pressed': String(view.filter === key), 'data-filter': key,
+      class: 'rounded-full border px-3 py-1 text-sm ' + (view.filter === key ? 'border-brand-600 bg-brand-50 text-brand-700 dark:border-brand-400 dark:bg-brand-500/15 dark:text-brand-200' : 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300'),
+      onclick: () => { view.filter = key; draw(); } }, label + ' ' + n);
+    const search = h('input', { type: 'search', id: 'mcp-search', class: 'input w-full max-w-xs', placeholder: 'Filter servers', 'aria-label': 'Filter servers', autocomplete: 'off', value: view.q });
+    search.addEventListener('input', () => { view.q = search.value; drawRows(); });
+    const rows = h('div', { id: 'mcp-list' });
+    const drawRows = () => {
+      const sh = list.filter(s => (view.filter === 'all' || needsAttention(s)) && (s.name + ' ' + s.id + ' ' + whereOf(s)).toLowerCase().includes(view.q.trim().toLowerCase()));
+      mount(rows, sh.length ? sh.map(row) : h('p', { class: 'muted px-5 py-4 text-sm' }, 'No server matches.'));
+    };
+    drawRows();
+    mount(el, pageHeader('MCP servers', sub, addBtn()),
+      list.length ? [
+        attention.length ? notice('warn', `${attention.length} ${attention.length === 1 ? 'server needs' : 'servers need'} attention: sign in, or read its tools again. Nothing is turned on until you choose.`) : null,
+        h('div', { class: 'my-4 flex flex-wrap items-center gap-2' }, search, chip('all', 'All', list.length), chip('attention', 'Needs attention', attention.length)),
+        h('section', { class: 'card overflow-hidden' },
+          h('div', { class: 'hidden gap-3 border-b border-slate-200 px-5 py-2 text-xs uppercase tracking-wide text-slate-500 md:grid md:grid-cols-[minmax(0,2.4fr)_1fr_1.2fr_.8fr_1fr_9.5rem] dark:border-slate-800' },
+            h('span', {}, 'Server'), h('span', {}, 'Type'), h('span', {}, 'Sign-in'), h('span', {}, 'Tools on'), h('span', {}, 'Last read'), h('span', { class: 'w-28' })),
+          rows)]
+        : emptyState('plug', 'No MCP servers yet', 'Add a remote server by its HTTPS address, a command such as npx or uvx, or a container image. Agents get its tools only when you add them to an agent.'));
+  }
+
+  await load();
+  return el;
+}
+
+// ---- one server ----
+
+export async function mcpServerPage({ params, query }) {
+  const el = h('div', {});
+  const id = params.id;
+  const TABS = [['tools', 'Tools'], ['signin', 'Sign-in'], ['settings', 'Settings']];
+  const tab = TABS.some(([k]) => k === query.tab) ? query.tab : 'tools';
+  const view = { q: '', filter: 'all' };
+  let env = null, s = null;
+
+  async function load() {
+    let e;
+    try { e = await loadEnv(); } catch (err) { mount(el, errorBox(err.message)); return; }
+    s = e.servers.find(x => x.id === id);
+    if (!s) { mount(el, pageHeader('MCP server not found', ''), h('p', { class: 'muted' }, 'There is no MCP server called "' + id + '". It may have been removed. '), h('a', { class: 'btn-secondary mt-3', href: '#/mcp-servers' }, 'Back to MCP servers')); return; }
+    env = { ...e, reload: load, afterRemove: () => { location.hash = '#/mcp-servers'; } };
+    env.act = actions(env);
+    draw();
+  }
+
+  const tabHref = (k) => '#/mcp-servers/' + encodeURIComponent(id) + (k === 'tools' ? '' : '?tab=' + k);
+
+  function draw() {
+    const si = signIn(s);
+    const c = toolCounts(s.tools);
+    const needs = s.oauth && (!s.signed_in_at || s.sign_in_problem);
+    const stat = (label, value, hint, cls) => h('div', { class: 'card px-4 py-3' }, h('div', { class: 'muted text-xs' }, label), h('div', { class: 'mt-1 text-2xl font-semibold ' + (cls || '') }, value), hint ? h('div', { class: 'muted text-xs' }, hint) : null);
+    mount(el,
+      h('a', { class: 'muted mb-2 inline-flex items-center gap-1 text-sm hover:underline', href: '#/mcp-servers' }, '‹ MCP servers'),
+      h('div', { class: 'flex flex-wrap items-start justify-between gap-3' },
+        h('div', { class: 'min-w-0' },
+          h('div', { class: 'flex flex-wrap items-center gap-2' }, h('h1', { class: 'font-display text-2xl font-bold' }, s.name), h('span', { class: 'pill-idle' }, kindLabel(s)), h('span', { class: TONE[si.tone], id: 'mcp-signin-state' }, si.text)),
+          h('p', { class: 'muted mt-1 break-all font-mono text-xs' }, whereOf(s)),
+          h('p', { class: 'muted mt-1 text-xs' }, s.discovered_at ? `Tools read ${relTime(s.discovered_at)}${s.protocol ? ' (' + (s.protocol === 'stdio' ? (s.kind === 'stdio' ? 'command' : 'container') : s.protocol === 'built-in' ? 'built in' : 'MCP ' + s.protocol) + ')' : ''}` : 'Tools not read yet')),
+        h('div', { class: 'flex flex-wrap gap-2' },
+          needs ? h('button', { class: 'btn-primary btn-sm', type: 'button', 'data-connect': s.id, onclick: () => env.act.connect(s) }, s.signed_in_at ? 'Sign in again' : 'Connect') : null,
+          h('button', { class: 'btn-secondary btn-sm', type: 'button', 'data-discover': s.id, onclick: () => env.act.discover(s) }, icon('refresh', 'size-3.5'), 'Read its tools'),
+          h('button', { class: 'btn-secondary btn-sm', type: 'button', onclick: () => env.act.form(s) }, icon('edit', 'size-3.5'), 'Change'),
+          h('button', { class: 'btn-ghost btn-sm text-rose-600 dark:text-rose-400', type: 'button', 'aria-label': 'Remove ' + s.name, title: 'Remove', onclick: () => env.act.remove(s) }, icon('trash', 'size-3.5')))),
+      s.sign_in_problem ? h('div', { class: 'mt-3' }, notice('warn', 'The sign-in no longer works: ' + s.sign_in_problem)) : null,
+      s.error && !s.sign_in_problem ? h('div', { class: 'mt-3' }, errorBox('The last read failed: ' + s.error)) : null,
+      h('div', { class: 'my-4 grid gap-3 sm:grid-cols-3' },
+        stat('Tools on', h('span', {}, String(c.on), h('span', { class: 'muted text-sm font-normal' }, ' of ' + c.all)), null),
+        stat('Can change things', h('span', {}, String(c.changesOn), h('span', { class: 'muted text-sm font-normal' }, ' on'))  , c.write + c.delete + ' of the tools can', c.changesOn ? 'text-amber-600 dark:text-amber-400' : ''),
+        stat('Sign-in', si.text, s.oauth ? 'the vendor\'s own sign-in' : s.auth_secret ? 'secret ' + s.auth_secret : null)),
+      h('nav', { 'aria-label': 'This server', class: 'mb-5 flex gap-1 border-b border-slate-200 dark:border-slate-800' }, TABS.map(([k, l]) =>
+        h('a', { href: tabHref(k), 'aria-current': k === tab ? 'page' : null, 'data-tab': k,
+          class: 'border-b-2 px-3 py-2.5 text-sm font-medium ' + (k === tab ? 'border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-200' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white') },
+          l, k === 'tools' ? h('span', { class: 'pill-idle ml-1.5' }, String(c.all)) : null))),
+      tab === 'tools' ? toolsPanel() : tab === 'signin' ? signinPanel() : settingsPanel());
+  }
+
+  // ---- Tools ----
+  function toolsPanel() {
+    if (!s.tools.length) return h('p', { class: 'muted text-sm' }, 'Press Read its tools to see what it offers. Nothing is turned on until you choose.');
+    const list = h('div', { class: 'space-y-3', id: 'mcp-tools-' + s.id });
+    const chips = h('div', { class: 'flex flex-wrap items-center gap-2' });
+    const search = h('input', { type: 'search', id: 'mcp-tool-search', class: 'input w-full max-w-xs', placeholder: 'Search ' + s.tools.length + ' tools', 'aria-label': 'Search tools', autocomplete: 'off', value: view.q });
+    search.addEventListener('input', () => { view.q = search.value; drawList(); });
+
+    const drawChips = () => {
+      const c = toolCounts(s.tools);
+      const chip = (key, label, n, tone) => h('button', { type: 'button', 'aria-pressed': String(view.filter === key), 'data-filter': key,
+        class: 'rounded-full border px-3 py-1 text-sm ' + (view.filter === key ? 'border-brand-600 bg-brand-50 text-brand-700 dark:border-brand-400 dark:bg-brand-500/15 dark:text-brand-200' : 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300'),
+        onclick: () => { view.filter = key; drawChips(); drawList(); } }, label + ' ' + n);
+      mount(chips, chip('all', 'All', c.all), chip('on', 'On', c.on), chip('read', 'Reads', c.read), c.write ? chip('write', 'Changes things', c.write) : null, c.delete ? chip('delete', 'Can delete', c.delete) : null);
+    };
+
+    const toolRow = (t) => {
+      const can = canToggle(t);
+      const cb = h('input', { type: 'checkbox', class: 'mt-1 size-4', checked: !!t.enabled, disabled: !can && !t.enabled, 'aria-label': 'Turn on ' + t.name, onchange: () => setTools(enabledAfterToggle(s.tools, t.name, cb.checked), cb.checked ? 'Turned on' : 'Turned off') });
+      return h('li', { class: 'flex items-start gap-3 px-5 py-3', 'data-tool': t.name },
+        cb,
+        h('div', { class: 'min-w-0 flex-1' },
+          h('div', { class: 'flex flex-wrap items-center gap-2' }, h('code', { class: 'text-sm font-medium' }, t.name),
+            t.read_only ? h('span', { class: 'pill-ok' }, 'reads only') : t.destructive ? h('span', { class: 'pill-bad' }, 'can delete') : t.writes ? h('span', { class: 'pill-bad' }, 'changes things') : h('span', { class: 'pill-wait' }, 'may change things'),
+            t.enabled ? h('span', { class: 'muted text-xs' }, 'agents use it as ' + toolName(s.id, t.name)) : null),
+          h('p', { class: 'muted mt-0.5 text-sm' }, t.description || 'No description.'),
+          t.problem ? h('p', { class: 'mt-1 text-xs text-amber-700 dark:text-amber-400' }, t.problem) : null));
+    };
+
+    function drawList() {
+      const shown = filterTools(s.tools, { query: view.q, filter: view.filter });
+      const groups = groupByRisk(shown);
+      mount(list, groups.length ? groups.map(g => {
+        const on = g.tools.filter(t => t.enabled).length;
+        const searching = view.q.trim() || view.filter !== 'all';
+        return h('details', { class: 'card overflow-hidden', open: g.key === 'read' || on > 0 || !!searching, 'data-group': g.key },
+          h('summary', { class: 'flex cursor-pointer items-center justify-between bg-slate-50 px-5 py-2.5 text-sm font-semibold dark:bg-slate-900' },
+            h('span', {}, g.title, h('span', { class: 'muted ml-2 font-normal' }, `${g.tools.length} ${g.tools.length === 1 ? 'tool' : 'tools'} · ${on} on`))),
+          h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800' }, g.tools.map(toolRow)));
+      }) : h('p', { class: 'muted text-sm' }, 'No tool matches.'));
+    }
+
+    drawChips(); drawList();
+    const reads = s.tools.filter(t => riskOf(t) === 'read' && !t.problem && !t.enabled).length;
+    return h('div', { class: 'space-y-3' },
+      h('div', { class: 'flex flex-wrap items-center justify-between gap-2' }, h('div', { class: 'flex flex-wrap items-center gap-2' }, search, chips),
+        h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'mcp-turn-on-reads', disabled: !reads, onclick: () => setTools(enabledAfterReads(s.tools), 'Turned on ' + reads + (reads === 1 ? ' read tool' : ' read tools')) }, 'Turn on all reads')),
+      list);
+  }
+
+  // The page is drawn again from the server's answer (a changed definition or a refused tool shows at once); the search and the filter are kept.
+  async function setTools(enabled, ok) {
+    try { await put('/v1/mcp-servers/' + encodeURIComponent(s.id) + '/tools', { enabled }); toast(ok, 'ok'); } catch (e) { toast(e.message, 'error'); }
+    load();
+  }
+
+  // ---- Sign-in ----
+  function signinPanel() {
+    const si = signIn(s);
+    return h('section', { class: 'card card-pad space-y-3 max-w-2xl' },
+      h('div', { class: 'flex items-center gap-2' }, h('h2', { class: 'font-semibold' }, 'Sign-in'), h('span', { class: TONE[si.tone] }, si.text)),
+      s.oauth ? h('p', { class: 'muted text-sm' }, 'This server asks people to sign in on the vendor\'s own page. Forgeline keeps the token in the vault and never shows it. An administrator signs in once for everyone.')
+        : s.auth_secret ? h('p', { class: 'muted text-sm' }, (s.kind === 'builtin' ? 'The login' : 'The token') + ' comes from the secret ' + s.auth_secret + ' in Settings › Secrets.')
+        : h('p', { class: 'muted text-sm' }, 'This server does not ask for a sign-in.'),
+      s.oauth ? h('div', { class: 'flex gap-2' },
+        h('button', { class: s.signed_in_at && !s.sign_in_problem ? 'btn-secondary btn-sm' : 'btn-primary btn-sm', type: 'button', 'data-connect': s.id, onclick: () => env.act.connect(s) }, s.signed_in_at ? 'Sign in again' : 'Connect'),
+        s.signed_in_at ? h('button', { class: 'btn-secondary btn-sm', type: 'button', 'data-disconnect': s.id, onclick: () => env.act.disconnect(s) }, 'Disconnect') : null) : null);
+  }
+
+  // ---- Settings ----
+  function settingsPanel() {
+    const rows = [
+      ['Id', s.id], ['Type', kindLabel(s)], [s.kind === 'stdio' ? 'Command' : s.kind === 'local' ? 'Image' : 'Address', whereOf(s)],
+      s.oauth ? ['Sign-in', "the vendor's sign-in page" + (s.oauth_scopes ? ', scopes ' + s.oauth_scopes : '')] : ['Token secret', s.auth_secret || 'none'],
+      s.allow_private ? ['Network', 'may reach a private network'] : null,
+      s.run_as_image_user ? ['User', "runs as the image's own user"] : null,
+      s.allow_scripts ? ['npm', 'install scripts allowed'] : null,
+      s.network || (s.hosts && s.hosts.length) ? ['Network', s.network ? 'the whole network' : 'only ' + s.hosts.join(', ')] : null,
+    ].filter(Boolean);
+    return h('section', { class: 'card card-pad max-w-2xl space-y-3' },
+      h('dl', { class: 'grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm' }, rows.map(([k, v]) => [h('dt', { class: 'muted' }, k), h('dd', { class: 'break-all' }, v)])),
+      h('div', { class: 'flex gap-2 pt-2' }, h('button', { class: 'btn-secondary btn-sm', type: 'button', onclick: () => env.act.form(s) }, icon('edit', 'size-3.5'), 'Change'),
+        h('button', { class: 'btn-ghost btn-sm text-rose-600 dark:text-rose-400', type: 'button', onclick: () => env.act.remove(s) }, icon('trash', 'size-3.5'), 'Remove this server')));
+  }
+
+  mount(el, spinner());
   await load();
   return el;
 }
