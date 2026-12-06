@@ -11,6 +11,7 @@ import (
 // under Node. Skipped where Node is not installed.
 const chatsCases = `
 import { chatPath, isChatPath, chatIdOf, recentChats } from './chats.mjs';
+import { canvasItems, canvasOpens } from './runcanvas.mjs';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -36,6 +37,15 @@ eq('a running chat is marked', recentChats(rows, ['b'], 10).filter(c => c.runnin
 eq('nothing is listed when there are no chats', [recentChats([], [], 6), recentChats(null, null, 6), recentChats(rows, [], 0)], [[], [], []]);
 eq('the rows are not reordered in place', rows.map(r => r.id), ['a', 'b', 'c', 'd']);
 
+const plain = { plan: [], actions: [], proposals: [], environments: [], files: [], memFiles: [], steps: [{ id: 's' }], text: 'hi' };
+eq('a plain answer does not open the canvas', [canvasOpens(plain), canvasItems(plain)], [false, []]);
+const busy = { ...plain, plan: [{ text: 'Connect Jira', status: 'doing' }], actions: [{ title: 'Pipeline web', done: true, link: '/pipelines/web' }], proposals: ['p 1'], environments: ['e1'], files: [{ name: 'a.txt', title: '' }], memFiles: [{ path: 'notes.md', action: 'delete', pending: false }] };
+eq('what a run made, in reading order', canvasItems(busy).map(i => [i.kind, i.title, i.state, i.link]), [
+  ['plan', 'Connect Jira', 'doing', ''], ['action', 'Pipeline web', 'done', '/pipelines/web'], ['proposal', 'Proposal p 1', 'waiting', '/proposals/p%201'],
+  ['environment', 'Environment e1', 'waiting', '/environments'], ['file', 'a.txt', 'done', ''], ['memory', 'Removed notes.md', 'done', '']]);
+eq('one item is enough to open it', canvasOpens({ ...plain, files: [{ name: 'x' }] }), true);
+eq('a run with nothing set is fine', canvasOpens({}), false);
+
 if (failed) process.exit(1);
 console.log('ok');
 `
@@ -51,6 +61,13 @@ func TestConsoleChats(t *testing.T) {
 	}
 	tmp := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tmp, "chats.mjs"), src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rc, err := uiFiles.ReadFile("ui/lib/runcanvas.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "runcanvas.mjs"), rc, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	test := filepath.Join(tmp, "cases.mjs")
