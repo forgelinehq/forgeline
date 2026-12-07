@@ -2,6 +2,7 @@ import { h, icon, mount, clear, pageHeader, pill, relTime, absTime, emptyState, 
 import { renderMarkdown } from '../lib/mdview.js';
 import { get, post, del, atLeast, mayDelete } from '../lib/api.js';
 import { navigate } from '../lib/router.js';
+import { searchRows } from '../lib/listfilter.js';
 import { session } from '../app.js';
 import { layoutWorkflow, edgePath, runStatuses, edgeLive, NODE_W, NODE_H } from '../lib/wfgraph.js';
 import { fit } from '../lib/canvas.js';
@@ -114,7 +115,14 @@ export async function workflowsHomePage({ query }) {
           try { const r = await post('/v1/ai/workflows/' + w.id + '/run', {}); navigate('/workflow-runs/' + r.id); } catch (e) { toast(e.message, 'error'); }
         } }, icon('play', 'size-3.5'), 'Run') : null)));
 
-  const list = wfs.length ? h('div', { class: 'grid gap-4 md:grid-cols-2 xl:grid-cols-3', id: 'workflow-cards' }, wfs.map(card))
+  let wq = '';
+  const cardsHost = h('div', { id: 'workflow-results' });
+  const drawCards = () => {
+    const shown = searchRows(wfs, wq, w => w.name + ' ' + (w.description || '') + ' ' + w.id);
+    mount(cardsHost, shown.length ? h('div', { class: 'grid gap-4 md:grid-cols-2 xl:grid-cols-3', id: 'workflow-cards' }, shown.map(card)) : h('p', { class: 'muted py-8 text-center text-sm', id: 'workflow-none' }, 'No workflow matches. Clear the search.'));
+  };
+  drawCards();
+  const list = wfs.length ? h('div', {}, wfs.length > 3 ? h('input', { class: 'input mb-3 max-w-xs', type: 'search', id: 'workflow-search', placeholder: 'Search workflows', 'aria-label': 'Search workflows', oninput: (e) => { wq = e.target.value; drawCards(); } }) : null, cardsHost)
     : emptyState('flow', 'No workflows yet', dev ? 'Draw one on the canvas: drag agents, lookups, decisions and questions for people from the palette and wire them together.' : 'A developer or an administrator can create workflows.',
         dev && h('div', { class: 'mt-4 flex justify-center' }, h('a', { class: 'btn-primary', href: '#/workflows/new/canvas' }, 'Draw a workflow')));
 

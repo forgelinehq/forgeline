@@ -1,18 +1,20 @@
 import { h, icon, mount, pageHeader, relTime, absTime, spinner, errorBox, toast, modal, confirmDialog, field, notice } from '../lib/dom.js';
 import { get, post, patch, del } from '../lib/api.js';
 import { session } from '../app.js';
+import { searchRows } from '../lib/listfilter.js';
 
 const ROLES = { viewer: 'Viewer: can look, cannot change anything', developer: 'Developer: runs and edits pipelines, proposes cloud changes', admin: 'Admin: everything, including people, secrets and approvals' };
 
 export async function peoplePage() {
   const el = h('div', {});
+  let q = ''; // the search, kept when the list is read again
   mount(el, spinner());
 
   async function load() {
     let users;
     try { users = (await get('/v1/users')).users; } catch (e) { return mount(el, errorBox(e.message)); }
     const me = session.name.toLowerCase();
-    const rows = users.map(u => {
+    const rowsFor = (list) => list.map(u => {
       const self = u.id === me;
       const role = h('select', { class: 'input w-36 py-1.5', 'aria-label': 'Role of ' + u.username, onchange: async (e) => {
         try { await patch('/v1/users/' + encodeURIComponent(u.id), { role: e.target.value }); toast(u.username + ' is now ' + e.target.value, 'ok'); load(); } catch (ex) { toast(ex.message, 'error'); load(); }
@@ -33,9 +35,17 @@ export async function peoplePage() {
             try { await del('/v1/users/' + encodeURIComponent(u.id)); toast('Deleted', 'ok'); load(); } catch (ex) { toast(ex.message, 'error'); }
           } }, icon('trash', 'size-4'))));
     });
+    const tableHost = h('div', { id: 'people-results' });
+    const drawTable = () => {
+      const shown = searchRows(users, q, u => u.username + ' ' + (u.name || '') + ' ' + u.role + ' ' + (u.email || ''));
+      mount(tableHost, shown.length ? h('div', { class: 'card overflow-x-auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Person', 'Role', 'Status', 'Last sign-in', ''].map(x => h('th', {}, x)))), h('tbody', {}, rowsFor(shown))))
+        : h('p', { class: 'muted py-8 text-center text-sm', id: 'people-none' }, 'No one matches. Clear the search.'));
+    };
+    drawTable();
     mount(el,
       pageHeader('People', 'Who can sign in, and what they can do.', h('button', { class: 'btn-primary', type: 'button', onclick: create }, icon('plus'), 'Add person')),
-      h('div', { class: 'card overflow-x-auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Person', 'Role', 'Status', 'Last sign-in', ''].map(x => h('th', {}, x)))), h('tbody', {}, rows))),
+      users.length > 5 ? h('input', { class: 'input mb-3 max-w-xs', type: 'search', id: 'people-search', placeholder: 'Search people', 'aria-label': 'Search people', value: q, oninput: (e) => { q = e.target.value; drawTable(); } }) : null,
+      tableHost,
       h('div', { class: 'mt-4' }, notice('info', 'The server always keeps at least one active administrator. Disabling someone or resetting their password signs them out everywhere.')),
       h('div', { class: 'card card-pad mt-6' }, h('h2', { class: 'h-section mb-3' }, 'What each role can do'), h('dl', { class: 'space-y-2 text-sm' }, Object.entries(ROLES).map(([k, v]) => h('div', { class: 'flex gap-2' }, h('dt', { class: 'w-24 font-medium capitalize' }, k), h('dd', { class: 'muted' }, v.split(': ')[1]))))));
   }
