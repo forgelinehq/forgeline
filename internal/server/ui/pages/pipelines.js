@@ -2,6 +2,7 @@ import { h, icon, mount, pageHeader, relTime, absTime, emptyState, spinner, erro
 import { get, post, atLeast } from '../lib/api.js';
 import { navigate } from '../lib/router.js';
 import { session } from '../app.js';
+import { searchRows } from '../lib/listfilter.js';
 
 export async function pipelinesPage() {
   const el = h('div', {});
@@ -14,7 +15,7 @@ export async function pipelinesPage() {
   const run = async (p) => {
     try { const r = await post('/v1/pipelines/' + encodeURIComponent(p.id) + '/run'); toast('Started ' + p.name, 'ok'); navigate('/runs/' + r.id); } catch (e) { toast(e.message, 'error'); }
   };
-  const rows = list.pipelines.map(p => {
+  const rowsFor = (items) => items.map(p => {
     const open = () => navigate('/pipelines/' + encodeURIComponent(p.id));
     return h('tr', { class: 'row-link', tabindex: '0', onclick: open, onkeydown: (e) => { if (e.key === 'Enter') open(); } },
       h('td', {}, h('div', { class: 'font-medium' }, p.name), p.description && h('div', { class: 'muted max-w-md truncate text-xs' }, p.description)),
@@ -23,12 +24,18 @@ export async function pipelinesPage() {
       h('td', { class: 'muted whitespace-nowrap text-sm', title: absTime(p.updated_at) }, relTime(p.updated_at) + ' by ' + p.updated_by),
       h('td', { class: 'text-right' }, canEdit && h('button', { class: 'btn-secondary btn-sm', type: 'button', onclick: (e) => { e.stopPropagation(); run(p); } }, icon('play', 'size-3'), 'Run')));
   });
+  const body = h('div', { id: 'pipeline-results' });
+  const draw = (q) => {
+    const shown = searchRows(list.pipelines, q, p => p.name + ' ' + (p.description || '') + ' ' + (p.repo || '') + ' ' + p.id);
+    mount(body, shown.length ? h('div', { class: 'card overflow-x-auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Pipeline', 'Steps', 'Version', 'Latest run', 'Last changed', ''].map(x => h('th', {}, x)))), h('tbody', {}, rowsFor(shown))))
+      : h('p', { class: 'muted py-8 text-center text-sm', id: 'pipeline-none' }, 'No pipeline matches. Clear the search.'));
+  };
+  draw('');
   mount(el,
     pageHeader('Pipelines', 'Saved pipeline definitions. Each save makes a new version you can restore.',
       canEdit && h('a', { href: '#/pipelines/new', class: 'btn-primary' }, icon('plus'), 'New pipeline')),
-    h('div', { class: 'card overflow-x-auto' }, list.pipelines.length
-      ? h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Pipeline', 'Steps', 'Version', 'Latest run', 'Last changed', ''].map(x => h('th', {}, x)))), h('tbody', {}, rows))
-      : emptyState('flow', 'No saved pipelines', 'A pipeline is a set of steps that run in containers, with dependencies between them.',
+    list.pipelines.length > 1 ? h('input', { class: 'input mb-3 max-w-xs', type: 'search', id: 'pipeline-search', placeholder: 'Search pipelines', 'aria-label': 'Search pipelines', oninput: (e) => draw(e.target.value) }) : null,
+    list.pipelines.length ? body : h('div', { class: 'card overflow-x-auto' }, emptyState('flow', 'No saved pipelines', 'A pipeline is a set of steps that run in containers, with dependencies between them.',
           canEdit && h('a', { href: '#/pipelines/new', class: 'btn-primary' }, icon('plus'), 'Create your first pipeline'))));
   return el;
 }

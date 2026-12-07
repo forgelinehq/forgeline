@@ -82,6 +82,12 @@ conversations. When a run makes or changes something (a plan, a pipeline, a prop
 doing** opens by itself beside the chat and lists it; a plain answer never opens it, and the panel's close button hides it for
 that chat. Checked 2026-12-06 in a browser with the assistant's replies stood in; **not checked:** a real model, a phone.
 
+## Search on list pages
+
+Agents, Workflows, Pipelines and People have a **Search** box above the list (Workflows and People only once there are enough to
+need it). Every word you type must appear in the name, description or id; the list redraws as you type and the box keeps
+its focus. Checked 2026-12-06 in a browser with stood-in lists; not checked with long lists.
+
 ## My activity
 
 Developers and administrators have **My activity** in the user menu: what you did and what the assistant did as you,

@@ -14,6 +14,7 @@ import { chatPath, isChatPath, chatIdOf, recentChats } from './chats.mjs';
 import { canvasItems, canvasOpens } from './runcanvas.mjs';
 import { filterAgents, stateCounts } from './agentlist.mjs';
 import { describeAction, groupByDay } from './activity.mjs';
+import { searchRows } from './listfilter.mjs';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -61,6 +62,10 @@ const at = (d, h) => new Date(2026, 11, d, h, 0, 0).toISOString();
 eq('events grouped by day with Today and Yesterday', groupByDay([{ id: 'a', time: at(7, 14) }, { id: 'b', time: at(7, 9) }, { id: 'c', time: at(6, 20) }, { id: 'd', time: at(1, 8) }], now).map(d => [d.label, d.events.map(e => e.id)]), [['Today', ['a', 'b']], ['Yesterday', ['c']], ['2026-12-01', ['d']]]);
 eq('no events', groupByDay(null, now), []);
 
+const people = [{ u: 'ada', n: 'Ada Lovelace', r: 'admin' }, { u: 'bob', n: 'Bob', r: 'developer' }];
+const textOf = p => p.u + ' ' + p.n + ' ' + p.r;
+eq('search: every word, any case, empty keeps all, missing list', [searchRows(people, 'ADA admin', textOf).map(p => p.u), searchRows(people, 'ada developer', textOf).map(p => p.u), searchRows(people, '  ', textOf).length, searchRows(null, 'x', textOf)], [['ada'], [], 2, []]);
+
 if (failed) process.exit(1);
 console.log('ok');
 `
@@ -78,7 +83,7 @@ func TestConsoleChats(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "chats.mjs"), src, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"runcanvas", "agentlist", "activity"} {
+	for _, name := range []string{"runcanvas", "agentlist", "activity", "listfilter"} {
 		b, err := uiFiles.ReadFile("ui/lib/" + name + ".js")
 		if err != nil {
 			t.Fatal(err)
