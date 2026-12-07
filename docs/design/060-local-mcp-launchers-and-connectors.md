@@ -138,7 +138,7 @@ when the maintainer is back**; the price is a client to keep up with each vendor
 3. **OAuth for remote servers, one shared connection.** Check against a real Atlassian or Notion site and a local stand-in
    authorization server; tests for `state` reuse, a wrong redirect, token never in logs; a refresh failure turning tools off.
 4. **Actions through approval cards.**
-5. **Per-person connections.**
+5. **Per-person connections. Built 2026-12-07 (note 062 slice 5).**
 
 The assistant needs a word with each slice (the guides are built in): `docs/guides/mcp-servers.md` gains the launcher and the
 catalog, a new `connectors` guide covers sign-in, and `scripts/uat/assistant-cases.json` gets a case for "add the Jira
