@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PATCH /v1/users/{id}", s.requireRole(authn.Admin, s.handleUpdateUser))
 	mux.Handle("DELETE /v1/users/{id}", s.requireRole(authn.Admin, s.handleDeleteUser))
 	mux.Handle("GET /v1/audit", s.requireRole(authn.Admin, s.handleAudit))
+	mux.Handle("GET /v1/activity", s.requireRole(authn.Developer, s.handleMyActivity))
 	mux.Handle("GET /v1/notifications", s.requireRole(authn.Admin, s.handleNotices))
 	mux.Handle("POST /v1/notifications/read", s.requireRole(authn.Admin, s.handleNoticesRead))
 	mux.Handle("PUT /v1/notifications/webhook", s.requireRole(authn.Admin, s.handlePutWebhook))
