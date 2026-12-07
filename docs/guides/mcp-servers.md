@@ -151,6 +151,38 @@ paste the command and Forgeline runs it for you:
 A remote server on a private or cloud-internal address is refused unless you tick **It is on a private network**.
 Redirects are never followed.
 
+## The config file, and asking the assistant
+
+Servers can be written as a config file, the way Claude Code (`.mcp.json`) and VS Code or Copilot (`mcp.json`) write them, so
+a file from either works here and an export works there. On this page, **Config file** shows your servers as one; edit it,
+press **Check** to see what would change, then **Apply and test**.
+
+```json
+{"mcpServers": {
+  "docs": {"type": "http", "url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer ${secret:DOCS_TOKEN}"}},
+  "time": {"command": "uvx", "args": ["mcp-server-time==2026.11.27"], "env": {"API_KEY": "${secret:TIME_KEY}"}}}}
+```
+
+- A credential is never written in the file: a header or environment value names a secret from **Settings › Secrets** as
+  `${secret:name}`. A literal value is refused, so a file pasted into a chat or committed to a repository carries nothing to steal.
+  Variables that are not secrets cannot be set from the file yet.
+- What the common format has no place for (the runner, network hosts, OAuth, whose account) goes in an optional `"forgeline"`
+  object that other clients ignore. A server made as a local image or a built-in connector is not in the file; edit it here.
+- A file adds and updates; it never removes a server. One wrong entry refuses the whole file and changes nothing. Changing a
+  server's address or program turns its tools off, as editing it does.
+- **Apply and test** starts each program (or calls each remote server) and says how many tools it offers. Every tool starts off:
+  you turn on the ones you want, as before.
+
+An administrator can ask the assistant instead: "add the DeepWiki server", or paste a file. It reads and writes the same file
+through the API (`GET` and `POST /v1/mcp/config`), shows you the exact request and waits for your answer (autopilot answers it
+if you switched that on), tests each server, and then asks which tools to turn on. It never sees a secret's value and is told
+to ask you to add secrets yourself. A developer's chat cannot do this: the role is the person's.
+
+Checked 2026-12-07: tests for the format, a literal credential, an unknown secret, an all-or-nothing file, a server made another
+way, an export that is applied again unchanged, and the assistant's path (each fails when its check is removed); in a browser
+against the real DeepWiki server (3 tools, all off). **Not checked:** a local program started from a file on the host runner
+(the container runner is only tested with a stand-in), a real model writing the file, a server that needs OAuth.
+
 ## Each person's own account
 
 For a server that signs in with OAuth, an administrator chooses **Whose account** on its Settings tab:

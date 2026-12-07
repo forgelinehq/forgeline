@@ -25,7 +25,7 @@ const forgelineAPITool = "forgeline_api"
 // It is everything a person with the role may do in the console except what forgelineNever lists, so a new need does not
 // wait for a new tool: the console's own checks (role, validation, audit) apply to each call as they do to the person.
 var forgelineWritable = []string{"/v1/ai/agents", "/v1/ai/skills", "/v1/ai/teams", "/v1/ai/workflows", "/v1/ai/team-schedules", "/v1/ai/schedules", "/v1/ai/evals",
-	"/v1/pipelines", "/v1/assistant/memory", "/v1/runbooks", "/v1/blueprints", "/v1/mcp-servers", "/v1/missions",
+	"/v1/pipelines", "/v1/assistant/memory", "/v1/runbooks", "/v1/blueprints", "/v1/mcp-servers", "/v1/mcp/config", "/v1/missions",
 	"/v1/build-push-rules", "/v1/settings/otel", "/v1/settings/alarm-intake", "/v1/guard/settings", "/v1/notifications/webhook", "/v1/envs", "/v1/k8s/clusters"}
 
 // forgelineNever is refused for every method: the paths that decide who may do what, approve or apply something, or start work.

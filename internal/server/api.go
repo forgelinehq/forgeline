@@ -254,6 +254,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /v1/mcp-catalog", s.requireRole(authn.Admin, s.handleMCPCatalog))
 	mux.Handle("GET /v1/mcp-servers", s.requireRole(authn.Admin, s.handleListMCPServers))
 	mux.Handle("POST /v1/mcp-servers", s.requireRole(authn.Admin, s.handleCreateMCPServer))
+	mux.Handle("GET /v1/mcp/config", s.requireRole(authn.Admin, s.handleGetMCPConfig))
+	mux.Handle("POST /v1/mcp/config", s.requireRole(authn.Admin, s.handleApplyMCPConfig))
 	mux.Handle("POST /v1/mcp/probe", s.requireRole(authn.Admin, s.handleMCPProbe))
 	mux.Handle("PUT /v1/mcp-servers/{id}", s.requireRole(authn.Admin, s.handleUpdateMCPServer))
 	mux.Handle("DELETE /v1/mcp-servers/{id}", s.requireRole(authn.Admin, s.handleDeleteMCPServer))

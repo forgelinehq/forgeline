@@ -167,6 +167,35 @@ function actions(env) {
 
 // ---- the list ----
 
+/** The config file (design note 063): the servers written the way Claude Code and VS Code write them. Check says what would
+ *  change; Apply saves it and asks each server for its tools. A credential is only ever `${secret:name}`. */
+function configFileDialog(onDone) {
+  return modal('MCP config file', (close) => {
+    const text = h('textarea', { id: 'mcp-config-text', class: 'input h-72 w-full font-mono text-xs', spellcheck: 'false', 'aria-label': 'MCP config file' }, '');
+    const out = h('div', { id: 'mcp-config-out', class: 'mt-3 space-y-1 text-sm', 'aria-live': 'polite' });
+    get('/v1/mcp/config').then(r => { text.value = JSON.stringify({ mcpServers: r.mcpServers }, null, 2); if ((r.skipped || []).length) mount(out, h('p', { class: 'muted text-xs' }, 'Not in the file: ' + r.skipped.join('; '))); })
+      .catch(e => mount(out, errorBox(e.message)));
+    const show = (r) => mount(out, (r.servers || []).map(x => h('div', { class: 'flex flex-wrap items-center gap-2', 'data-config-result': x.id },
+      h('code', { class: 'font-mono text-xs' }, x.id),
+      h('span', { class: 'rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800' }, x.action),
+      x.problem ? h('span', { class: 'text-rose-600' }, x.problem) : null,
+      x.tested === true ? h('span', { class: 'text-emerald-600' }, 'answered: ' + x.tools + (x.tools === 1 ? ' tool' : ' tools') + ', all off') : null,
+      x.tested === false ? h('span', { class: 'text-rose-600' }, x.error || 'did not answer') : null)),
+      r.error ? h('p', { class: 'text-rose-600' }, r.error) : null);
+    const run = async (btn, body, done) => {
+      btn.disabled = true;
+      try { const r = await post('/v1/mcp/config', { config: text.value, ...body }); show(r); if (done) { toast('Saved', 'ok'); onDone(); } }
+      catch (e) { mount(out, errorBox(e.message)); }
+      finally { btn.disabled = false; }
+    };
+    const check = h('button', { class: 'btn-secondary', type: 'button', id: 'mcp-config-check', onclick: () => run(check, { dry_run: true }, false) }, 'Check');
+    const apply = h('button', { class: 'btn-primary', type: 'button', id: 'mcp-config-apply', onclick: () => run(apply, { test: true }, true) }, 'Apply and test');
+    return h('div', {},
+      h('p', { class: 'muted mb-2 text-sm' }, 'The same file Claude Code (.mcp.json) and VS Code (mcp.json) use. Servers in it are added or updated; none is removed. Write a credential as ${secret:name}, naming a secret from Settings › Secrets: a file never holds one. Every tool starts off.'),
+      text, out, h('div', { class: 'mt-4 flex justify-end gap-2' }, h('button', { class: 'btn-ghost', type: 'button', onclick: () => close() }, 'Close'), check, apply));
+  }, { wide: true });
+}
+
 export async function mcpServersPage() {
   const el = h('div', {});
   const view = { q: '', filter: 'all' };
@@ -214,7 +243,7 @@ export async function mcpServersPage() {
       mount(rows, sh.length ? sh.map(row) : h('p', { class: 'muted px-5 py-4 text-sm' }, 'No server matches.'));
     };
     drawRows();
-    mount(el, pageHeader('MCP servers', sub, addBtn()),
+    mount(el, pageHeader('MCP servers', sub, h('button', { class: 'btn-secondary', type: 'button', id: 'mcp-config-open', onclick: () => configFileDialog(load) }, icon('code', 'size-4'), 'Config file'), addBtn()),
       list.length ? [
         attention.length ? notice('warn', `${attention.length} ${attention.length === 1 ? 'server needs' : 'servers need'} attention: sign in, or read its tools again. Nothing is turned on until you choose.`) : null,
         h('div', { class: 'my-4 flex flex-wrap items-center gap-2' }, search, chip('all', 'All', list.length), chip('attention', 'Needs attention', attention.length)),
