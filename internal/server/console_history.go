@@ -195,6 +195,35 @@ func (s *Server) handleGetConversation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
+// handleRenameConversation gives one of the asker's own chats a new title. The title is trimmed, shortened and
+// stripped of anything shaped like a credential, like the first question it replaces.
+func (s *Server) handleRenameConversation(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	c, ok := s.getConversation(r.Context(), p.UserID, r.PathValue("id"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "no such conversation")
+		return
+	}
+	var req struct {
+		Title string `json:"title"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	t, _ := hideSecrets(strings.Join(strings.Fields(req.Title), " "))
+	if t == "" {
+		writeError(w, http.StatusBadRequest, "title: say what to call this chat")
+		return
+	}
+	c.Title = truncate(t, conversationTitle)
+	if err := s.docs.Put(r.Context(), kindChat, c.ID, c); err != nil {
+		s.internalError(w, "renaming the conversation", err)
+		return
+	}
+	s.auditReq(r, "chat.rename", "chat/"+c.ID, "", true)
+	writeJSON(w, http.StatusOK, ConversationSummaryJSON{ID: c.ID, Title: c.Title, Updated: c.Updated, Messages: len(c.Messages), Refs: c.Refs})
+}
+
 func (s *Server) handleDeleteConversation(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	c, ok := s.getConversation(r.Context(), p.UserID, r.PathValue("id"))

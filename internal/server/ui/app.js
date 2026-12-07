@@ -32,6 +32,8 @@ import { chatPage } from './pages/chat.js';
 import { myConnectionsPage } from './pages/my_connections.js';
 import { activityPage } from './pages/activity.js';
 import { chatPath, isChatPath, chatIdOf, recentChats } from './lib/chats.js';
+import { renameChat, deleteChat } from './lib/chatactions.js';
+import { chatsPage } from './pages/chats.js';
 import { isSettingsPath, activeItem, activeGroup, canOpenSettings } from './lib/settingsnav.js';
 import { settingsPage } from './pages/settings.js';
 import { ssoPage } from './pages/sso.js';
@@ -98,13 +100,17 @@ function shell() {
         class: 'btn-primary mb-2 w-full justify-center' }, icon('plus', 'size-4'), 'New chat'),
       chatRows.length ? [
         h('div', { class: 'h-section mb-1 px-1' }, 'Chats'),
-        h('ul', { class: 'space-y-0.5', 'aria-label': 'Recent chats' }, chatRows.map(c => h('li', {},
+        h('ul', { class: 'space-y-0.5', 'aria-label': 'Recent chats' }, chatRows.map(c => h('li', { class: 'group relative' },
           h('a', { href: '#' + chatPath(c.id), 'data-chat': c.id, title: c.title, 'aria-current': c.id === cur ? 'page' : null, onclick: () => sidebar.classList.add('hidden'),
-            class: 'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ' + (c.id === cur
+            class: 'flex items-center gap-2 rounded-lg py-1.5 pl-2 pr-14 text-sm transition-colors ' + (c.id === cur
               ? 'bg-white font-medium text-brand-700 shadow-sm ring-1 ring-slate-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-0'
               : 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800') },
             c.running ? h('span', { class: 'size-2 shrink-0 animate-pulse rounded-full bg-brand-500', title: 'The assistant is working on it' }) : null,
-            h('span', { class: 'truncate' }, c.title)))))] : null);
+            h('span', { class: 'truncate' }, c.title)),
+          h('span', { class: 'absolute right-1 top-1/2 flex -translate-y-1/2 gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100' },
+            h('button', { type: 'button', class: 'rounded p-1 text-slate-500 hover:bg-slate-300/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700', 'data-chat-rename': c.id, 'aria-label': 'Rename chat ' + c.title, title: 'Rename', onclick: () => renameChat(c) }, icon('edit', 'size-3.5')),
+            h('button', { type: 'button', class: 'rounded p-1 text-slate-500 hover:bg-rose-100 hover:text-rose-700 dark:text-slate-400 dark:hover:bg-rose-500/20', 'data-chat-delete': c.id, 'aria-label': 'Delete chat ' + c.title, title: 'Delete', onclick: () => deleteChat(c) }, icon('trash', 'size-3.5')))))),
+        h('a', { href: '#/chats', id: 'all-chats', onclick: () => sidebar.classList.add('hidden'), class: 'mt-1 flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800' }, icon('list', 'size-3.5'), 'View all chats')] : null);
   };
   const loadChats = async () => {
     if (!atLeast(session.role, 'developer')) return;
@@ -323,6 +329,7 @@ async function boot() {
     route('/workflow-runs/:id', guard('developer', workflowRunPage));
     route('/my-connections', guard('developer', myConnectionsPage));
     route('/activity', guard('developer', activityPage));
+    route('/chats', guard('developer', chatsPage));
     route('/chat', guard('developer', chatPage));
     route('/chat/:id', guard('developer', chatPage));
     route('/proposals', guard('viewer', proposalsPage));

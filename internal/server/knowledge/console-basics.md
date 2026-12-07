@@ -82,6 +82,12 @@ conversations. When a run makes or changes something (a plan, a pipeline, a prop
 doing** opens by itself beside the chat and lists it; a plain answer never opens it, and the panel's close button hides it for
 that chat. Checked 2026-12-06 in a browser with the assistant's replies stood in; **not checked:** a real model, a phone.
 
+Point at a chat in the sidebar to **rename** (pencil) or **delete** (bin) it. **View all chats**, under the list, opens `#/chats`:
+every chat you have saved, newest first, with a search box and the same Rename and Delete on each row. A new name is kept when you
+carry on the chat; anything that looks like a key or password in it is hidden. Deleting asks first and removes the messages for
+good; what the chat filed (proposals, requests) stays. Chats are private: an administrator cannot rename or read yours. Checked
+2026-12-07 in a browser with stood-in chats and in tests; **not checked:** a phone, a long list.
+
 ## Search on list pages
 
 Agents, Workflows, Pipelines and People have a **Search** box above the list (Workflows and People only once there are enough to
