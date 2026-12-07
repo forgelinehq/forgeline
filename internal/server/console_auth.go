@@ -683,6 +683,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.forgetPersonLinks(r.Context(), u.ID)
 	if err := s.docs.Delete(r.Context(), kindUser, u.ID); err != nil {
 		s.internalError(w, "deleting the account", err)
 		return

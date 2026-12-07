@@ -151,6 +151,24 @@ paste the command and Forgeline runs it for you:
 A remote server on a private or cloud-internal address is refused unless you tick **It is on a private network**.
 Redirects are never followed.
 
+## Each person's own account
+
+For a server that signs in with OAuth, an administrator chooses **Whose account** on its Settings tab:
+
+- **One shared connection** (the default): an administrator signs in once and everyone uses it.
+- **Each person can link their own**: a person connects theirs under **My connections** (user menu). The assistant uses it
+  when that person asks, so the service shows only what they may see. Agents, workflows, schedules and runbooks keep the
+  shared connection.
+- **Each person signs in with their own account**: there is no shared connection. A person who has not connected is told to,
+  and an agent or an unattended run cannot use the server.
+
+A person's sign-in is stored under their name in the vault, is not in the secrets list and cannot be read by another person,
+administrators included. A call never falls back to the shared connection or to someone else's when a person has no link of
+their own. Disconnecting, removing the server, or removing the person deletes the link. Every call is audited with the person
+who asked. Tests break each of these rules (a person's token used by an agent, by an unattended run, by another person, or
+kept after removal) and fail. **Not checked:** a real vendor's per-person sign-in (only a stand-in sign-in server), several
+people at once on a live server.
+
 ## Security model
 
 - Every tool starts off; a tool that writes or destroys can never be turned on.

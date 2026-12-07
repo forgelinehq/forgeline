@@ -79,6 +79,8 @@ function actions(env) {
         h('option', { value: k, selected: (s?.oauth ? 'oauth' : 'token') === k }, l)));
       const oClient = v('mcp-oauth-client', s?.oauth_client_id, { placeholder: 'Only if the vendor needs an app you create' });
       const oSecret = h('select', { id: 'mcp-oauth-secret', class: 'input' }, [h('option', { value: '' }, 'No client secret')].concat(secrets.map(n => h('option', { value: n, selected: s?.oauth_client_secret === n }, n))));
+      const identity = h('select', { id: 'mcp-identity', class: 'input' }, [['org', 'One shared connection (an administrator signs in once)'], ['either', 'Each person can link their own; agents and unattended runs use the shared one'], ['personal', 'Each person signs in with their own account']].map(([k, l]) =>
+        h('option', { value: k, selected: (s?.identity || 'org') === k }, l)));
       const oScopes = v('mcp-oauth-scopes', s?.oauth_scopes, { placeholder: 'Leave empty for what the server asks for' });
       const header = v('mcp-header', s?.auth_header || 'Authorization');
       const scheme = v('mcp-scheme', s ? s.auth_scheme : 'Bearer', { placeholder: 'Bearer' });
@@ -95,7 +97,7 @@ function actions(env) {
       const envs = h('textarea', { id: 'mcp-env', class: 'input font-mono text-xs', rows: '2', placeholder: 'API_KEY=NAME_OF_A_SECRET' }, Object.entries(s?.secrets || {}).map(([k, n]) => k + '=' + n).join('\n'));
       const err = h('div', {});
       const tokenBox = h('div', { class: 'grid grid-cols-3 gap-2' }, field('Token (from Secrets)', secret), field('Header', header), field('Scheme', scheme));
-      const oauthBox = h('div', { class: 'space-y-3' }, h('div', { class: 'grid grid-cols-2 gap-2' }, field('Client id', oClient, 'Most servers register Forgeline by themselves'), field('Client secret', oSecret)), field('Scopes', oScopes),
+      const oauthBox = h('div', { class: 'space-y-3' }, h('div', { class: 'grid grid-cols-2 gap-2' }, field('Client id', oClient, 'Most servers register Forgeline by themselves'), field('Client secret', oSecret)), field('Scopes', oScopes), field('Whose account', identity, 'A person\'s own sign-in is kept under them, used only when they ask the assistant, and never by an agent, a schedule or a runbook. People connect theirs under My connections.'),
         notice('info', 'After you add the server, press Connect on its card to sign in. Forgeline asks only for the scopes the server names, and each tool still starts off.'));
       const drawHow = () => { tokenBox.hidden = how.value === 'oauth'; oauthBox.hidden = how.value !== 'oauth'; };
       how.onchange = drawHow;
@@ -141,7 +143,7 @@ function actions(env) {
         if (kind === 'remote') {
           const oauth = how.value === 'oauth';
           Object.assign(body, { url: url.value.trim(), auth_secret: oauth ? '' : secret.value, auth_header: !oauth && secret.value ? header.value.trim() : '', auth_scheme: !oauth && secret.value ? scheme.value.trim() : '', allow_private: priv.checked,
-            oauth, oauth_client_id: oauth ? oClient.value.trim() : '', oauth_client_secret: oauth ? oSecret.value : '', oauth_scopes: oauth ? oScopes.value.trim() : '' });
+            oauth, oauth_client_id: oauth ? oClient.value.trim() : '', oauth_client_secret: oauth ? oSecret.value : '', oauth_scopes: oauth ? oScopes.value.trim() : '', identity: oauth ? identity.value : '' });
         }
         else {
           Object.assign(body, { network: net.value === 'all', hosts: net.value === 'hosts' ? hosts.value.split(',').map(x => x.trim()).filter(Boolean) : [], secrets: secretsMap });
@@ -352,7 +354,7 @@ export async function mcpServerPage({ params, query }) {
   function settingsPanel() {
     const rows = [
       ['Id', s.id], ['Type', kindLabel(s)], [s.kind === 'stdio' ? 'Command' : s.kind === 'local' ? 'Image' : 'Address', whereOf(s)],
-      s.oauth ? ['Sign-in', "the vendor's sign-in page" + (s.oauth_scopes ? ', scopes ' + s.oauth_scopes : '')] : ['Token secret', s.auth_secret || 'none'],
+      s.oauth ? ['Sign-in', "the vendor's sign-in page" + (s.oauth_scopes ? ', scopes ' + s.oauth_scopes : '') + (s.identity === 'personal' ? '; each person uses their own account' : s.identity === 'either' ? '; people may link their own account' : '')] : ['Token secret', s.auth_secret || 'none'],
       s.allow_private ? ['Network', 'may reach a private network'] : null,
       s.run_as_image_user ? ['User', "runs as the image's own user"] : null,
       s.allow_scripts ? ['npm', 'install scripts allowed'] : null,

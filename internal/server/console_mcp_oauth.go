@@ -41,6 +41,7 @@ type mcpConnection struct {
 
 type mcpFlow struct {
 	id, verifier, by, binding, redirect, clientID, secretName string
+	person                                                    string // the person's own sign-in (their user id); empty for the org connection
 	meta                                                      mcp.OAuthMeta
 	expires                                                   time.Time
 }
@@ -80,6 +81,11 @@ func mcpOAuthBase(r *http.Request) string {
 }
 
 func (s *Server) handleMCPOAuthStart(w http.ResponseWriter, r *http.Request) {
+	s.mcpOAuthStart(w, r, "")
+}
+
+// mcpOAuthStart begins a sign-in: the org connection, or (person set) that person's own.
+func (s *Server) mcpOAuthStart(w http.ResponseWriter, r *http.Request, person string) {
 	ctx := r.Context()
 	var srv MCPServer
 	if err := s.docs.Get(ctx, kindMCPServer, r.PathValue("id"), &srv); err != nil {
@@ -88,6 +94,14 @@ func (s *Server) handleMCPOAuthStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if srv.Kind != mcpRemote || !srv.OAuth {
 		writeError(w, http.StatusBadRequest, "this server does not sign in with OAuth")
+		return
+	}
+	if person != "" && srv.Identity != identityPersonal && srv.Identity != identityEither {
+		writeError(w, http.StatusBadRequest, "an administrator has not allowed people to connect their own account to this server")
+		return
+	}
+	if person == "" && srv.Identity == identityPersonal {
+		writeError(w, http.StatusBadRequest, "this server uses each person's own account: there is no shared connection to make")
 		return
 	}
 	base := mcpOAuthBase(r)
@@ -122,7 +136,7 @@ func (s *Server) handleMCPOAuthStart(w http.ResponseWriter, r *http.Request) {
 	}
 	verifier, challenge := mcp.PKCE()
 	state, binding := randHex(24), randHex(24)
-	s.mcpOAuth.flows.Store(state, mcpFlow{id: srv.ID, verifier: verifier, by: principalFrom(ctx).Name, binding: binding, redirect: redirect,
+	s.mcpOAuth.flows.Store(state, mcpFlow{person: person, id: srv.ID, verifier: verifier, by: principalFrom(ctx).Name, binding: binding, redirect: redirect,
 		clientID: clientID, secretName: srv.OAuthClientSecret, meta: meta, expires: time.Now().Add(mcpOAuthWindow)})
 	// The session cookie is strict, so it does not come back with the vendor's redirect; this one does, and ties the
 	// callback to the browser that started the sign-in.
@@ -145,8 +159,9 @@ func hostOfURL(u string) string {
 func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	// why is shown on the page, so a person can see what went wrong; it never carries a token (errors from the token
 	// request name the vendor's error code or status only).
+	home := "/#/connectors"
 	back := func(msg string, why ...string) {
-		to := "/#/connectors?signin=" + url.QueryEscape(msg)
+		to := home + "?signin=" + url.QueryEscape(msg)
 		if len(why) > 0 && why[0] != "" {
 			to += "&why=" + url.QueryEscape(truncate(why[0], 200))
 		}
@@ -160,6 +175,9 @@ func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	f := v.(mcpFlow)
+	if f.person != "" {
+		home = "/#/my-connections"
+	}
 	c, err := r.Cookie(mcpOAuthCookie)
 	if time.Now().After(f.expires) || err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(f.binding)) != 1 {
 		s.audit(r.Context(), Principal{Name: f.by}, clientIP(r), "mcp.server.signin", "mcpserver/"+f.id, "callback refused: wrong browser or expired", false)
@@ -195,6 +213,21 @@ func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) 
 		back("failed", err.Error())
 		return
 	}
+	if f.person != "" { // one person's own account: filed under them, and the server's own state is left alone
+		if err := s.putMCPTokenAs(ctx, actor.Name, mcpPersonalTokenName(f.id, f.person), tok); err != nil {
+			s.log.Error("saving a personal MCP sign-in", "err", err)
+			back("failed", "the vendor signed you in but Forgeline could not store the token")
+			return
+		}
+		conn := mcpConnection{Meta: f.meta, ClientID: f.clientID, By: actor.Name, At: time.Now().UTC()}
+		if err := s.docs.Put(ctx, kindMCPOAuth, mcpPersonalID(f.id, f.person), conn); err != nil {
+			back("failed", "Forgeline could not save the connection: "+err.Error())
+			return
+		}
+		s.audit(ctx, actor, clientIP(r), "mcp.server.signin", "mcpserver/"+f.id, "signed in with their own account", true)
+		back("ok")
+		return
+	}
 	if err := s.saveMCPToken(ctx, actor.Name, f.id, tok); err != nil {
 		s.log.Error("saving an MCP sign-in", "err", err)
 		back("failed", "the vendor signed you in but Forgeline could not store the token: "+err.Error())
@@ -213,8 +246,12 @@ func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) saveMCPToken(ctx context.Context, actor, id string, tok mcp.Token) error {
+	return s.putMCPTokenAs(ctx, actor, mcpTokenName(id), tok)
+}
+
+func (s *Server) putMCPTokenAs(ctx context.Context, actor, name string, tok mcp.Token) error {
 	raw, _ := json.Marshal(tok)
-	_, _, err := s.putSecret(ctx, actor, mcpTokenName(id), string(raw), "")
+	_, _, err := s.putSecret(ctx, actor, name, string(raw), "")
 	return err
 }
 
@@ -237,24 +274,38 @@ func (s *Server) handleMCPOAuthDisconnect(w http.ResponseWriter, r *http.Request
 func (s *Server) forgetMCPSignIn(ctx context.Context, id string) {
 	s.docs.Delete(ctx, kindSecret, mcpTokenName(id))
 	s.docs.Delete(ctx, kindMCPOAuth, id)
+	s.forgetPersonalLinks(ctx, id, "")
 }
 
 // mcpOAuthToken returns a valid access token for a signed-in server, renewing it when it is about to expire. When it
 // cannot (the sign-in was revoked, or has no refresh token), the server says so and every call fails until someone
 // signs in again.
 func (s *Server) mcpOAuthToken(ctx context.Context, srv MCPServer) (string, error) {
-	const again = "sign in again: press Connect on this server under Settings › Connectors"
-	mu, _ := s.mcpOAuth.locks.LoadOrStore(srv.ID, &sync.Mutex{})
+	return s.mcpOAuthTokenFor(ctx, srv, "")
+}
+
+// mcpOAuthTokenFor is mcpOAuthToken for the org connection (person is empty) or for one person's own sign-in. The
+// two are kept under different names, so one can never be read as the other.
+func (s *Server) mcpOAuthTokenFor(ctx context.Context, srv MCPServer, person string) (string, error) {
+	again := "sign in again: press Connect on this server under Settings › Connectors"
+	needs := "this server needs sign-in: press Connect on it under Settings › Connectors"
+	connID, tokName := srv.ID, mcpTokenName(srv.ID)
+	if person != "" {
+		connID, tokName = mcpPersonalID(srv.ID, person), mcpPersonalTokenName(srv.ID, person)
+		again = "your own sign-in to this server expired: connect it again under My connections"
+		needs = "this server uses your own account: connect it under My connections first"
+	}
+	mu, _ := s.mcpOAuth.locks.LoadOrStore(connID, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 	var conn mcpConnection
-	if err := s.docs.Get(ctx, kindMCPOAuth, srv.ID, &conn); err != nil {
+	if err := s.docs.Get(ctx, kindMCPOAuth, connID, &conn); err != nil {
 		if errors.Is(err, docstore.ErrNotFound) {
-			return "", errMCPSignIn{"this server needs sign-in: press Connect on it under Settings › Connectors"}
+			return "", errMCPSignIn{needs}
 		}
 		return "", err
 	}
-	raw, ok := s.internalSecretValue(ctx, mcpTokenName(srv.ID))
+	raw, ok := s.internalSecretValue(ctx, tokName)
 	var tok mcp.Token
 	if !ok || json.Unmarshal([]byte(raw), &tok) != nil {
 		return "", errMCPSignIn{again}
@@ -272,14 +323,14 @@ func (s *Server) mcpOAuthToken(ctx context.Context, srv MCPServer) (string, erro
 	nt, err := mcp.Refresh(rctx, s.mcpOAuthHTTP(srv), conn.Meta, conn.ClientID, secret, tok, now)
 	if err != nil {
 		var cur MCPServer
-		if s.docs.Get(ctx, kindMCPServer, srv.ID, &cur) == nil {
+		if person == "" && s.docs.Get(ctx, kindMCPServer, srv.ID, &cur) == nil { // one person's expired link says nothing about the server
 			cur.SignInProblem = truncate(err.Error(), 200)
 			s.docs.Put(ctx, kindMCPServer, srv.ID, cur)
 		}
 		s.audit(ctx, Principal{Name: "mcp:" + srv.ID}, "", "mcp.server.refresh", "mcpserver/"+srv.ID, truncate(err.Error(), 200), false)
 		return "", errMCPSignIn{fmt.Sprintf("%s (%s)", again, truncate(err.Error(), 120))}
 	}
-	if err := s.saveMCPToken(ctx, "mcp:"+srv.ID, srv.ID, nt); err != nil {
+	if err := s.putMCPTokenAs(ctx, "mcp:"+srv.ID, tokName, nt); err != nil {
 		return "", err
 	}
 	return nt.Access, nil

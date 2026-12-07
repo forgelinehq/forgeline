@@ -100,19 +100,23 @@ type MCPServer struct {
 	OAuthClientID     string            `json:"oauth_client_id,omitempty"`     // when the vendor needs an app made by hand
 	OAuthClientSecret string            `json:"oauth_client_secret,omitempty"` // vault secret name; the value is never shown
 	OAuthScopes       string            `json:"oauth_scopes,omitempty"`
-	SignedInAt        *time.Time        `json:"signed_in_at,omitempty"`
-	SignInProblem     string            `json:"sign_in_problem,omitempty"`
-	Builtin           string            `json:"builtin,omitempty"`       // builtin: which service Forgeline talks to itself (jenkins)
-	Command           string            `json:"command,omitempty"`       // stdio: the command line, run without a shell
-	Runner            string            `json:"runner,omitempty"`        // stdio: container or host
-	AllowScripts      bool              `json:"allow_scripts,omitempty"` // stdio: let npm run install scripts
-	ForAssistant      bool              `json:"for_assistant,omitempty"` // no longer used: the assistant gets every enabled tool
-	Protocol          string            `json:"protocol,omitempty"`      // the MCP revision it spoke at the last discovery
-	Tools             []MCPServerTool   `json:"tools"`
-	DiscoveredAt      *time.Time        `json:"discovered_at,omitempty"`
-	Error             string            `json:"error,omitempty"` // the last discovery's failure
-	UpdatedBy         string            `json:"updated_by"`
-	UpdatedAt         time.Time         `json:"updated_at"`
+	// Identity (note 062, slice 5): whose account a call uses. org (or empty) is the one connection an administrator made;
+	// personal is each person's own sign-in, used only when that person asks; either lets people link their own for the
+	// assistant while agents and unattended runs keep the org connection.
+	Identity      string          `json:"identity,omitempty"`
+	SignedInAt    *time.Time      `json:"signed_in_at,omitempty"`
+	SignInProblem string          `json:"sign_in_problem,omitempty"`
+	Builtin       string          `json:"builtin,omitempty"`       // builtin: which service Forgeline talks to itself (jenkins)
+	Command       string          `json:"command,omitempty"`       // stdio: the command line, run without a shell
+	Runner        string          `json:"runner,omitempty"`        // stdio: container or host
+	AllowScripts  bool            `json:"allow_scripts,omitempty"` // stdio: let npm run install scripts
+	ForAssistant  bool            `json:"for_assistant,omitempty"` // no longer used: the assistant gets every enabled tool
+	Protocol      string          `json:"protocol,omitempty"`      // the MCP revision it spoke at the last discovery
+	Tools         []MCPServerTool `json:"tools"`
+	DiscoveredAt  *time.Time      `json:"discovered_at,omitempty"`
+	Error         string          `json:"error,omitempty"` // the last discovery's failure
+	UpdatedBy     string          `json:"updated_by"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
 type mcpServerRequest struct {
@@ -133,6 +137,7 @@ type mcpServerRequest struct {
 	OAuthClientID     string            `json:"oauth_client_id"`
 	OAuthClientSecret string            `json:"oauth_client_secret"`
 	OAuthScopes       string            `json:"oauth_scopes"`
+	Identity          string            `json:"identity"`
 	Builtin           string            `json:"builtin"`
 	Command           string            `json:"command"`
 	Runner            string            `json:"runner"`
@@ -148,6 +153,10 @@ func (s *Server) checkMCPServer(ctx context.Context, r mcpServerRequest) string 
 		return "id: lower-case letters, digits and dashes, starting with a letter, at most 30"
 	case strings.TrimSpace(r.Name) == "" || len(r.Name) > 60:
 		return "name: give a name of at most 60 characters"
+	case r.Identity != "" && r.Identity != identityOrg && r.Identity != identityPersonal && r.Identity != identityEither:
+		return "identity: org, personal or either"
+	case r.Identity != "" && r.Identity != identityOrg && r.Kind != mcpRemote:
+		return "identity: only a remote server that signs in with OAuth can use each person's own account"
 	}
 	switch r.Kind {
 	case mcpRemote:
@@ -175,6 +184,9 @@ func (s *Server) checkMCPServer(ctx context.Context, r mcpServerRequest) string 
 			if r.OAuthClientID == "" {
 				return "oauth_client_secret needs oauth_client_id"
 			}
+		}
+		if r.Identity != "" && r.Identity != identityOrg && !r.OAuth {
+			return "identity: a server's own sign-in per person needs OAuth"
 		}
 		if len(r.OAuthScopes) > 300 || strings.ContainsAny(r.OAuthScopes, "\"\\\r\n") {
 			return "oauth_scopes: scope names separated by spaces"
@@ -335,7 +347,7 @@ var mcpDial = func(ctx context.Context, s *Server, srv MCPServer) (mcpSession, e
 	case mcpRemote:
 		hdr := http.Header{}
 		if srv.OAuth {
-			tok, err := s.mcpOAuthToken(ctx, srv)
+			tok, err := s.mcpBearerFor(ctx, srv)
 			if err != nil {
 				return nil, err
 			}
@@ -449,6 +461,7 @@ func applyMCPRequest(srv *MCPServer, req mcpServerRequest) {
 	srv.AllowPrivate, srv.Image, srv.Network, srv.Hosts, srv.Secrets, srv.ForAssistant = req.AllowPrivate, req.Image, req.Network, req.Hosts, req.Secrets, req.ForAssistant
 	srv.ImageUser = req.ImageUser
 	srv.OAuth, srv.OAuthClientID, srv.OAuthClientSecret, srv.OAuthScopes = req.OAuth && req.Kind == mcpRemote, req.OAuthClientID, req.OAuthClientSecret, req.OAuthScopes
+	srv.Identity = req.Identity
 	srv.Command, srv.Runner, srv.AllowScripts, srv.Builtin = req.Command, req.Runner, req.AllowScripts, req.Builtin
 	if srv.Kind == mcpBuiltin {
 		srv.AuthHeader, srv.AuthScheme = "", ""
@@ -491,7 +504,7 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	moved := req.Kind != srv.Kind || srv.URL != req.URL || srv.Image != req.Image || srv.Command != req.Command || srv.Builtin != req.Builtin ||
-		srv.AllowScripts != req.AllowScripts || srv.OAuth != req.OAuth || srv.OAuthClientID != req.OAuthClientID || srv.OAuthScopes != req.OAuthScopes || srv.Runner != req.Runner && !(srv.Runner == "" && req.Runner == plugin.RunContainer)
+		srv.AllowScripts != req.AllowScripts || srv.OAuth != req.OAuth || srv.Identity != req.Identity || srv.OAuthClientID != req.OAuthClientID || srv.OAuthScopes != req.OAuthScopes || srv.Runner != req.Runner && !(srv.Runner == "" && req.Runner == plugin.RunContainer)
 	applyMCPRequest(&srv, req)
 	if moved {
 		// Another server answers now: nothing it offers was looked at, so every tool is off until discovered again.
