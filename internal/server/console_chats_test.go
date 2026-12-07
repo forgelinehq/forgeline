@@ -13,6 +13,7 @@ const chatsCases = `
 import { chatPath, isChatPath, chatIdOf, recentChats } from './chats.mjs';
 import { canvasItems, canvasOpens } from './runcanvas.mjs';
 import { filterAgents, stateCounts } from './agentlist.mjs';
+import { describeAction, groupByDay } from './activity.mjs';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -54,6 +55,12 @@ eq('on and off', [filterAgents(ags, { state: 'on' }).map(a => a.id), filterAgent
 eq('search and state together', filterAgents(ags, { query: 'cost', state: 'on' }), []);
 eq('counts, and missing lists', [stateCounts(ags), stateCounts(null), filterAgents(null)], [{ all: 3, on: 2, off: 1 }, { all: 0, on: 0, off: 0 }, []]);
 
+eq('known and unknown actions in words', [describeAction('ai.agent.create'), describeAction('mcp.tool.call'), describeAction('secret.rotate_key'), describeAction(''), describeAction(undefined)], ['Created an agent', 'Used a connected tool', 'Secret rotate key', 'Did something', 'Did something']);
+const now = new Date(2026, 11, 7, 15, 0, 0);
+const at = (d, h) => new Date(2026, 11, d, h, 0, 0).toISOString();
+eq('events grouped by day with Today and Yesterday', groupByDay([{ id: 'a', time: at(7, 14) }, { id: 'b', time: at(7, 9) }, { id: 'c', time: at(6, 20) }, { id: 'd', time: at(1, 8) }], now).map(d => [d.label, d.events.map(e => e.id)]), [['Today', ['a', 'b']], ['Yesterday', ['c']], ['2026-12-01', ['d']]]);
+eq('no events', groupByDay(null, now), []);
+
 if (failed) process.exit(1);
 console.log('ok');
 `
@@ -71,7 +78,7 @@ func TestConsoleChats(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "chats.mjs"), src, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"runcanvas", "agentlist"} {
+	for _, name := range []string{"runcanvas", "agentlist", "activity"} {
 		b, err := uiFiles.ReadFile("ui/lib/" + name + ".js")
 		if err != nil {
 			t.Fatal(err)

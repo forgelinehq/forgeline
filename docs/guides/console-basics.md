@@ -82,6 +82,14 @@ conversations. When a run makes or changes something (a plan, a pipeline, a prop
 doing** opens by itself beside the chat and lists it; a plain answer never opens it, and the panel's close button hides it for
 that chat. Checked 2026-12-06 in a browser with the assistant's replies stood in; **not checked:** a real model, a phone.
 
+## My activity
+
+Developers and administrators have **My activity** in the user menu: what you did and what the assistant did as you,
+newest first, in plain words, with whether each was allowed. It is read from the audit log and is only ever your own events
+(a parameter cannot widen it, and it leaves out the address a request came from); an administrator reads everyone's in the
+audit log. There is no Undo yet: it needs a reverse for each action, and none is built. Checked 2026-12-06 in a browser on
+a local server; not checked with a long history on a live one.
+
 ## Settings
 
 Choose **Settings** at the bottom of the sidebar (developers and administrators). The page groups its entries as
