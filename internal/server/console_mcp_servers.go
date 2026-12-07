@@ -503,8 +503,7 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, m)
 		return
 	}
-	moved := req.Kind != srv.Kind || srv.URL != req.URL || srv.Image != req.Image || srv.Command != req.Command || srv.Builtin != req.Builtin ||
-		srv.AllowScripts != req.AllowScripts || srv.OAuth != req.OAuth || srv.Identity != req.Identity || srv.OAuthClientID != req.OAuthClientID || srv.OAuthScopes != req.OAuthScopes || srv.Runner != req.Runner && !(srv.Runner == "" && req.Runner == plugin.RunContainer)
+	moved := mcpMoved(srv, req)
 	applyMCPRequest(&srv, req)
 	if moved {
 		// Another server answers now: nothing it offers was looked at, so every tool is off until discovered again.
@@ -527,6 +526,13 @@ func (s *Server) handleUpdateMCPServer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, srv)
 }
 
+// mcpMoved says whether an update makes another server answer: then nothing it offered was looked at, so its tools are off
+// until discovered again and the old sign-in is forgotten.
+func mcpMoved(srv MCPServer, req mcpServerRequest) bool {
+	return req.Kind != srv.Kind || srv.URL != req.URL || srv.Image != req.Image || srv.Command != req.Command || srv.Builtin != req.Builtin ||
+		srv.AllowScripts != req.AllowScripts || srv.OAuth != req.OAuth || srv.Identity != req.Identity || srv.OAuthClientID != req.OAuthClientID || srv.OAuthScopes != req.OAuthScopes || srv.Runner != req.Runner && !(srv.Runner == "" && req.Runner == plugin.RunContainer)
+}
+
 func (s *Server) handleDeleteMCPServer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.docs.Delete(r.Context(), kindMCPServer, id); errors.Is(err, docstore.ErrNotFound) {
@@ -546,30 +552,45 @@ func (s *Server) handleDeleteMCPServer(w http.ResponseWriter, r *http.Request) {
 // definition changed since it was turned on is off again until an administrator looks at it.
 func (s *Server) handleDiscoverMCPServer(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	var srv MCPServer
-	if err := s.docs.Get(ctx, kindMCPServer, r.PathValue("id"), &srv); err != nil {
-		writeError(w, http.StatusNotFound, "no such MCP server")
-		return
+	srv, changed, status, err := s.discoverMCP(ctx, r.PathValue("id"), principalFrom(ctx).Name)
+	switch {
+	case status == http.StatusNotFound:
+		writeError(w, status, "no such MCP server")
+	case status == http.StatusBadGateway:
+		s.auditReq(r, "mcp.server.discover", "mcpserver/"+srv.ID, srv.Error, false)
+		writeError(w, status, srv.Error)
+	case err != nil:
+		s.internalError(w, "saving the MCP server", err)
+	default:
+		s.auditReq(r, "mcp.server.discover", "mcpserver/"+srv.ID, fmt.Sprintf("%d tools, %d changed and turned off, %s", len(srv.Tools), changed, srv.Protocol), true)
+		writeJSON(w, http.StatusOK, srv)
+	}
+}
+
+// discoverMCP dials a saved server, lists its tools and saves them (merged with what was turned on). It returns the server,
+// how many turned-on tools changed and are off again, and a status: 200, 404 (no such server), 502 (the server did not
+// answer; srv.Error says why and is saved) or 500 (saving failed, err says why).
+func (s *Server) discoverMCP(ctx context.Context, id, who string) (srv MCPServer, changed, status int, err error) {
+	if err := s.docs.Get(ctx, kindMCPServer, id, &srv); err != nil {
+		return srv, 0, http.StatusNotFound, err
 	}
 	dctx, cancel := context.WithTimeout(ctx, extMCPTimeout)
 	defer cancel()
 	now := time.Now().UTC()
-	srv.DiscoveredAt, srv.UpdatedBy, srv.UpdatedAt = &now, principalFrom(ctx).Name, now
-	sess, err := mcpDial(dctx, s, srv)
+	srv.DiscoveredAt, srv.UpdatedBy, srv.UpdatedAt = &now, who, now
+	sess, derr := mcpDial(dctx, s, srv)
 	var tools []mcp.Tool
-	if err == nil {
-		tools, err = sess.Tools(dctx)
+	if derr == nil {
+		tools, derr = sess.Tools(dctx)
 	}
-	if err != nil {
-		srv.Error = truncate(err.Error(), 300)
+	if derr != nil {
+		srv.Error = truncate(derr.Error(), 300)
 		var si errMCPSignIn
-		if errors.As(err, &si) {
+		if errors.As(derr, &si) {
 			srv.SignInProblem = truncate(si.msg, 300)
 		}
 		s.docs.Put(ctx, kindMCPServer, srv.ID, srv)
-		s.auditReq(r, "mcp.server.discover", "mcpserver/"+srv.ID, srv.Error, false)
-		writeError(w, http.StatusBadGateway, srv.Error)
-		return
+		return srv, 0, http.StatusBadGateway, derr
 	}
 	srv.Error, srv.Protocol = "", sess.Protocol()
 	if len(tools) > maxMCPToolsPerSrv {
@@ -580,7 +601,6 @@ func (s *Server) handleDiscoverMCPServer(w http.ResponseWriter, r *http.Request)
 		old[t.Name] = t
 	}
 	var merged []MCPServerTool
-	changed := 0
 	for _, t := range tools {
 		nt := MCPServerTool{Name: t.Name, Description: truncate(t.Description, 1000), Schema: t.InputSchema,
 			ReadOnly: t.Annotations.ReadOnly && !t.Annotations.Destructive, Destructive: t.Annotations.Destructive, Writes: t.Annotations.Writes}
@@ -602,11 +622,9 @@ func (s *Server) handleDiscoverMCPServer(w http.ResponseWriter, r *http.Request)
 	}
 	srv.Tools = merged
 	if err := s.docs.Put(ctx, kindMCPServer, srv.ID, srv); err != nil {
-		s.internalError(w, "saving the MCP server", err)
-		return
+		return srv, changed, http.StatusInternalServerError, err
 	}
-	s.auditReq(r, "mcp.server.discover", "mcpserver/"+srv.ID, fmt.Sprintf("%d tools, %d changed and turned off, %s", len(merged), changed, srv.Protocol), true)
-	writeJSON(w, http.StatusOK, srv)
+	return srv, changed, http.StatusOK, nil
 }
 
 // mcpToolProblem says why a tool cannot be turned on, or "". What a tool does is not a reason: the administrator decides.
