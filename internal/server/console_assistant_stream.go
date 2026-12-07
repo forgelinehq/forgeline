@@ -88,7 +88,7 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 	}
 	// The run belongs to the server: the page may go away and come back (a reload, a lost connection) without ending it.
 	// Only the server stopping, or the person asking it to stop, does.
-	runCtx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
+	runCtx, cancel := context.WithCancel(withPersonalAllowed(context.WithoutCancel(r.Context())))
 	out, started := s.feeds.start(job.p.Name, thread, job.message, cancel)
 	if !started {
 		cancel()

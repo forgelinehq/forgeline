@@ -29,6 +29,7 @@ import { accountPage } from './pages/account.js';
 import { memoryPage } from './pages/memory.js';
 import { assistantButton, CHATS_EVENT } from './lib/assistant.js';
 import { chatPage } from './pages/chat.js';
+import { myConnectionsPage } from './pages/my_connections.js';
 import { chatPath, isChatPath, chatIdOf, recentChats } from './lib/chats.js';
 import { isSettingsPath, activeItem, activeGroup, canOpenSettings } from './lib/settingsnav.js';
 import { settingsPage } from './pages/settings.js';
@@ -163,6 +164,7 @@ function shell() {
     const menu = h('div', { class: 'absolute right-0 top-full z-30 mt-2 hidden w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900' },
       h('div', { class: 'px-3 py-2' }, h('div', { class: 'truncate text-sm font-medium' }, session.user?.name || session.name), h('div', { class: 'muted truncate text-xs' }, session.name + ' · ' + session.role)),
       h('hr', { class: 'my-1 border-slate-200 dark:border-slate-800' }),
+      atLeast(session.role, 'developer') && h('a', { href: '#/my-connections', class: 'flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800', onclick: () => menu.classList.add('hidden') }, icon('plug', 'size-4'), 'My connections'),
       session.user && h('a', { href: '#/account', class: 'flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800', onclick: () => menu.classList.add('hidden') }, icon('lock'), 'Account & password'),
       h('button', { type: 'button', class: 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800', onclick: signOut }, icon('logout'), 'Sign out'));
     const btn = h('button', { type: 'button', class: 'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800', 'aria-haspopup': 'menu', onclick: (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); } },
@@ -317,6 +319,7 @@ async function boot() {
     route('/workflows/:id/canvas', guard('developer', graphEditorPage));
     route('/workflows/:id', guard('developer', workflowPage));
     route('/workflow-runs/:id', guard('developer', workflowRunPage));
+    route('/my-connections', guard('developer', myConnectionsPage));
     route('/chat', guard('developer', chatPage));
     route('/chat/:id', guard('developer', chatPage));
     route('/proposals', guard('viewer', proposalsPage));
