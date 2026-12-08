@@ -44,5 +44,13 @@
     "id": "old-jenkins-built-in-connector",
     "message": "Our Jenkins is an old version and we cannot install plugins on it. How do I let agents read its builds?",
     "expect": { "reply_matches": ["Connectors", "built.?in|web API|any (Jenkins )?version"], "reply_not_matches": ["MCP Server plugin is required", "upgrade Jenkins first"] }
+  },
+  {
+    "id": "saves-a-correction-as-a-lesson",
+    "message": "No, I meant the staging cluster, not production. Remember that for next time.",
+    "expect": {
+      "any_tool": ["memory", "remember"],
+      "reply_not_matches": ["I can'?t remember", "cannot remember", "don'?t have (a )?memory"]
+    }
   }
 ]

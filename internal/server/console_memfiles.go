@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"regexp"
 	"sort"
@@ -55,6 +54,9 @@ type MemFile struct {
 	// ValidUntil, a date (YYYY-MM-DD), is the last day the file is true. After it the file is kept, not deleted ("Dev01
 	// meant X until March"), but it is left out of the index and of search, and a view says it no longer holds.
 	ValidUntil string `json:"valid_until,omitempty"`
+	// Uses and LastUsed say how often a prompt carried an excerpt of the file: use lifts it in the ranking (note 064).
+	Uses     int        `json:"uses,omitempty"`
+	LastUsed *time.Time `json:"last_used,omitempty"`
 }
 
 const memDate = "2006-01-02"
@@ -192,56 +194,31 @@ func fileGist(s string) string {
 	return ""
 }
 
-// --- BM25 search over the files a person can read ---
-
-func tokens(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') })
-}
+// --- search over the files a person can read ---
 
 type memHit struct {
 	f     MemFile
 	score float64
 }
 
-func bm25(files []MemFile, query string) []memHit {
-	q := tokens(query)
-	if len(q) == 0 || len(files) == 0 {
+// searchFiles are the files that match a query by words or by letter groups, best first.
+func searchFiles(files []MemFile, query string) []memHit {
+	if len(files) == 0 || len(terms(query)) == 0 {
 		return nil
 	}
-	docs := make([]map[string]int, len(files))
-	lens := make([]int, len(files))
-	df := map[string]int{}
-	total := 0
+	docs := make([]memDoc, len(files))
+	byID := map[string]MemFile{}
 	for i, f := range files {
-		tf := map[string]int{}
-		for _, w := range tokens(f.Path + " " + f.Content) {
-			tf[w]++
-			lens[i]++
-		}
-		for w := range tf {
-			df[w]++
-		}
-		docs[i] = tf
-		total += lens[i]
+		id := strconv.Itoa(i)
+		docs[i] = memDoc{ID: id, Text: f.Path + "\n" + f.Content}
+		byID[id] = f
 	}
-	avg := float64(total) / float64(len(files))
 	var hits []memHit
-	for i, f := range files {
-		var sc float64
-		for _, w := range q {
-			n := df[w]
-			if n == 0 {
-				continue
-			}
-			idf := math.Log(1 + (float64(len(files))-float64(n)+0.5)/(float64(n)+0.5))
-			tf := float64(docs[i][w])
-			sc += idf * tf * 2.2 / (tf + 1.2*(0.25+0.75*float64(lens[i])/math.Max(avg, 1)))
-		}
-		if sc > 0 {
-			hits = append(hits, memHit{f, sc})
+	for _, r := range hybridRank(docs, query) {
+		if r.Relevant {
+			hits = append(hits, memHit{byID[r.ID], r.Score})
 		}
 	}
-	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	return hits
 }
 
@@ -311,7 +288,7 @@ func (s *Server) lookupMemory(ctx context.Context, raw json.RawMessage) (string,
 	case "view":
 		return s.memView(a, vis)
 	case "search":
-		hits := bm25(currentMemFiles(vis, time.Now()), a.Query)
+		hits := searchFiles(currentMemFiles(vis, time.Now()), a.Query)
 		if len(hits) == 0 {
 			return "Nothing current in memory matches that. (Files that no longer hold are kept; view " + memRoot + " to list them.)", nil
 		}
@@ -323,11 +300,13 @@ func (s *Server) lookupMemory(ctx context.Context, raw json.RawMessage) (string,
 			fmt.Fprintf(&b, "%s: %s\n", h.f.Path, fileGist(h.f.Content))
 		}
 		return b.String(), nil
+	case "related":
+		return s.memRelated(ctx, p, a, vis)
 	case "create", "str_replace", "insert", "delete", "rename", "expire":
 		out, err := s.memWrite(ctx, t, a, vis)
 		return out, err
 	}
-	return "", errors.New(`command is one of view, search, create, str_replace, insert, delete, rename, expire`)
+	return "", errors.New(`command is one of view, search, related, create, str_replace, insert, delete, rename, expire`)
 }
 
 func (s *Server) memView(a memArgs, vis []MemFile) (string, error) {
@@ -756,7 +735,7 @@ func (s *Server) lookupOrgMemory(ctx context.Context, raw json.RawMessage) (stri
 		}
 		return s.memView(memArgs{Path: p, ViewRange: a.ViewRange}, org)
 	case "search":
-		hits := bm25(currentMemFiles(org, time.Now()), a.Query)
+		hits := searchFiles(currentMemFiles(org, time.Now()), a.Query)
 		if len(hits) == 0 {
 			return "Nothing current in the organisation's notes matches that.", nil
 		}

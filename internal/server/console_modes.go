@@ -119,7 +119,7 @@ func changesInPlanMode(c lookupCall) bool {
 	case c.Tool == runShellTool, c.Tool == runHostTool:
 		return len(a.Secrets) > 0 || !readOnlyCommand(a.Command)
 	case c.Tool == memoryTool:
-		return a.Command != "view" && a.Command != "search"
+		return a.Command != "view" && a.Command != "search" && a.Command != "related"
 	}
 	return changesSomething(c.Tool) || isCLIChange(c)
 }

@@ -190,11 +190,11 @@ func TestSearchRanksTheFileThatAnswers(t *testing.T) {
 		{Path: "/memories/me/b.md", Content: "The staging database is in ap-south-1."},
 		{Path: "/memories/me/c.md", Content: "Docker is used for pipelines."},
 	}
-	hits := bm25(files, "jenkins disk docker layers")
+	hits := searchFiles(files, "jenkins disk docker layers")
 	if len(hits) < 2 || hits[0].f.Path != "/memories/me/a.md" {
 		t.Errorf("ranking: %+v", hits)
 	}
-	if got := bm25(files, "kubernetes"); len(got) != 0 {
+	if got := searchFiles(files, "kubernetes"); len(got) != 0 {
 		t.Errorf("a miss matched: %+v", got)
 	}
 }

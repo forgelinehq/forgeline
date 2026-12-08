@@ -14,6 +14,8 @@ export async function memoryPage() {
     let m, chats, ff = { files: [] };
     try { [m, chats] = await Promise.all([get('/v1/assistant/memory'), get('/v1/assistant/conversations')]); } catch (e) { return mount(el, errorBox(e.message)); }
     try { ff = await get('/v1/assistant/memory/files'); } catch { /* the notes still work without files */ }
+    let gr = { entities: [], similar: [] };
+    try { gr = await get('/v1/assistant/memory/graph'); } catch { /* the graph is a view: the page works without it */ }
     const isAdmin = session.role === 'admin';
     const act = async (fn, ok) => { try { await fn(); if (ok) toast(ok, 'ok'); load(); } catch (e) { toast(e.message, 'error'); } };
 
@@ -105,6 +107,17 @@ export async function memoryPage() {
         fileList('me', 'None yet. Ask the assistant to remember how something works, and it saves a file here.'),
         h('div', { class: 'px-4 pt-3 text-xs font-semibold uppercase tracking-wide muted' }, 'Shared with everyone'),
         fileList('org', 'None yet.')),
+      h('section', { class: 'card', 'aria-labelledby': 'mem-learned', id: 'mem-learned-card' },
+        h('div', { class: 'border-b border-slate-200 px-4 py-3 dark:border-slate-800' }, h('h2', { id: 'mem-learned', class: 'text-base font-semibold' }, 'What it has learned'),
+          h('p', { class: 'muted text-xs' }, 'The names it knows (an environment, a cluster, a region) and the notes and files that mention each. The assistant follows these connections to find related things. Nothing is stored here: it is a view of the notes and files above.')),
+        gr.entities.length ? h('ul', { class: 'max-h-96 divide-y divide-slate-200 overflow-y-auto dark:divide-slate-800' }, gr.entities.map(e =>
+          h('li', { class: 'px-4 py-2.5 text-sm', 'data-entity': e.name },
+            h('div', { class: 'flex items-center gap-2' }, h('span', { class: 'font-medium' }, e.name), h('span', { class: 'pill-idle' }, e.items.length + (e.items.length === 1 ? ' item' : ' items'))),
+            h('p', { class: 'muted mt-0.5 break-words text-xs' }, e.items.map(i => i.label).join(' · '))))) : h('p', { class: 'muted px-4 py-6 text-sm' }, 'Nothing yet. As notes and files mention names such as Dev01 or ap-south-1, they appear here.'),
+        gr.similar.length ? h('div', { class: 'border-t border-slate-200 px-4 py-3 dark:border-slate-800', id: 'mem-similar' },
+          h('p', { class: 'text-xs font-semibold uppercase tracking-wide muted' }, 'These say nearly the same'),
+          h('ul', { class: 'mt-1 space-y-1 text-sm' }, gr.similar.map(([a, b]) => h('li', { class: 'break-words' }, a.label + '  ≈  ' + b.label))),
+          h('p', { class: 'muted mt-1 text-xs' }, 'Ask the assistant to merge them, or delete one.')) : null),
       h('section', { class: 'card', 'aria-labelledby': 'mem-chats' },
         h('div', { class: 'flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800' },
           h('div', {}, h('h2', { id: 'mem-chats', class: 'text-base font-semibold' }, 'Your conversations'),
