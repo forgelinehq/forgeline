@@ -56,3 +56,17 @@ export function enabledAfterToggle(tools, name, on) {
 export function enabledAfterReads(tools) {
   return tools.filter(t => t.enabled || (riskOf(t) === 'read' && !t.problem)).map(t => t.name);
 }
+
+/**
+ * The names to send for "turn on" or "turn off" a whole set (a group, or everything the search and filter show):
+ * everything else keeps its state. Turning on skips a tool that may not be switched on (its problem blocks it).
+ */
+export function enabledAfterSet(tools, subset, on) {
+  const names = new Set(subset.map(t => t.name));
+  return tools.filter(t => names.has(t.name) ? (on ? t.enabled || canToggle(t) : false) : t.enabled).map(t => t.name);
+}
+
+/** How many tools would change if the set were turned on or off. */
+export function setChange(subset, on) {
+  return subset.filter(t => on ? !t.enabled && canToggle(t) : t.enabled).length;
+}

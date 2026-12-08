@@ -4,7 +4,7 @@
 // changes after it was turned on is off again, with the reason shown.
 import { h, icon, mount, pageHeader, spinner, errorBox, notice, toast, modal, field, emptyState, relTime, confirmDialog } from '../lib/dom.js';
 import { get, post, put, del } from '../lib/api.js';
-import { riskOf, canToggle, needsAttention, toolCounts, filterTools, groupByRisk, enabledAfterToggle, enabledAfterReads } from '../lib/mcptools.js';
+import { riskOf, canToggle, needsAttention, toolCounts, filterTools, groupByRisk, enabledAfterToggle, enabledAfterReads, enabledAfterSet, setChange } from '../lib/mcptools.js';
 
 const kindLabel = (s) => s.kind === 'remote' ? 'remote' : s.kind === 'builtin' ? 'built in' : s.kind === 'stdio' ? (s.runner === 'host' ? 'command on this machine' : 'command in a container') : 'local container';
 const whereOf = (s) => s.kind === 'remote' || s.kind === 'builtin' ? s.url : s.kind === 'stdio' ? s.command : s.image;
@@ -280,7 +280,14 @@ export async function mcpServerPage({ params, query }) {
 
   const tabHref = (k) => '#/mcp-servers/' + encodeURIComponent(id) + (k === 'tools' ? '' : '?tab=' + k);
 
+  // The page is built again after each switch; it stays where it was, and so does the group that was open.
   function draw() {
+    const y = window.scrollY, was = el.isConnected;
+    drawNow();
+    if (was) window.scrollTo(0, y);
+  }
+
+  function drawNow() {
     const si = signIn(s);
     const c = toolCounts(s.tools);
     const needs = s.oauth && (!s.signed_in_at || s.sign_in_problem);
@@ -346,10 +353,21 @@ export async function mcpServerPage({ params, query }) {
         const on = g.tools.filter(t => t.enabled).length;
         const searching = view.q.trim() || view.filter !== 'all';
         return h('details', { class: 'card overflow-hidden', open: g.key === 'read' || on > 0 || !!searching, 'data-group': g.key },
-          h('summary', { class: 'flex cursor-pointer items-center justify-between bg-slate-50 px-5 py-2.5 text-sm font-semibold dark:bg-slate-900' },
-            h('span', {}, g.title, h('span', { class: 'muted ml-2 font-normal' }, `${g.tools.length} ${g.tools.length === 1 ? 'tool' : 'tools'} · ${on} on`))),
+          h('summary', { class: 'flex cursor-pointer items-center justify-between gap-2 bg-slate-50 px-5 py-2.5 text-sm font-semibold dark:bg-slate-900' },
+            h('span', {}, g.title, h('span', { class: 'muted ml-2 font-normal' }, `${g.tools.length} ${g.tools.length === 1 ? 'tool' : 'tools'} · ${on} on`)),
+            h('span', { class: 'flex gap-1.5 font-normal' }, setButtons(g.tools, 'data-group-' + g.key, g.title.toLowerCase()))),
           h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800' }, g.tools.map(toolRow)));
       }) : h('p', { class: 'muted text-sm' }, 'No tool matches.'));
+    }
+
+    // Turn a whole set on or off in one go: a group, or everything the search and the filter show.
+    function setButtons(tools, attr, what) {
+      const mk = (on) => {
+        const n = setChange(tools, on);
+        return h('button', { class: 'btn-secondary btn-sm', type: 'button', [attr]: on ? 'on' : 'off', disabled: !n, 'aria-label': (on ? 'Turn on ' : 'Turn off ') + n + ' ' + what,
+          onclick: (e) => { e.preventDefault(); e.stopPropagation(); setTools(enabledAfterSet(s.tools, tools, on), (on ? 'Turned on ' : 'Turned off ') + n + (n === 1 ? ' tool' : ' tools')); } }, on ? 'Select all' : 'Clear');
+      };
+      return [mk(true), mk(false)];
     }
 
     drawChips(); drawList();
