@@ -327,6 +327,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /v1/assistant/memory", s.requireRole(authn.Developer, s.handleGetMemory))
 	mux.Handle("POST /v1/assistant/memory", s.requireRole(authn.Developer, s.handleAddNote))
 	mux.Handle("DELETE /v1/assistant/memory", s.requireRole(authn.Developer, s.handleForgetMe))
+	mux.Handle("GET /v1/assistant/memory/graph", s.requireRole(authn.Developer, s.handleMemoryGraph))
 	mux.Handle("GET /v1/assistant/memory/files", s.requireRole(authn.Developer, s.handleListMemFiles))
 	mux.Handle("PUT /v1/assistant/memory/files", s.requireRole(authn.Developer, s.handlePutMemFile))
 	mux.Handle("DELETE /v1/assistant/memory/files", s.requireRole(authn.Developer, s.handleDeleteMemFile))

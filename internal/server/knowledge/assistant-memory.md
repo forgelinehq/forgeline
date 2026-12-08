@@ -18,7 +18,7 @@ Use it so the assistant does not need telling the same thing twice.
 | --- | --- |
 | Where in the console | **Settings → AI → Memory** (the **Memory is on** switch is for administrators) |
 | Needs | Memory switched on (an administrator can turn it off). Limits: 8,000 characters a file, 100 files a person, 200 for the organisation |
-| Design notes | [027](../design/027-assistant-memory-and-history.md), [052](../design/052-assistant-that-works-like-a-colleague.md) |
+| Design notes | [027](../design/027-assistant-memory-and-history.md), [052](../design/052-assistant-that-works-like-a-colleague.md), [064](../design/064-memory-recall-and-graph.md) |
 
 ## Who can do what
 
@@ -40,6 +40,23 @@ Use it so the assistant does not need telling the same thing twice.
    "Dev01 meant the Mumbai cluster until March".
 3. After its last valid day a file is marked *No longer valid*, and it is left out of the assistant's notes and of its
    searches. Clear the date to bring it back.
+
+### How it finds what it knows
+
+You do not have to remember where something was written. For each question the assistant looks through your notes and files
+and the organisation's, by the words in them (so "deploying" finds "deploy") and by their letters (so a typo still finds the
+file). The best matches reach it before it starts: your notes, a few lines of the two files that match best, and the paths of
+files connected to those. The connection is a name they share, such as `Dev01`, `ap-south-1` or `[[payments runbook]]`.
+
+It does not understand synonyms: "car" does not find "automobile". Use the word you wrote in the file, or add it.
+
+**Settings → AI → Memory** has a **What it has learned** section. It lists the names the memory knows and the notes and files
+that mention each, and pairs that say nearly the same, so you can ask the assistant to merge them or delete one. Nothing is
+stored for this: it is a view of what you and the organisation already kept, so you only see what you may read.
+
+A note that says the same as one already kept (nearly all the same words) is refused, with the note it repeats. When you
+correct the assistant, or a tool fails and it finds what works, it saves the lesson in `/memories/me/lessons.md` and reads it
+before related work.
 
 ![Files the assistant keeps, on the Memory page]({{ '/console/assistant-memory.png' | relative_url }})
 
