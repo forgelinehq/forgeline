@@ -10,7 +10,7 @@ import (
 // How an MCP server's tools are grouped, filtered and turned on (ui/lib/mcptools.js) is plain functions, so it runs
 // under Node. Skipped where Node is not installed.
 const mcpToolsCases = `
-import { riskOf, canToggle, needsAttention, toolCounts, filterTools, groupByRisk, enabledAfterToggle, enabledAfterReads } from './mcptools.mjs';
+import { riskOf, canToggle, needsAttention, toolCounts, filterTools, groupByRisk, enabledAfterToggle, enabledAfterReads, enabledAfterSet, setChange } from './mcptools.mjs';
 
 let failed = 0;
 const eq = (name, got, want) => {
@@ -63,6 +63,17 @@ eq('turning one on keeps what is on', enabledAfterToggle(tools, 'create_issue', 
 eq('turning one off', enabledAfterToggle(tools, 'delete_issue', false), ['search_issues']);
 eq('turning on a tool already on does not repeat it', enabledAfterToggle(tools, 'search_issues', true), ['delete_issue', 'search_issues']);
 eq('all reads keeps what is on and skips reads with a problem and anything that is not a read', enabledAfterReads(tools), ['search_issues', 'get_issue', 'delete_issue']);
+
+// Select all and clear, for a group or for whatever the search and filter show.
+const reads = tools.filter(t => riskOf(t) === 'read');
+eq('select all in a group keeps the rest and skips a tool with a problem', enabledAfterSet(tools, reads, true), ['search_issues', 'get_issue', 'delete_issue']);
+eq('clear in a group leaves the other groups alone', enabledAfterSet(tools, reads, false), ['delete_issue']);
+eq('select all takes a changed definition back on, by choice', enabledAfterSet(tools, tools.filter(t => riskOf(t) === 'write'), true), ['search_issues', 'update_issue', 'create_issue', 'delete_issue', 'unknown_tool']);
+eq('select all of a search result', enabledAfterSet(tools, filterTools(tools, { query: 'issue' }), true), ['search_issues', 'get_issue', 'update_issue', 'create_issue', 'delete_issue']);
+eq('clear everything shown', enabledAfterSet(tools, tools, false), []);
+eq('how many change: on', setChange(reads, true), 1);
+eq('how many change: off', setChange(reads, false), 1);
+eq('nothing to turn off when none is on', setChange(tools.filter(t => riskOf(t) === 'write'), false), 0);
 
 if (failed) process.exit(1);
 console.log('ok');

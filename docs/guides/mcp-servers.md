@@ -43,7 +43,9 @@ Every tool starts off, and a tool that changes things can never be turned on.
 3. On the **Tools** tab the administrator turns tools on, any of them. Tools are in three groups, **Reads**, **Changes
    things** and **Can delete**; the search box and the chips (All, On, Reads, and so on) narrow the list, and **Turn on all
    reads** switches on every tool that only reads in one step (it skips a tool that has a problem, and never turns on one that
-   changes things). Each shows what its server says about it: **reads only**, **changes
+   changes things). Each group has its own **Select all** and **Clear**, so you do not tick tools one by one; search or
+   filter first and the group buttons act on what is shown (a tool with a problem is skipped, and tools in other groups keep
+   their state). Each shows what its server says about it: **reads only**, **changes
    things** or **can delete**. Whatever you turn on, agents and the assistant can use; there is no second approval. The
    audit log records who turned each tool on and marks every call to one that can change things.
 4. A turned-on tool is named `mcp_<server>_<tool>`. Agents get it only when you add it to their tools.
@@ -229,7 +231,7 @@ form in a browser and the host runner with a real program.
 {: .warning }
 **The list and the server page (note 062, slice 2) were checked on 2026-12-06** on a local server as an administrator, against a
 stand-in MCP server with eight tools (reads, writes and a delete): the list and its Needs attention filter, the tool groups, the
-search, the chips, **Turn on all reads**, and a single switch with a search active. **Not checked:** a real vendor's tools, the
+search, the chips, **Turn on all reads**, and a single switch with a search active. **Select all and Clear (2026-12-08) are tested in the list logic and checked in a browser against a stand-in server with 53 tools (the page stays where it is after each switch).** **Not checked:** a real vendor's tools, the
 UAT instance, a phone, and the Sign-in and Settings tabs (written, not opened in a browser).
 
 ## Troubleshooting
