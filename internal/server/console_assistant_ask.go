@@ -31,6 +31,9 @@ var assistantWall = 5 * time.Minute
 // How long the assistant waits for an answer; time spent waiting does not count against its budget.
 var questionTimeout = 10 * time.Minute
 
+// autopilotChooses is the answer to a question while autopilot is on: the person is not asked.
+const autopilotChooses = "Autopilot is on, so the person was not asked. Choose the option you would recommend, say in your answer which one you chose and why, and carry on with the task."
+
 type asker func(question string, options []string) (string, error)
 type askerKey struct{}
 
@@ -45,7 +48,8 @@ func askerFrom(ctx context.Context) asker {
 
 // A question is shown and waited for through the same book as approvals, as a different kind.
 func (s *Server) askPerson(ctx context.Context, p Principal, question string, options []string, shown func(id string, wait time.Duration), answered func(id, answer string)) (string, error) {
-	pa := &pendingApproval{who: p.Name, tool: askUserTool, kind: "question", answer: make(chan string, 1)}
+	conv, _ := ctx.Value(autopilotConvKey{}).(string)
+	pa := &pendingApproval{who: p.Name, tool: askUserTool, kind: "question", conv: conv, answer: make(chan string, 1)}
 	id := s.approvals.add(pa)
 	defer s.approvals.remove(id)
 	shown(id, questionTimeout)
@@ -111,6 +115,9 @@ func (s *Server) lookupAskUser(ctx context.Context, raw json.RawMessage) (string
 	ans, err := ask(a.Question, a.Options)
 	if err != nil {
 		return "", fmt.Errorf("%v; carry on with the most reasonable assumption and say what you assumed, or stop and say what you need", err)
+	}
+	if ans == autopilotChooses {
+		return ans, nil
 	}
 	return "The person answered: " + ans, nil
 }

@@ -27,7 +27,7 @@ import { auditPage } from './pages/audit.js';
 import { notificationsPage } from './pages/notifications.js';
 import { accountPage } from './pages/account.js';
 import { memoryPage } from './pages/memory.js';
-import { assistantButton, CHATS_EVENT } from './lib/assistant.js';
+import { assistantButton, disposeAssistant, CHATS_EVENT } from './lib/assistant.js';
 import { chatPage } from './pages/chat.js';
 import { myConnectionsPage } from './pages/my_connections.js';
 import { activityPage } from './pages/activity.js';
@@ -284,6 +284,9 @@ let signedOutHandled = false;
 async function boot() {
   stop();
   // Signed out (or about to find out): nothing of the last session keeps polling the server.
+  disposeAssistant(); // the panel is outside the page: the login page must not sit under it
+  clearInterval(chatsTimer);
+  chatsTimer = 0;
   clearInterval(approvalsTimer);
   approvalsTimer = 0;
   if (approvalsOnNav) removeEventListener('hashchange', approvalsOnNav);

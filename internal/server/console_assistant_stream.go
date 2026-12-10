@@ -247,9 +247,14 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 		})
 	}))
 	// A person is present, so the assistant may stop and ask them a question, here, and wait (note 052).
+	// With autopilot on (also when it was switched on during this message) nobody is asked: the assistant chooses.
 	ctx = context.WithValue(ctx, askerKey{}, asker(func(q string, options []string) (string, error) {
+		qctx := context.WithValue(turn.ctx, autopilotConvKey{}, thread) // the question belongs to this chat
+		if liveAutopilot(qctx, job.p) != nil {
+			return autopilotChooses, nil
+		}
 		defer turn.waiting()()
-		return s.askPerson(turn.ctx, job.p, q, options, func(id string, wait time.Duration) {
+		return s.askPerson(qctx, job.p, q, options, func(id string, wait time.Duration) {
 			out.send("CUSTOM", map[string]any{"name": "forgeline.question", "value": map[string]any{"id": id, "question": q, "options": options, "expiresInSeconds": int(wait.Seconds())}})
 		}, func(id, answer string) {
 			out.send("CUSTOM", map[string]any{"name": "forgeline.question_answered", "value": map[string]any{"id": id, "answer": answer}})

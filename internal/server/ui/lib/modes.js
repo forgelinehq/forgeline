@@ -21,3 +21,25 @@ export function carryOutChoices(sentMode, status) {
 }
 
 export const CARRY_OUT = 'Carry out the plan above.';
+
+const KEPT = 100; // the most chats whose mode is remembered; the oldest is forgotten first
+
+/** The mode a chat was left in (design note 062): stored text in, a mode id out; 'ask' when none was kept for this person. */
+export function modeOf(raw, who, conv) {
+  try {
+    const o = JSON.parse(raw || '{}');
+    const m = o && o.who === who && o.modes && o.modes[conv];
+    return MODES.some(x => x.id === m) ? m : 'ask';
+  } catch { return 'ask'; }
+}
+
+/** The stored text after keeping a chat's mode; another person's modes are dropped, and the oldest beyond KEPT go. */
+export function keepMode(raw, who, conv, mode) {
+  let modes = {};
+  try { const o = JSON.parse(raw || '{}'); if (o && o.who === who && o.modes && typeof o.modes === 'object') modes = o.modes; } catch { /* start again */ }
+  delete modes[conv];
+  if (MODES.some(x => x.id === mode) && mode !== 'ask') modes[conv] = mode;
+  const ids = Object.keys(modes);
+  for (const id of ids.slice(0, Math.max(0, ids.length - KEPT))) delete modes[id];
+  return JSON.stringify({ who, modes });
+}

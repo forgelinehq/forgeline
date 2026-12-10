@@ -118,7 +118,8 @@ message, so it carries on with the rest of what you asked.
 
 ## Choose how it works
 
-Under the message box, pick how the assistant works on your next message. A new chat starts at **Ask**.
+Under the message box, pick how the assistant works on your next message. A new chat starts at **Ask**. Each chat keeps
+its own mode: come back to it and it is as you left it (the mode is remembered in this browser; autopilot by the server).
 
 | Mode | What it does |
 | --- | --- |
