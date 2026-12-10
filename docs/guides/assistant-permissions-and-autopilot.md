@@ -125,7 +125,8 @@ Rules let you decide ahead of time: allow, ask or deny a command pattern for you
 ## Use autopilot
 
 1. Switch **Autopilot** on under the message box. You can do this at any time, also while the assistant is waiting for an
-   answer: what it is waiting on is answered yes, and what it asks next runs.
+   answer: what it is waiting on is answered yes, and what it asks next runs. A question it was waiting on is answered for
+   you: it chooses the option it recommends, says which, and carries on. While autopilot is on it does not stop to ask.
 2. Optionally **Set a limit**: minutes, steps, or both (at most 10,080 minutes, 7 days). With no limit it works until you stop it.
 3. **Stop autopilot** ends it at once.
 
@@ -145,7 +146,8 @@ off) they still ask.
 | A memory file, when the conversation has read nothing you did not type | A rule that denies or asks |
 | | IAM, Organizations, accounts, SSM, STS, SSO admin and identity store |
 
-Autopilot is on for **one conversation** and never carries over to another, or past a restart. An administrator can turn it
+Autopilot is on for **one conversation** and never carries over to another, or past a restart. Leave the chat and come back
+(another chat, a reload) and it is still on there, until it ends, you stop it, or the server restarts. An administrator can turn it
 off for everyone under Settings → Assistant permissions.
 
 ## Security model

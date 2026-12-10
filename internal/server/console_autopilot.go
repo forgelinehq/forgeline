@@ -170,11 +170,28 @@ func (s *Server) autopilotAllowed(ctx context.Context) bool {
 }
 
 type autopilotJSON struct {
-	Allowed bool `json:"allowed"`
+	Allowed bool  `json:"allowed"`
+	On      bool  `json:"on,omitempty"` // with ?conversation=: autopilot is on there now
+	Used    int   `json:"used,omitempty"`
+	Steps   int   `json:"steps,omitempty"`
+	UntilMs int64 `json:"untilMs,omitempty"`
 }
 
+// handleGetAutopilot says whether autopilot is allowed; with ?conversation= also whether it is on there now, so a chat you
+// come back to shows the way it is working.
 func (s *Server) handleGetAutopilot(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, autopilotJSON{Allowed: s.autopilotAllowed(r.Context())})
+	out := autopilotJSON{Allowed: s.autopilotAllowed(r.Context())}
+	if conv := r.URL.Query().Get("conversation"); conv != "" && out.Allowed {
+		autopilotMu.Lock()
+		a := autopilots[autopilotKeyFor(principalFrom(r.Context()), conv)]
+		autopilotMu.Unlock()
+		if a != nil && a.active() {
+			a.mu.Lock()
+			out.On, out.Used, out.Steps, out.UntilMs = true, a.used, a.steps, untilMs(a.until)
+			a.mu.Unlock()
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleStartAutopilot switches autopilot on for a conversation that is already open, including while a message is being
@@ -204,6 +221,8 @@ func (s *Server) handleStartAutopilot(w http.ResponseWriter, r *http.Request) {
 	if n > 0 {
 		s.auditReq(r, "assistant.autopilot.answered", "assistant", fmt.Sprintf("%d waiting tool request(s) approved by switching autopilot on", n), true)
 	}
+	// A question waiting in this conversation is answered too: the assistant chooses and carries on.
+	n += s.approvals.answerWaitingQuestions(p.Name, q.Conversation, autopilotChooses)
 	writeJSON(w, http.StatusOK, map[string]any{"started": started, "answered": n})
 }
 

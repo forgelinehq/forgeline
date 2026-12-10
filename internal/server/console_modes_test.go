@@ -133,7 +133,7 @@ func TestAcceptEditsAcceptsOnlyFileChangesInTheSandbox(t *testing.T) {
 	}
 }
 
-const consoleModesCheck = `import { MODES, modeFields, carryOutChoices } from './modes.mjs';
+const consoleModesCheck = `import { MODES, modeFields, carryOutChoices, modeOf, keepMode } from './modes.mjs';
 let failed = 0;
 const eq = (n, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.error(n + ' ' + JSON.stringify(got)); } };
 eq('modes', MODES.map(m => m.id), ['ask', 'edits', 'plan', 'auto']);
@@ -146,6 +146,19 @@ eq('autopilot replaces the mode', modeFields('plan', true, { steps: 3 }), { auto
 eq('a finished plan', carryOutChoices('plan', 'finished').map(c => c.mode), ['ask', 'edits']);
 eq('not an ordinary answer', carryOutChoices('ask', 'finished'), []);
 eq('not a failed plan', carryOutChoices('plan', 'error'), []);
+// A chat keeps its mode when you come back to it.
+let raw = keepMode('', 'vicky', 'c1', 'plan');
+raw = keepMode(raw, 'vicky', 'c2', 'auto');
+eq('a chat comes back in its mode', [modeOf(raw, 'vicky', 'c1'), modeOf(raw, 'vicky', 'c2')], ['plan', 'auto']);
+eq('a chat never set is ask', modeOf(raw, 'vicky', 'c3'), 'ask');
+eq('another person does not get them', modeOf(raw, 'sam', 'c1'), 'ask');
+eq('back to ask forgets it', modeOf(keepMode(raw, 'vicky', 'c1', 'ask'), 'vicky', 'c1'), 'ask');
+eq('an unknown mode is not kept', modeOf(keepMode('', 'vicky', 'c1', 'root'), 'vicky', 'c1'), 'ask');
+eq('broken storage is ask', modeOf('{', 'vicky', 'c1'), 'ask');
+eq('another person signing in starts again', JSON.parse(keepMode(raw, 'sam', 'c9', 'plan')).modes, { c9: 'plan' });
+let many = '';
+for (let i = 0; i < 105; i++) many = keepMode(many, 'vicky', 'k' + i, 'plan');
+eq('the oldest are forgotten', [Object.keys(JSON.parse(many).modes).length, modeOf(many, 'vicky', 'k0'), modeOf(many, 'vicky', 'k104')], [100, 'ask', 'plan']);
 if (failed) process.exit(1);
 `
 

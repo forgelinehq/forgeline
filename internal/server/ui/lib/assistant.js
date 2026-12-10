@@ -11,7 +11,7 @@ import { isChatPath, chatPath } from './chats.js';
 import { canvasItems, canvasOpens } from './runcanvas.js';
 import { stepLabel, stepsSummary, permissionWording, planItems, permissionChoices } from './steplabel.js';
 import { newQueue, queueView, decide, takeReply } from './cardqueue.js';
-import { MODES, modeFields, carryOutChoices, CARRY_OUT } from './modes.js';
+import { MODES, modeFields, carryOutChoices, CARRY_OUT, modeOf, keepMode } from './modes.js';
 import { RUN_KINDS, followRun, outcomeWords } from './runfollow.js';
 import { runGraphView } from './rungraphview.js';
 import { askKey } from './runask.js';
@@ -43,6 +43,9 @@ const CONV_KEY = 'forgeline-assistant-conversation';
 // The conversation this person was in, so a reload brings it back (the run itself carries on in the server).
 const savedConversation = (who) => { try { const o = JSON.parse(localStorage.getItem(CONV_KEY) || '{}'); return o.who === who ? String(o.id || '') : ''; } catch { return ''; } };
 const saveConversation = (who, id) => { try { if (id) localStorage.setItem(CONV_KEY, JSON.stringify({ who, id })); else localStorage.removeItem(CONV_KEY); } catch { /* storage may be blocked */ } };
+const MODE_KEY = 'forgeline-chat-modes';
+const storedModes = () => { try { return localStorage.getItem(MODE_KEY) || ''; } catch { return ''; } };
+const storeModes = (raw) => { try { localStorage.setItem(MODE_KEY, raw); } catch { /* storage may be blocked */ } };
 const loadPrefs = () => { try { return readPrefs(localStorage.getItem(PREF_KEY)); } catch { return readPrefs(''); } };
 const savePrefs = (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* storage may be blocked */ } };
 
@@ -77,9 +80,22 @@ export function openAssistant(question) {
   return true;
 }
 
+let disposer = null; // removes the open panel, for a sign-out
+
+/**
+ * Takes the assistant off the screen at once, without going anywhere: the session ended or someone else signs in. The panel
+ * is not part of the page, so the login page would otherwise sit under it. What the assistant is doing on the server goes on.
+ */
+export function disposeAssistant() {
+  if (disposer) disposer();
+  disposer = null; opener = null; chatApi = null;
+}
+
 export function assistantButton(role, who = '') {
-  if (!atLeast(role, 'developer')) { opener = null; chatApi = null; return null; }
+  disposeAssistant();
+  if (!atLeast(role, 'developer')) return null;
   let panel = null;
+  disposer = () => { if (panel) { panel.dispose(); panel.remove(); panel = null; } };
   const btn = h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'assistant-open', 'aria-haspopup': 'dialog', onclick: () => toggle() }, icon('sparkle'), h('span', { class: 'hidden sm:inline' }, 'Assistant'));
   // Closing the Chat page's own panel goes back Home; closing the side panel puts the focus back on the button.
   const close = () => {
@@ -113,10 +129,13 @@ function build(close, role, who) {
   const input = h('textarea', { id: 'assistant-input', class: 'block max-h-40 min-h-[2.5rem] flex-1 resize-none bg-transparent py-2 text-sm placeholder:text-slate-400 focus:outline-none', rows: '1', maxlength: '4000', placeholder: 'Ask anything, or tell me what to set up…', 'aria-label': 'Your question' });
   const sendBtn = h('button', { class: 'btn-primary size-9 shrink-0 rounded-xl p-0', type: 'submit', 'aria-label': 'Send', title: 'Send' }, icon('send'));
   let busy = false, ready = null;
+  let liveCtl = null; // the stream being read now, dropped when the panel goes
   // Autopilot (design note 052, slice 4): on for this conversation only, with an envelope the server enforces.
   let apOn = false, apAllowed = true, apLeft = null;
-  // How to work on the next message (design note 053). Like autopilot, it never carries over to another conversation.
+  // How to work on the next message (design note 053). Each chat keeps its own: coming back to a chat brings back its
+  // mode (kept in this browser) and its autopilot (kept by the server while it runs); a new chat starts on Ask.
   let workMode = 'ask';
+  const rememberMode = () => { if (conversation) storeModes(keepMode(storedModes(), who, conversation, workMode)); };
 
   const refreshCtx = () => { ctxLabel.textContent = pageContext().label; };
   refreshCtx();
@@ -505,6 +524,7 @@ function build(close, role, who) {
     const sentMode = apOn ? 'autopilot' : workMode;
     busy = true; sendBtn.disabled = true; input.value = '';
     const run = newRun(), opened = new Set(), cards = new Map(), ctl = new AbortController();
+    liveCtl = ctl;
     const host = h('div', { 'data-turn': 'assistant' });
     list.append(userBubble(q), host);
     // Stopping is something you ask the server for: closing or reloading the page does not end what it is doing.
@@ -526,7 +546,7 @@ function build(close, role, who) {
         applyEvent(run, ev);
         // The server names the conversation with its first event: the sidebar lists it and, on the Chat page, the address follows.
         if (run.conversation && run.conversation !== conversation) {
-          conversation = run.conversation; saveConversation(who, conversation); chatsChanged();
+          conversation = run.conversation; saveConversation(who, conversation); rememberMode(); chatsChanged();
           if (chatMode && isChatPath(currentPath()) && location.hash !== '#' + chatPath(conversation)) window.history.replaceState(null, '', '#' + chatPath(conversation));
         } if (run.autopilot) { apLeft = run.autopilot; if (run.autopilot.state === 'off') apOn = false; drawAutopilot(); } draw(); };
       if (join) {
@@ -590,7 +610,11 @@ function build(close, role, who) {
     canvasShut = false; drawCanvas(null);
     history.length = 0;
     for (const m of c.messages) history.push({ role: m.role, content: m.text });
-    conversation = c.id; saveConversation(who, c.id); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); // a mode never carries over to another conversation
+    conversation = c.id; saveConversation(who, c.id); apOn = false; apLeft = null; workMode = modeOf(storedModes(), who, c.id); drawAutopilot();
+    // Autopilot is still on if it was left on (and has not run out): the server says.
+    get('/v1/assistant/autopilot?conversation=' + encodeURIComponent(c.id)).then(r => {
+      if (r.on && conversation === c.id) { apOn = true; apLeft = { state: 'on', used: r.used || 0, steps: r.steps || 0, untilMs: r.untilMs || 0 }; drawAutopilot(); }
+    }).catch(() => { /* shown as off; the next message says */ });
     restore();
     return true;
   }
@@ -629,7 +653,7 @@ function build(close, role, who) {
   const apBar = h('div', { class: 'flex flex-wrap items-center gap-2', id: 'assistant-autopilot-bar' }, apBtn, apStop, apLimitBtn, apLimits);
   /** Choosing a mode switches autopilot off: only one way of working is on at a time. */
   function setMode(mode) {
-    workMode = mode;
+    workMode = mode; rememberMode();
     if (apOn) { apOn = false; apLeft = null; if (conversation) post('/v1/assistant/autopilot/stop', { conversation }).catch(() => { /* it ends with the next message anyway */ }); }
     drawAutopilot();
   }
@@ -777,7 +801,7 @@ function build(close, role, who) {
   const onResize = () => layout();
   addEventListener('resize', onResize);
   panel.layout = layout;
-  panel.dispose = () => { removeEventListener('resize', onResize); removeEventListener('hashchange', refreshCtx); removeEventListener('hashchange', leaveFull); sizeWatch?.disconnect(); root.style.removeProperty('--assistant-w'); };
+  panel.dispose = () => { liveCtl?.abort(); removeEventListener('resize', onResize); removeEventListener('hashchange', refreshCtx); removeEventListener('hashchange', leaveFull); sizeWatch?.disconnect(); root.style.removeProperty('--assistant-w'); };
 
   // Say so up front if it is not set up, instead of failing on the first question.
   // A question handed in from outside (Home's ask bar) waits for this check, and the welcome is drawn

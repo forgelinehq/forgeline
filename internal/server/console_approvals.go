@@ -35,6 +35,7 @@ func approverFrom(ctx context.Context) approver {
 type pendingApproval struct {
 	who    string
 	tool   string
+	conv   string      // for a question: the conversation it was asked in
 	kind   string      // "" for a read that needs approval, "permission" for a change the assistant asks to make, "question" for ask_user (note 052)
 	always bool        // a permission the person may answer "always" to
 	answer chan string // approve or deny; for a question, the person's answer
@@ -183,6 +184,26 @@ func (b *approvalBook) approveWaitingEngine(who string) int {
 	n := 0
 	for _, id := range ids {
 		if b.resolveKind(id, who, "permission", decisionOnce) {
+			n++
+		}
+	}
+	return n
+}
+
+// answerWaitingQuestions answers the person's questions waiting in one conversation with text, for autopilot switched on
+// while the assistant waits. It returns how many it answered.
+func (b *approvalBook) answerWaitingQuestions(who, conv, text string) int {
+	b.mu.Lock()
+	var ids []string
+	for id, p := range b.pending {
+		if p.who == who && p.kind == "question" && conv != "" && p.conv == conv {
+			ids = append(ids, id)
+		}
+	}
+	b.mu.Unlock()
+	n := 0
+	for _, id := range ids {
+		if b.resolveKind(id, who, "question", text) {
 			n++
 		}
 	}
