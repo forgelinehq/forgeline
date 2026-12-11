@@ -64,3 +64,65 @@ func TestInspectorFindingsLookup(t *testing.T) {
 		t.Errorf("off for the AI: err %v, calls %d → %d", err, n, len(calls))
 	}
 }
+
+// "How many criticals and highs in submission-prod": the lookup counts per service, filters by a part of the name,
+// asks AWS for that repository alone, and never grows past what a model can be sent.
+func TestInspectorFindingsByService(t *testing.T) {
+	var fs []string
+	add := func(repo, sev string, n int) {
+		for i := 0; i < n; i++ {
+			fs = append(fs, `{"severity":"`+sev+`","title":"CVE-2026-`+sev+`","type":"PACKAGE_VULNERABILITY",`+
+				`"resources":[{"type":"AWS_ECR_CONTAINER_IMAGE","id":"arn:aws:ecr:r:1:repository/`+repo+`/sha256:x","details":{"awsEcrContainerImage":{"repositoryName":"`+repo+`","imageTags":["latest"]}}}],`+
+				`"packageVulnerabilityDetails":{"vulnerabilityId":"CVE-2026-1`+strings.Repeat("0", i%3)+`","vulnerablePackages":[{"name":"openssl-`+strings.Repeat("x", 150)+`","version":"3.5.9","fixedInVersion":"3.5.9-r2"}]}}`)
+		}
+	}
+	add("submission-prod", "HIGH", 17)
+	add("submission-prod", "MEDIUM", 28)
+	add("partnerapi-prod", "CRITICAL", 2)
+	add("partnerapi-prod", "HIGH", 5)
+	add("batch-prod", "LOW", 60)
+	body := `{"findings":[` + strings.Join(fs, ",") + `]}`
+
+	m := newMCPHarness(t)
+	m.turnOn()
+	var filters []string
+	m.srv.run = func(_ context.Context, name string, args ...string) ([]byte, string, error) {
+		j := strings.Join(args, " ")
+		if strings.Contains(j, "inspector2 list-findings") {
+			filters = append(filters, j)
+			return []byte(body), "", nil
+		}
+		return []byte(`{"Account":"111122223333","Arn":"arn:aws:sts::111122223333:assumed-role/A/x","UserId":"x"}`), "", nil
+	}
+	call := func(args string) string {
+		out, err := m.srv.lookupInspectorFindings(context.Background(), json.RawMessage(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	all := call(`{}`)
+	for _, want := range []string{"By service (critical/high/medium/low):", "partnerapi-prod: 2/5/0/0", "submission-prod: 0/17/28/0"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no per-service count %q:\n%s", want, all)
+		}
+	}
+	if strings.Index(all, "partnerapi-prod: 2/5") > strings.Index(all, "submission-prod: 0/17") {
+		t.Error("services are not worst first")
+	}
+
+	one := call(`{"resource":"submission","severity":"high"}`)
+	if !strings.Contains(one, "for submission") || strings.Contains(one, "partnerapi") {
+		t.Errorf("not limited to the service:\n%s", one)
+	}
+	if last := filters[len(filters)-1]; !strings.Contains(last, `"ecrImageRepositoryName":[{"comparison":"PREFIX","value":"submission"}]`) {
+		t.Errorf("AWS was not asked for the repository alone: %s", last)
+	}
+
+	// A long list stays inside what one lookup may return, and says so.
+	big := call(`{"limit":80}`)
+	if len(big) > maxLookupResult {
+		t.Errorf("result is %d bytes, over %d", len(big), maxLookupResult)
+	}
+}
