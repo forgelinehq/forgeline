@@ -216,6 +216,7 @@ func readDataset(out string) *dataset {
 		}
 		d.Rows = append(d.Rows, row)
 	}
+	addBrowseLinks(d)
 	for i := range d.Fields {
 		d.Fields[i] = classify(d.Fields[i].Name, d.Rows)
 	}
@@ -386,7 +387,9 @@ func shortNames(keys []string) map[string]string {
 	return out
 }
 
-var dateLayouts = []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05.000-0700", "2006-01-02T15:04:05-0700", "2006-01-02 15:04:05", "2006-01-02"}
+// Dates as APIs write them: Jira's zone without a colon, and some connectors without seconds.
+var dateLayouts = []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05.999999999-0700", "2006-01-02T15:04:05-0700",
+	"2006-01-02T15:04-0700", "2006-01-02T15:04Z07:00", "2006-01-02T15:04", "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"}
 
 func parseDate(s string) (time.Time, bool) {
 	if len(s) < 10 || len(s) > 40 {
@@ -733,6 +736,7 @@ func resolveView(book *viewBook, raw string) (shownView, error) {
 			used[f.Name] = true
 		}
 	}
+	autoLink(d, &spec, used)
 	shown := shownView{viewSpec: spec, Source: d.Tool, Total: d.Total}
 	for _, f := range d.Fields {
 		if used[f.Name] {
@@ -885,5 +889,74 @@ Showing data as a view: when a tool result is kept as a dataset (the result ends
 - Use only field names the dataset lists. columns[].as: title, id, badge (priority, severity), chip (status), age (how long ago), date, number, money, link, text. A link is a url field or an https template with {field}; the host must be written out, never taken from a field.
 - stats: op count (default), sum, avg, min or max of a number field; where filters by "in" values or "olderThanDays". The server works the numbers out; never write them yourself.
 - actions: up to four short next steps the person may want; a button sends its words as their next message.
+- Link the id column to the record's page: a url field such as link (Jira results have one), html_url or webUrl. Without a link the server links the id column to such a field itself.
 - The server sends the rows; never copy rows into your text. At most four views in one answer. For one or two values, plain text is better than a view.`
+}
+
+var jiraSelf = regexp.MustCompile(`^https://([A-Za-z0-9.\-]+)/rest/api/\d+/issue/\d+$`)
+var jiraKey = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,14}-\d+$`)
+
+// addBrowseLinks gives Jira issues a "link" field: their API address ("self") names the site, and the key the issue, so
+// https://<site>/browse/<key> is the page a person opens. Other results are left as they are.
+func addBrowseLinks(d *dataset) {
+	if _, ok := d.field("link"); ok {
+		return
+	}
+	added := false
+	for _, r := range d.Rows {
+		self, _ := r["self"].(string)
+		key, _ := r["key"].(string)
+		if m := jiraSelf.FindStringSubmatch(self); m != nil && jiraKey.MatchString(key) {
+			r["link"] = "https://" + m[1] + "/browse/" + key
+			added = true
+		}
+	}
+	if added {
+		d.Fields = append(d.Fields, dataField{Name: "link"})
+	}
+}
+
+// webLinkNames are the url fields that open a page for a person, best first; an API address ("self", "url" on GitHub) is not.
+var webLinkNames = []string{"link", "html_url", "webUrl", "web_url", "browseUrl", "permalink", "url"}
+
+// autoLink links the view's id column (or else its title column) to the record's page when the model gave no link at all.
+func autoLink(d *dataset, spec *viewSpec, used map[string]bool) {
+	target := -1
+	for i, c := range spec.Columns {
+		if c.Link != "" || c.As == "link" {
+			return
+		}
+		f, _ := d.field(c.Field)
+		if target < 0 && (c.As == "id" || (c.As == "" && f.Kind == kindID)) {
+			target = i
+		}
+	}
+	if target < 0 {
+		for i, c := range spec.Columns {
+			f, _ := d.field(c.Field)
+			if c.As == "title" || (c.As == "" && f.Kind == kindTitle) {
+				target = i
+				break
+			}
+		}
+	}
+	if target < 0 {
+		return
+	}
+	for _, name := range webLinkNames {
+		if f, ok := d.field(name); ok && f.Kind == kindURL && !(name == "url" && strings.Contains(firstString(d, name), "api.github.com")) {
+			spec.Columns[target].Link = name
+			used[name] = true
+			return
+		}
+	}
+}
+
+func firstString(d *dataset, field string) string {
+	for _, r := range d.Rows {
+		if s, ok := r[field].(string); ok {
+			return s
+		}
+	}
+	return ""
 }

@@ -2,7 +2,7 @@
 // the rows; every value here becomes a text node through h(), and links are checked again by linkFor.
 import { h, mount, icon } from './dom.js';
 import {
-  cellText, toneOf, filterRows, sortRows, groupRows, isDim, linkFor, chartBars, columnAs, searchFields, sourceLabel, fmtNumber, timeOf,
+  cellText, toneOf, filterRows, sortRows, groupRows, isDim, linkFor, chartBars, columnAs, kindOf, searchFields, sourceLabel, fmtNumber, timeOf,
 } from './views.js';
 
 const TONE_BADGE = {
@@ -52,6 +52,9 @@ function statsRow(view) {
       h('div', { class: 'muted text-xs' }, s.label))));
 }
 
+// Fixed widths for the columns that sit beside the title, so titles start in one line whatever the key's length.
+const LIST_CELL = { title: 'min-w-0 flex-1 basis-48', id: 'w-28 shrink-0', badge: 'w-20 shrink-0', age: 'w-20 shrink-0 text-right', date: 'w-24 shrink-0 text-right' };
+
 /** A list: rows in groups, each row its columns in one line that wraps on a narrow panel. */
 function listBody(view, rows, st, now) {
   const order = st.group ? ((view.fields || []).find(f => f.name === st.group) || {}).values || [] : [];
@@ -64,7 +67,7 @@ function listBody(view, rows, st, now) {
       return h('div', { class: 'flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/40' + (dim ? ' opacity-60' : ''), 'data-view-row': '' },
         view.columns.map(c => {
           const as = columnAs(view, c);
-          return h('div', { class: as === 'title' ? 'min-w-0 flex-1 basis-48' : 'shrink-0' }, cell(view, r, c, now, dim));
+          return h('div', { class: LIST_CELL[as] || 'shrink-0' }, cell(view, r, c, now, dim));
         }));
     }))));
 }
@@ -122,6 +125,13 @@ function chartBody(view, rows) {
       h('span', { class: 'muted text-right text-xs tabular-nums', 'aria-hidden': 'true' }, fmtNumber(b.value, money))]));
 }
 
+/** What a list can be grouped by: the fields the model named, then every other status-like column. */
+function groupChoices(view) {
+  const out = [...(view.groupBy || [])];
+  for (const c of view.columns || []) if (kindOf(view, c.field) === 'enum' && !out.includes(c.field)) out.push(c.field);
+  return out.slice(0, 5);
+}
+
 /**
  * A view as a card. `send(text)` sends an action's words as the person's next message. `now` is for tests.
  * A view the server refused is a short note; the answer's text is still there.
@@ -155,9 +165,9 @@ export function viewCard(view, { send, now = Date.now() } = {}) {
 
   function drawToolbar() {
     if (!['list', 'table', 'timeline'].includes(kind) || all.length < 2) { mount(toolbar); return; }
-    const groups = kind === 'list' ? (view.groupBy || []) : [];
+    const groups = kind === 'list' ? groupChoices(view) : [];
     const seg = (label, on, pick) => h('button', { type: 'button', class: 'rounded-md px-2.5 py-1 text-xs ' + (on ? 'bg-brand-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'), 'aria-pressed': on ? 'true' : 'false', onclick: pick }, label);
-    const field = (f) => { const c = (view.columns || []).find(x => x.field === f); return (c && c.label) || f; };
+    const field = (f) => { const c = (view.columns || []).find(x => x.field === f); return (c && c.label) || f.charAt(0).toUpperCase() + f.slice(1); };
     mount(toolbar, h('div', { class: 'flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2 dark:border-slate-700', 'data-view-toolbar': '' },
       groups.length ? [h('span', { class: 'muted text-xs' }, 'Group by'),
         h('div', { class: 'flex rounded-lg border border-slate-200 p-0.5 dark:border-slate-700', role: 'group', 'aria-label': 'Group by' },

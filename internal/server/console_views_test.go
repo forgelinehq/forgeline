@@ -281,3 +281,42 @@ func TestViewInAChatRun(t *testing.T) {
 		t.Fatalf("the view is saved with the answer: %+v", c.Messages)
 	}
 }
+
+func TestDatasetDatesWithoutSeconds(t *testing.T) {
+	d := readDataset(`[{"key":"A-1","updated":"2026-12-03T10:13-0800"},{"key":"A-2","updated":"2026-11-24T07:47-0800"}]`)
+	if f, _ := d.field("updated"); f.Kind != kindDate {
+		t.Errorf("a date without seconds: kind %q", f.Kind)
+	}
+}
+
+// Jira issues get the page a person opens; the id column links to it when the model gave no link.
+func TestViewLinksJiraIssuesByItself(t *testing.T) {
+	b := bookWithJira(t)
+	d := b.get("ds_1")
+	if f, ok := d.field("link"); !ok || f.Kind != kindURL || d.Rows[0]["link"] != "https://x.atlassian.net/browse/INFRA-1" {
+		t.Fatalf("link field: %+v %v", f, d.Rows[0]["link"])
+	}
+	vs := resolveViews(b, answerWith(`{"view":"list","data":"ds_1","columns":[{"field":"key","as":"id"},{"field":"summary","as":"title"}]}`))
+	if vs[0].Error != "" || vs[0].Columns[0].Link != "link" || vs[0].Rows[0]["link"] == nil {
+		t.Fatalf("the id column links to the issue: %+v", vs[0].Columns)
+	}
+	vs = resolveViews(b, answerWith(`{"view":"list","data":"ds_1","columns":[{"field":"key","as":"id","link":"self"},{"field":"summary"}]}`))
+	if vs[0].Columns[0].Link != "self" || vs[0].Columns[1].Link != "" {
+		t.Errorf("a link the model chose is kept: %+v", vs[0].Columns)
+	}
+}
+
+func TestViewAutoLinkSkipsAPIAddresses(t *testing.T) {
+	b := &viewBook{}
+	b.keep("gh", `[{"number":1,"title":"Fix it please","url":"https://api.github.com/repos/o/r/pulls/1"},{"number":2,"title":"And this one","url":"https://api.github.com/repos/o/r/pulls/2"}]`)
+	vs := resolveViews(b, answerWith(`{"view":"list","data":"ds_1","columns":[{"field":"number","as":"id"},{"field":"title"}]}`))
+	if vs[0].Columns[0].Link != "" {
+		t.Errorf("an API address is not a page: %+v", vs[0].Columns)
+	}
+	b = &viewBook{}
+	b.keep("gh", `[{"number":1,"title":"Fix it please","html_url":"https://github.com/o/r/pull/1"},{"number":2,"title":"And this one","html_url":"https://github.com/o/r/pull/2"}]`)
+	vs = resolveViews(b, answerWith(`{"view":"list","data":"ds_1","columns":[{"field":"number","as":"id"},{"field":"title"}]}`))
+	if vs[0].Columns[0].Link != "html_url" {
+		t.Errorf("html_url is the page: %+v", vs[0].Columns)
+	}
+}
