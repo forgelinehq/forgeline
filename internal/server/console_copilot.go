@@ -21,6 +21,45 @@ import (
 // where the CLI reads it, and nothing it could act with: no tools, no MCP servers, no custom instructions, no updates. The program has no system-prompt option, so the instructions lead the prompt.
 // model is the setting as typed; empty lets Copilot choose (its "auto").
 func askCopilot(ctx context.Context, model, system string, turns []chatTurn) (string, modelUsage, error) {
+	reply, use, err := askCopilotOnce(ctx, model, system, turns)
+	var once *copilotTransient
+	if err == nil || !errors.As(err, &once) || ctx.Err() != nil {
+		return reply, use, err
+	}
+	// The program sometimes ends without a word in the middle of a long chat, and the same message works a moment later,
+	// so a failure like that is tried once more before the person sees it.
+	select {
+	case <-ctx.Done():
+		return "", use, err
+	case <-time.After(copilotRetryWait):
+	}
+	reply, use2, err2 := askCopilotOnce(ctx, model, system, turns)
+	use.Input, use.Output, use.Calls = use.Input+use2.Input, use.Output+use2.Output, use.Calls+use2.Calls
+	use.Unknown = use.Unknown || use2.Unknown
+	if err2 != nil {
+		return "", use, fmt.Errorf("%w (tried twice)", err2)
+	}
+	return reply, use, nil
+}
+
+// copilotTransient is a failure worth one more try: the program ended badly, but not for a reason that would repeat
+// (not installed, too long, out of quota, tools offered).
+type copilotTransient struct{ msg string }
+
+func (e *copilotTransient) Error() string { return e.msg }
+
+var copilotRetryWait = 2 * time.Second
+
+var copilotLasting = regexp.MustCompile(`(?i)quota|rate.?limit|unauthori[sz]ed|forbidden|not (logged|signed) in|authenticat|subscription|model .*not (available|supported)`)
+
+func transientCopilot(msg string) error {
+	if copilotLasting.MatchString(msg) {
+		return errors.New(msg)
+	}
+	return &copilotTransient{msg}
+}
+
+func askCopilotOnce(ctx context.Context, model, system string, turns []chatTurn) (string, modelUsage, error) {
 	dir, err := os.MkdirTemp("", "forgeline-copilot-")
 	if err != nil {
 		return "", modelUsage{}, err
@@ -62,8 +101,13 @@ func askCopilot(ctx context.Context, model, system string, turns []chatTurn) (st
 	}
 	// The prompt holds log text, which should not show in the process list, so it goes on stdin when the CLI reads a
 	// piped prompt. An older CLI that does not waits for a person instead, so there it is passed with --prompt.
-	viaStdin := strings.Contains(help, "piped stdin")
+	// When --help could not be read (slow to start, or it failed), the CLI is most likely a current one: send on stdin.
+	viaStdin := help == "" || strings.Contains(help, "piped stdin")
 	if !viaStdin {
+		if prompt.Len() > maxArgPrompt {
+			// Linux takes at most 128 KB in one argument; past that the program does not even start.
+			return "", modelUsage{}, fmt.Errorf("this conversation (%d KB) is too long for the installed copilot program, which takes the prompt as one argument (at most %d KB): update the copilot CLI on the server, or start a new chat", prompt.Len()>>10, maxArgPrompt>>10)
+		}
 		args = append(args, "--prompt", prompt.String())
 	}
 	cmd := exec.CommandContext(ctx, "copilot", args...)
@@ -83,7 +127,7 @@ func askCopilot(ctx context.Context, model, system string, turns []chatTurn) (st
 		if ctx.Err() != nil {
 			return "", modelUsage{}, errors.New(copilotTimeoutMessage(errb.b.String()))
 		}
-		return "", modelUsage{}, fmt.Errorf("copilot failed: %s", truncate(firstLine(strings.TrimSpace(errb.b.String()+" "+lastLine(out.b.String()))), 240))
+		return "", modelUsage{}, copilotRunError(err, errb.b.String(), out.b.Bytes(), prompt.Len())
 	}
 	if n := copilotToolCount(out.b.Bytes()); n > 0 {
 		// A reply written by a model that could run commands is not trusted, whatever it says.
@@ -92,12 +136,37 @@ func askCopilot(ctx context.Context, model, system string, turns []chatTurn) (st
 	reply, failed := readCopilotOutput(out.b.Bytes())
 	use := readCopilotUsage(usageFile)
 	if failed != "" {
-		return "", use, errors.New("copilot failed: " + truncate(failed, 240))
+		return "", use, transientCopilot("copilot failed: " + truncate(failed, 240))
 	}
 	if reply == "" {
 		return "", use, errors.New("the assistant sent an empty reply")
 	}
 	return reply, use, nil
+}
+
+const maxArgPrompt = 120 << 10
+
+// copilotRunError says why the copilot program ended badly: what it wrote on stderr, else the error event in its output,
+// else how it ended (an exit code or a signal), so the message is never empty. A long conversation is named as a likely
+// cause, since a big prompt is what usually ends it without a word.
+func copilotRunError(err error, stderr string, stdout []byte, promptLen int) error {
+	why := firstLine(strings.TrimSpace(stderr))
+	if why == "" {
+		if _, failed := readCopilotOutput(stdout); failed != "" {
+			why = failed
+		}
+	}
+	how := err.Error() // "exit status 1", "signal: killed", or why it could not start
+	if why == "" {
+		why = how + ", with no output"
+	} else if !strings.Contains(why, how) {
+		why += " (" + how + ")"
+	}
+	msg := "copilot failed: " + truncate(why, 240)
+	if promptLen > 200<<10 {
+		msg += fmt.Sprintf(". This conversation is long (%d KB sent); start a new chat, or ask for a summary first", promptLen>>10)
+	}
+	return transientCopilot(msg)
 }
 
 // readCopilotOutput reads the JSON lines of `copilot --output-format json`: the last final message is the reply;
@@ -122,6 +191,9 @@ func readCopilotOutput(raw []byte) (reply, failed string) {
 			reply = strings.TrimSpace(ev.Data.Content)
 		case strings.HasSuffix(ev.Type, ".error") || ev.Type == "error":
 			failed = firstLine(ev.Data.Message)
+			if failed == "" {
+				failed = ev.Type // an error event with no message still says what kind of error it was
+			}
 		case ev.Type == "result" && ev.ExitCode != nil && *ev.ExitCode != 0 && failed == "":
 			failed = fmt.Sprintf("exit code %d", *ev.ExitCode)
 		}
@@ -194,7 +266,11 @@ func copilotHelp(ctx context.Context) string {
 	defer cancel()
 	cmd := exec.CommandContext(hctx, "copilot", "--help")
 	cmd.Env = copilotEnv()
-	out, _ := cmd.CombinedOutput()
+	out, err := cmd.CombinedOutput()
+	if err != nil && !strings.Contains(string(out), "--prompt") {
+		copilotHelpText = "" // not kept: the next message asks again instead of guessing for ten minutes
+		return ""
+	}
 	copilotHelpText, copilotHelpAt = string(out), time.Now()
 	return copilotHelpText
 }

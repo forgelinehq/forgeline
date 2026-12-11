@@ -284,6 +284,7 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 		if streaming {
 			out.send("TEXT_MESSAGE_END", map[string]any{"messageId": msgID}) // close what was already shown
 		}
+		s.log.Warn("assistant run failed", "user", job.p.Name, "conversation", conv, "err", err) // so the reason can be found later
 		out.send("RUN_ERROR", map[string]any{"message": err.Error()})
 		return
 	}
