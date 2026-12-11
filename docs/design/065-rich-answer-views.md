@@ -25,6 +25,14 @@ answer, and without giving text from Jira, GitHub or a cloud account a way into 
 | Saving | The checked views are saved with the answer (note 027) and come back when the chat is opened again. The text keeps the small spec, so the model sees what it showed without the rows | A reload shows the same view; the history sent to the model stays small |
 | Backends | The lookup loop, the engine and ACP agents (their tools pass through the same call) | One place keeps datasets, so every backend gets views |
 
+## After the first real use (2026-12-11)
+
+A real model on the maintainer's instance answered "my Jira tickets" with a grouped list of 43 tickets and four counts, as
+designed. It showed four faults, fixed in a follow-up: dates without seconds (`2026-12-03T10:13-0800`) were read as text, so
+they showed raw instead of an age; keys did not link (the model wrote no link: Jira issues now get a `link` field built from
+their `self` address and key, and an id column with no link is linked to the record's page field); titles did not line up
+(fixed widths for id, badge and age); and **Group by** offered only what the model named (it now offers every enum column).
+
 ## Not in this slice
 
 - **Pin to Home**: a pinned view that runs its lookup again on a schedule. It needs a saved, re-runnable call with the

@@ -159,7 +159,8 @@ When a lookup returns records (Jira tickets, pull requests, AWS resources, costs
 **view** instead of a long list: a card with counts at the top, rows with priority badges, status chips, how long ago each
 changed, and links. A view is one of these:
 
-- **List**: rows grouped (switch the grouping with **Group by**), with old rows dimmed and **Hide older than ... days**.
+- **List**: rows grouped (**Group by** offers every status-like column, such as status, priority or type), with old rows
+  dimmed and **Hide older than ... days**. Ids, badges and ages sit in fixed columns so titles line up.
 - **Table**: press a column heading to sort by it.
 - **Chart**: bars of a number by a label, such as cost by service.
 - **Timeline**: rows in time order, such as the steps of an incident.
@@ -168,6 +169,8 @@ changed, and links. A view is one of these:
 Longer lists have a **Filter** box. Grouping, sorting and filtering happen in your browser and do not ask the model again.
 The buttons at the bottom of a view send their words as your next message, so they go through the same mode, autopilot and
 approvals as anything you type. Links open in a new tab and only go to `https` addresses; hover a link to see its host.
+A Jira issue links to its page on your site (`/browse/<key>`), and when the model names no link, the id links to the
+record's page if the data has one (`html_url`, `webUrl` and the like; an API address is not used).
 
 The server keeps what each lookup returned (500 rows at most) for the answer, and the model only says what to show. Rows
 and counts come from the data, never from the model's text. A view shows up to 200 rows; its header says when there are
