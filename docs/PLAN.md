@@ -279,6 +279,7 @@ do something else meanwhile.
 2. **Second user test with an administrator test user**, on an instance that can be reset: administrator-only pages,
    approval rules, policy packs and runbook runs were not covered. **Needs a decision**: which instance.
 2b. **MCP config file (note 063, built 2026-12-07):** servers as a Claude Code / VS Code style file, an editor on the MCP servers page, and the assistant (administrators) reads and writes it through `forgeline_api` with a test per server. Not built: a file the server loads at start, plain environment values.
+2c. **Answers as views (note 065, slice 1 built 2026-12-11):** tool results with records become datasets; the assistant answers with a checked list, table, stats, bar chart, timeline or detail view with grouping, filtering, links and action buttons. Not built: pin a view to Home (a re-runnable lookup, needs a decision), line charts, a board. Not yet tried with a real model on the UAT instance.
 3. **Console redesign (note 062, accepted 2026-12-06; slices 1 to 6 built in part; Undo, the access page and the other lists to do):** one navigation level, a Settings hub, list and detail pages, Chat as a
    full-page place with sessions whose canvas opens by itself, personal and team connections, an access and policy page, an
    activity stream. Slices 1 to 3 (shell and Settings hub, list and detail starting with MCP servers, Chat as a place) need no

@@ -153,6 +153,28 @@ refused with "this conversation is still working on your last message".
   conversation. The cut says where it stopped and the assistant calls again with an **offset** to read on. If it says a
   block "was cut off", ask it to read the rest.
 
+## Answers as views
+
+When a lookup returns records (Jira tickets, pull requests, AWS resources, costs, alarms), the assistant can answer with a
+**view** instead of a long list: a card with counts at the top, rows with priority badges, status chips, how long ago each
+changed, and links. A view is one of these:
+
+- **List**: rows grouped (switch the grouping with **Group by**), with old rows dimmed and **Hide older than ... days**.
+- **Table**: press a column heading to sort by it.
+- **Chart**: bars of a number by a label, such as cost by service.
+- **Timeline**: rows in time order, such as the steps of an incident.
+- **Detail**: one record's fields.
+
+Longer lists have a **Filter** box. Grouping, sorting and filtering happen in your browser and do not ask the model again.
+The buttons at the bottom of a view send their words as your next message, so they go through the same mode, autopilot and
+approvals as anything you type. Links open in a new tab and only go to `https` addresses; hover a link to see its host.
+
+The server keeps what each lookup returned (500 rows at most) for the answer, and the model only says what to show. Rows
+and counts come from the data, never from the model's text. A view shows up to 200 rows; its header says when there are
+more. Views are saved with the conversation and come back when you open it again. If the model writes a view the server
+cannot check, the answer says "This view could not be drawn" and its text stays. The design is in
+[note 065](../design/065-rich-answer-views.md).
+
 ## Change what already exists
 
 The assistant (and Claude Code or an ACP agent working through it) can update what you already have, not only create new

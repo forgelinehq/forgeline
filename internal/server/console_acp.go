@@ -447,7 +447,7 @@ func (s *Server) saveACPSession(ctx context.Context, conv, harness, sid string) 
 // engineBaseText is what the engine and every ACP agent are told about Forgeline, the person's notes and the page they are
 // on. One builder for both, so they cannot drift apart (note 059).
 func (s *Server) engineBaseText(ctx context.Context, pageContext string) string {
-	sys := engineSystem + howYouWork(ctx) + modeGuidance(ctx)
+	sys := engineSystem + howYouWork(ctx) + modeGuidance(ctx) + viewGuidance(ctx)
 	if mt := memTurnFrom(ctx); mt != nil && mt.block != "" {
 		sys += "\n\n<memory>\n" + memoryPreamble + strings.ReplaceAll(mt.block, "</memory>", "") + "</memory>"
 	}

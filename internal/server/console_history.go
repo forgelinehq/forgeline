@@ -25,10 +25,11 @@ const (
 )
 
 type chatMsg struct {
-	Role    string    `json:"role"` // user or assistant
-	Text    string    `json:"text"`
-	Time    time.Time `json:"time"`
-	Lookups []string  `json:"lookups,omitempty"`
+	Role    string      `json:"role"` // user or assistant
+	Text    string      `json:"text"`
+	Time    time.Time   `json:"time"`
+	Lookups []string    `json:"lookups,omitempty"`
+	Views   []shownView `json:"views,omitempty"` // the checked views of an answer, in the order of its view blocks (note 065)
 }
 
 // chatRef is something a conversation filed: a change proposal or an environment request.
@@ -123,7 +124,7 @@ func (s *Server) getConversation(ctx context.Context, userID, id string) (Conver
 
 // saveTurn appends a finished question and answer to the person's conversation, starting it if needed, and
 // applies the limits. A principal without a user id (the shared token) keeps no history.
-func (s *Server) saveTurn(ctx context.Context, p Principal, id, question, answer string, lookups []string, refs []chatRef) {
+func (s *Server) saveTurn(ctx context.Context, p Principal, id, question, answer string, lookups []string, refs []chatRef, views ...shownView) {
 	if p.UserID == "" || !conversationIDRE.MatchString(id) {
 		return
 	}
@@ -141,7 +142,7 @@ func (s *Server) saveTurn(ctx context.Context, p Principal, id, question, answer
 	a, _ := hideSecrets(answer)
 	c.Messages = append(c.Messages,
 		chatMsg{Role: "user", Text: truncate(q, maxAssistMessage), Time: now},
-		chatMsg{Role: "assistant", Text: truncate(a, maxStoredAnswer), Time: now, Lookups: lookups})
+		chatMsg{Role: "assistant", Text: truncate(a, maxStoredAnswer), Time: now, Lookups: lookups, Views: views})
 	if over := len(c.Messages) - maxChatMessages; over > 0 {
 		c.Messages = c.Messages[over:]
 	}

@@ -3,7 +3,7 @@
 // (design note 024); anything not listed here is ignored, so a newer server cannot break the panel.
 
 export function newRun() {
-  return { status: 'running', context: '', steps: [], approvals: [], text: '', proposals: [], environments: [], memories: [], actions: [], plan: [], questions: [], permissions: [], autopilot: null, autoActions: [], memFiles: [], files: [], conversation: '', error: '' };
+  return { status: 'running', context: '', steps: [], approvals: [], text: '', proposals: [], environments: [], memories: [], actions: [], plan: [], questions: [], permissions: [], autopilot: null, autoActions: [], memFiles: [], files: [], views: [], conversation: '', error: '' };
 }
 
 const step = (run, id) => run.steps.find(s => s.id === id);
@@ -17,6 +17,7 @@ export function applyEvent(run, ev) {
     case 'CUSTOM': {
       const v = ev.value || {};
       if (ev.name === 'forgeline.context') run.context = String(v.note || '');
+      else if (ev.name === 'forgeline.views' && Array.isArray(v.items)) run.views = v.items.filter(x => x && typeof x === 'object'); // design note 065
       else if (ev.name === 'forgeline.tool_status') { const s = step(run, v.toolCallId); if (s) s.status = v.ok === false ? 'failed' : 'done'; }
       else if (ev.name === 'forgeline.approval' && v.id && !run.approvals.some(a => a.id === v.id)) {
         // The question belongs to the call that is open, which is the last one that is still running.
