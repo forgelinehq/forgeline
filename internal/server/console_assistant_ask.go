@@ -180,7 +180,7 @@ func workGuidance(ctx context.Context) string {
 	}
 	var b strings.Builder
 	b.WriteString(workRules)
-	b.WriteString("\n\nHow to work: act like a careful colleague, not a menu. Find things out with lookups before you ask. When a lookup is cut off, fails or finds nothing, try another way (a narrower filter, another lookup) before you say you cannot, and say what you could not check.")
+	b.WriteString("\n\nHow to work: act like a careful colleague, not a menu. Find things out with lookups before you ask. When a lookup is cut off, fails or finds nothing, try another way (a narrower filter, another lookup) before you say you cannot, and say what you could not check. Answer what was asked, at the level asked: if the person names a service, an account or a breakdown (per service, by repo), give exactly that, not a different scope you found easier. Read what a lookup says before you repeat it; ask the summarising lookup for the one thing needed (a filter, a severity, a name) instead of fetching everything and being cut off. If you could only cover part of it, say which part and carry on with the rest in the same turn.")
 	if lookupObserver(ctx) != nil {
 		b.WriteString(" For anything that takes several steps, call " + updatePlanTool + " first and keep it current as you go; it costs nothing.")
 		b.WriteString(" When you prepare a card, say what it will do and stop there: the person's answer (confirmed or dismissed) arrives as their next message, so never ask them to tell you, and carry on with the rest of the plan when it does.")
