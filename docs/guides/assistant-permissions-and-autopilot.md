@@ -146,8 +146,9 @@ off) they still ask.
 | A memory file, when the conversation has read nothing you did not type | A rule that denies or asks |
 | | IAM, Organizations, accounts, SSM, STS, SSO admin and identity store |
 
-Autopilot is on for **one conversation** and never carries over to another, or past a restart. Leave the chat and come back
-(another chat, a reload) and it is still on there, until it ends, you stop it, or the server restarts. An administrator can turn it
+Autopilot is on for **one conversation** and never carries over to another. Leave the chat and come back (another chat, a
+reload, signing in again, the server restarting for an update) and it is still on there, until its limit runs out or you stop it.
+An administrator can turn it
 off for everyone under Settings → Assistant permissions.
 
 ## Security model

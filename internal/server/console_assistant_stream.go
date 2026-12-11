@@ -122,7 +122,7 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 	if job.autopilot != nil {
 		key := autopilotKeyFor(job.p, thread)
 		var started bool
-		ap, started = startAutopilot(key, *job.autopilot)
+		ap, started = s.startAutopilot(key, *job.autopilot)
 		ap.mu.Lock()
 		ap.notify = func(v map[string]any) { out.send("CUSTOM", map[string]any{"name": "forgeline.autopilot", "value": v}) }
 		ap.mu.Unlock()
@@ -132,14 +132,14 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 		ap.tell("on")
 		defer func() {
 			if why := ap.ended(); why != "" {
-				if endAutopilot(key) && why != "stopped" {
+				if s.endAutopilot(key) && why != "stopped" {
 					audit("assistant.autopilot.end", fmt.Sprintf("ended: %s, %d steps used", why, ap.used), true)
 				}
 				ap.tell("off")
 			}
 		}()
 	} else {
-		endAutopilot(autopilotKeyFor(job.p, thread)) // switched off: it does not carry on
+		s.endAutopilot(autopilotKeyFor(job.p, thread)) // switched off: it does not carry on
 	}
 	sentP, sentE, sentN, sentA, sentF, sentO := 0, 0, 0, 0, 0, 0
 	// flush sends what lookups and cards left in the sink since the last time: proposals, environments, cards, memory files and

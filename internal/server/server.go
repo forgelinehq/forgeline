@@ -306,6 +306,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	s.reloadOTel(ctx)
 	go s.otel.Run(ctx)
+	s.restoreAutopilots(ctx)
 	s.startWorkflows(ctx)
 	s.startAlarmIntake(ctx)
 	s.startMissions(ctx)

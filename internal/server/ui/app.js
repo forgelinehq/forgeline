@@ -73,6 +73,11 @@ let approvalsTimer = 0; // one poll of the approvals count, kept across sign-ins
 let approvalsOnNav = null; // the hashchange listener that refreshes it, so it is added once
 let chatsTimer = 0; // one poll of the recent chats, kept across sign-ins
 let chatsOnChange = null; // the listener for 'a chat changed', added once
+let checkNow = null; // asks the server something now: a session that ended while the tab was away shows the login page at once
+
+// The polls skip a tab nobody is looking at, so coming back to it (another tab, a laptop that slept) asks at once, instead
+// of showing a page from a session that has ended until the next poll.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && checkNow) checkNow(); });
 
 function setTheme(dark) {
   document.documentElement.classList.toggle('dark', dark);
@@ -199,6 +204,7 @@ function shell() {
   loadChats();
   clearInterval(chatsTimer);
   chatsTimer = setInterval(() => { if (!document.hidden) loadChats(); }, 20000);
+  checkNow = atLeast(session.role, 'developer') ? loadChats : loadApprovals; // a viewer has no chats to ask for
   if (chatsOnChange) removeEventListener(CHATS_EVENT, chatsOnChange); // once, however many times someone signs in
   chatsOnChange = loadChats;
   addEventListener(CHATS_EVENT, chatsOnChange);
@@ -287,6 +293,7 @@ async function boot() {
   disposeAssistant(); // the panel is outside the page: the login page must not sit under it
   clearInterval(chatsTimer);
   chatsTimer = 0;
+  checkNow = null;
   clearInterval(approvalsTimer);
   approvalsTimer = 0;
   if (approvalsOnNav) removeEventListener('hashchange', approvalsOnNav);
