@@ -204,6 +204,8 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 		}
 	})
 	ctx := context.WithValue(context.WithValue(base, lookupSinkKey{}, sink), assistObserverKey{}, obs)
+	book := &viewBook{} // tool results with records, for the views of this answer (note 065)
+	ctx = context.WithValue(ctx, viewBookKey{}, book)
 	// What is asked of the person waits on the turn, and their thinking time is not the assistant's.
 	turn := newTurn(base)
 	defer turn.end()
@@ -297,7 +299,11 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 	for _, id := range sink.environments {
 		refs = append(refs, chatRef{Kind: "environment", ID: id})
 	}
-	s.saveTurn(base, job.p, conv, job.message, reply, lookups, refs)
+	views := resolveViews(book, reply)
+	if len(views) > 0 {
+		out.send("CUSTOM", map[string]any{"name": "forgeline.views", "value": map[string]any{"items": views}})
+	}
+	s.saveTurn(base, job.p, conv, job.message, reply, lookups, refs, views...)
 	if !streaming { // nothing was streamed: the answer arrives whole
 		out.send("TEXT_MESSAGE_START", map[string]any{"messageId": msgID, "role": "assistant"})
 		out.send("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": msgID, "delta": reply})

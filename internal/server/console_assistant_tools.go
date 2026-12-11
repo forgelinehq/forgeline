@@ -510,8 +510,11 @@ func (s *Server) lookupLoop(ctx context.Context, p Principal, turns []chatTurn, 
 		// A closing tag inside the data must not be able to end the block early.
 		msg = strings.ReplaceAll(msg, "</lookup_result>", "</lookup_result_>")
 		note := ""
+		if lerr == nil {
+			note = viewBookFrom(ctx).keep(call.Tool, out) // a result with records becomes a dataset the answer can show (note 065)
+		}
 		if len(call.Skipped) > 0 {
-			note = "\nYour reply held " + strconv.Itoa(len(call.Skipped)+1) + " calls and only the first ran. These were NOT run: " + strings.Join(call.Skipped, ", ") + ". Send one call per reply; ask for them again, one at a time, if you still need them."
+			note += "\nYour reply held " + strconv.Itoa(len(call.Skipped)+1) + " calls and only the first ran. These were NOT run: " + strings.Join(call.Skipped, ", ") + ". Send one call per reply; ask for them again, one at a time, if you still need them."
 		}
 		turns = append(turns,
 			chatTurn{Role: "assistant", Content: reply},

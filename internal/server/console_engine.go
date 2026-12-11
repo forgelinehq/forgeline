@@ -176,7 +176,7 @@ func (s *Server) engineCall(run *engineRun, wire string, args json.RawMessage) (
 	if err != nil {
 		return "The tool failed: " + err.Error(), true
 	}
-	return truncate(out, maxLookupResult), false
+	return truncate(out, maxLookupResult) + viewBookFrom(run.ctx).keep(name, out), false
 }
 
 func (s *Server) auditLookup(ctx context.Context, p Principal, c lookupCall, ok bool) {

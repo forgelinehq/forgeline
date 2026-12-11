@@ -495,7 +495,7 @@ func (s *Server) askAssistant(ctx context.Context, role authn.Role, turns []chat
 		ctx = context.WithValue(ctx, nativeToolsKey{}, buildNativeSet(lines)) // sent as real tool definitions where the provider has them
 	}
 	if role != "" {
-		system += workGuidance(ctx) + modeGuidance(ctx)
+		system += workGuidance(ctx) + modeGuidance(ctx) + viewGuidance(ctx)
 		if scopeFrom(ctx) == nil && !s.loadSandbox(ctx).Enabled {
 			system += "\n\nYou do have a shell, but it is switched off: it is a sandbox container where you can install anything and run commands or code in any language. When someone asks for a shell, or a task needs one, say that an administrator can turn it on under Settings › AI › Assistant permissions, and do what you can without it meanwhile."
 		}

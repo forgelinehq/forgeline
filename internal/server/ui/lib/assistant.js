@@ -5,6 +5,7 @@ import { get, post, del, atLeast, streamPost, streamGet } from './api.js';
 import { currentPath, navigate } from './router.js';
 import { pageContext as contextOf } from './pagectx.js';
 import { renderReply } from './mdview.js';
+import { viewBlocks } from './viewcard.js';
 import { newRun, applyEvent, progressLabel, closeRun } from './runstate.js';
 import { dockWidth, wideDockWidth, floatRect, readPrefs } from './panelgeom.js';
 import { isChatPath, chatPath } from './chats.js';
@@ -483,7 +484,7 @@ function build(close, role, who) {
       label ? h('div', { class: 'flex items-center gap-2 text-sm muted', role: 'status' }, h('span', { class: 'size-2 animate-pulse-dot rounded-full bg-brand-500' }), label,
         h('button', { class: 'btn-ghost btn-sm ml-auto', type: 'button', id: 'assistant-stop', onclick: stop }, icon('stop', 'size-3'), 'Stop')) : null,
       run.status === 'stopped' ? h('p', { class: 'muted text-xs' }, 'Stopped. Nothing more was looked up.') : null,
-      run.text ? h('div', { class: 'text-sm leading-relaxed' }, renderReply(run.text, { codeBlock })) : null,
+      run.text ? h('div', { class: 'text-sm leading-relaxed' }, renderReply(run.text, { codeBlock: viewBlocks(run.views, codeBlock, { send: follow, cache: viewCache(cards) }) })) : null,
       run.error ? errorBox(run.error) : null,
       run.proposals.map(cardFor),
       actionsOf(run, cards),
@@ -492,6 +493,12 @@ function build(close, role, who) {
       run.environments.length ? h('div', { class: amber, 'data-filed': 'environment' }, icon('server', 'mt-0.5 size-4 shrink-0'), h('div', {}, 'Environment requested. Nothing exists until an administrator approves: ',
         h('a', { href: '#/environments', class: 'font-semibold underline', onclick: close }, 'see Environments'))) : null,
       run.status === 'finished' && run.context ? h('div', { class: 'muted text-[11px]' }, 'Based on: ' + run.context) : null);
+  }
+
+  /** Each view is drawn once, so grouping and the filter survive the panel redrawing as the answer arrives. */
+  function viewCache(cards) {
+    if (!cards.has('views')) cards.set('views', new Map());
+    return cards.get('views');
   }
 
   function empty() {
@@ -552,7 +559,7 @@ function build(close, role, who) {
       if (join) {
         await streamGet('/v1/assistant/runs/' + encodeURIComponent(join.conversation) + '/stream', onEvent, ctl.signal);
       } else {
-        const body = { message: q, history, conversationId: conversation, context: { kind: c.kind, id: c.id, path: c.path, label: c.where } };
+        const body = { message: q, history: history.map(t => ({ role: t.role, content: t.content })), conversationId: conversation, context: { kind: c.kind, id: c.id, path: c.path, label: c.where } };
         Object.assign(body, modeFields(workMode, apOn, limitsBody()));
         await streamPost('/v1/assistant/runs', body, onEvent, ctl.signal);
       }
@@ -564,7 +571,7 @@ function build(close, role, who) {
     closeRun(run);
     draw();
     if (run.conversation) { conversation = run.conversation; saveConversation(who, conversation); chatsChanged(); }
-    if (run.status === 'finished') history.push({ role: 'user', content: q }, { role: 'assistant', content: run.text });
+    if (run.status === 'finished') history.push({ role: 'user', content: q }, { role: 'assistant', content: run.text, views: run.views });
     busy = false; sendBtn.disabled = false; input.focus();
     const choices = carryOutChoices(sentMode, run.status);
     if (choices.length) {
@@ -596,7 +603,7 @@ function build(close, role, who) {
     list.replaceChildren();
     for (let i = 0; i < history.length; i++) {
       const t = history[i];
-      list.append(t.role === 'user' ? userBubble(t.content) : h('div', { 'data-turn': 'assistant' }, renderReply(t.content, { codeBlock })));
+      list.append(t.role === 'user' ? userBubble(t.content) : h('div', { 'data-turn': 'assistant' }, renderReply(t.content, { codeBlock: viewBlocks(t.views, codeBlock, { send: follow }) })));
     }
     list.scrollTop = list.scrollHeight;
   }
@@ -609,7 +616,7 @@ function build(close, role, who) {
     try { c = await get('/v1/assistant/conversations/' + encodeURIComponent(id)); } catch (e) { if (!quiet) toast(e.message, 'error'); return false; }
     canvasShut = false; drawCanvas(null);
     history.length = 0;
-    for (const m of c.messages) history.push({ role: m.role, content: m.text });
+    for (const m of c.messages) history.push({ role: m.role, content: m.text, views: m.views || [] });
     conversation = c.id; saveConversation(who, c.id); apOn = false; apLeft = null; workMode = modeOf(storedModes(), who, c.id); drawAutopilot();
     // Autopilot is still on if it was left on (and has not run out): the server says.
     get('/v1/assistant/autopilot?conversation=' + encodeURIComponent(c.id)).then(r => {
