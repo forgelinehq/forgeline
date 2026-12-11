@@ -222,6 +222,7 @@ On 2026-11-27 (main at `487f373`) a developer test user asked a real model (Clau
 | "The assistant took too long" with the `copilot` backend, though `copilot` works in your terminal | On a company network the server starts `copilot` with a small environment, so it lacks your shell's proxy or company certificate and cannot reach GitHub. Put `HTTPS_PROXY`, or `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE`, in the service's environment (a systemd drop-in with `Environment=`) and restart it. |
 | A card refuses to start a workflow | The workflow was changed or turned off after the card was prepared. |
 | A card does nothing after 30 minutes | A card cannot be confirmed after 30 minutes; ask again. |
+| "copilot failed: ..." | The `copilot` program ended badly. A one-off failure (it ends with no output, as happens now and then in a long chat) is tried once more by itself; only a second failure is shown, ending "(tried twice)". The message says how it ended (an exit code, `signal: killed`) and, past 200 KB, that the conversation is long: start a new chat, or ask for a summary first. Quota, sign-in and model errors are not retried. "Too long for the installed copilot program" means an old copilot CLI that takes the prompt as one argument (128 KB at most on Linux): update it on the server. Every failed run is in the server log (`assistant run failed`). |
 | It stops partway through a long task | A question may use up to 40 lookups and 5 minutes; say "continue". |
 
 ## Related

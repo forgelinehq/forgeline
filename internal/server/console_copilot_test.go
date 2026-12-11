@@ -174,3 +174,97 @@ func TestCopilotTimeoutExplainsItself(t *testing.T) {
 		}
 	}
 }
+
+// A copilot that ends with no output at all still says how it ended, never an empty "copilot failed:".
+func TestCopilotFailureAlwaysSaysWhy(t *testing.T) {
+	old := copilotRetryWait
+	copilotRetryWait = 10 * time.Millisecond
+	t.Cleanup(func() { copilotRetryWait = old })
+	cases := []struct{ name, body, want string }{
+		{"silent exit", "exit 3", "exit status 3, with no output"},
+		{"killed", "kill -9 $$", "signal: killed"},
+		{"error event without a message", `echo '{"type":"session.error","data":{}}'; exit 1`, "session.error (exit status 1)"},
+		{"stderr", "echo 'rate limited' >&2; exit 1", "rate limited (exit status 1)"},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		script := "#!/bin/sh\nif [ \"$1\" = \"--help\" ]; then echo '--prompt piped stdin'; exit 0; fi\ncat >/dev/null\n" + c.body + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "copilot"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+		resetCopilotHelp()
+		_, _, err := askCopilot(context.Background(), "", "sys", []chatTurn{{Role: "user", Content: "hi"}})
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: error %v, want it to contain %q", c.name, err, c.want)
+		}
+	}
+}
+
+// An old CLI takes the prompt as one argument; past Linux's limit for one argument it would not even start, so the
+// conversation's length is named instead.
+func TestCopilotLongPromptOnAnOldCLI(t *testing.T) {
+	record := fakeCopilot(t, "--prompt", 0)
+	resetCopilotHelp()
+	long := strings.Repeat("a long line of earlier conversation\n", 5000)
+	_, _, err := askCopilot(context.Background(), "", "sys", []chatTurn{{Role: "user", Content: long}})
+	if err == nil || !strings.Contains(err.Error(), "too long for the installed copilot program") {
+		t.Fatalf("error %v", err)
+	}
+	if b, _ := os.ReadFile(record); strings.Contains(string(b), "--output-format") {
+		t.Error("the program was started with a prompt it cannot take")
+	}
+}
+
+// When --help cannot be read the prompt goes on stdin, and the failure is not remembered.
+func TestCopilotHelpFailureUsesStdin(t *testing.T) {
+	dir := t.TempDir()
+	rec := filepath.Join(dir, "args")
+	script := "#!/bin/sh\nif [ \"$1\" = \"--help\" ]; then exit 1; fi\necho \"$@\" > " + rec + "\ncat >/dev/null\necho '{\"type\":\"assistant.message\",\"data\":{\"content\":\"ok\"}}'\n"
+	if err := os.WriteFile(filepath.Join(dir, "copilot"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	resetCopilotHelp()
+	reply, _, err := askCopilot(context.Background(), "", "sys", []chatTurn{{Role: "user", Content: "hi"}})
+	if err != nil || reply != "ok" {
+		t.Fatalf("reply %q err %v", reply, err)
+	}
+	if b, _ := os.ReadFile(rec); strings.Contains(string(b), "--prompt") {
+		t.Errorf("the prompt went as an argument: %s", b)
+	}
+	if copilotHelpText != "" {
+		t.Error("a failed --help is not kept")
+	}
+}
+
+func resetCopilotHelp() {
+	copilotHelpMu.Lock()
+	copilotHelpText, copilotHelpPath = "", ""
+	copilotHelpMu.Unlock()
+}
+
+// A failure in the middle of a chat is tried once more; one that would repeat (out of quota) is not.
+func TestCopilotRetriesAOneOffFailure(t *testing.T) {
+	old := copilotRetryWait
+	copilotRetryWait = 10 * time.Millisecond
+	t.Cleanup(func() { copilotRetryWait = old })
+	run := func(first string) (string, error, int) {
+		dir := t.TempDir()
+		count := filepath.Join(dir, "count")
+		script := "#!/bin/sh\nif [ \"$1\" = \"--help\" ]; then echo '--prompt piped stdin'; exit 0; fi\ncat >/dev/null\necho x >> " + count + "\n" +
+			"if [ $(wc -l < " + count + ") -eq 1 ]; then " + first + "; fi\necho '{\"type\":\"assistant.message\",\"data\":{\"content\":\"second time\"}}'\n"
+		os.WriteFile(filepath.Join(dir, "copilot"), []byte(script), 0o755)
+		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+		resetCopilotHelp()
+		reply, _, err := askCopilot(context.Background(), "", "sys", []chatTurn{{Role: "user", Content: "hi"}})
+		b, _ := os.ReadFile(count)
+		return reply, err, strings.Count(string(b), "x")
+	}
+	if reply, err, n := run("exit 1"); err != nil || reply != "second time" || n != 2 {
+		t.Errorf("a silent failure: reply %q err %v, %d runs", reply, err, n)
+	}
+	if _, err, n := run("echo 'monthly quota exceeded' >&2; exit 1"); err == nil || n != 1 {
+		t.Errorf("out of quota is not tried again: err %v, %d runs", err, n)
+	}
+}
