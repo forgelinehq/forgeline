@@ -35,7 +35,11 @@ func TestAutopilotAnswersTheAssistantsQuestionsAndAChatRemembersIt(t *testing.T)
 	m.llm.mu.Unlock()
 	body := map[string]any{"message": "switch them off", "conversationId": apConv}
 	st := &streamed{done: make(chan struct{})}
-	go func() { defer close(st.done); resp, b := m.dev.do("POST", "/v1/assistant/runs", body); st.code, st.body = resp.StatusCode, b }()
+	go func() {
+		defer close(st.done)
+		resp, b := m.dev.do("POST", "/v1/assistant/runs", body)
+		st.code, st.body = resp.StatusCode, b
+	}()
 	here := ""
 	for i := 0; here == "" && i < 500; i++ {
 		time.Sleep(10 * time.Millisecond)

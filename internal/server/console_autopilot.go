@@ -2,17 +2,24 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/forgelinehq/forgeline/internal/docstore"
 )
 
 // Autopilot (design note 052, slice 4). A person switches it on for one conversation and gives it an envelope: how long
 // and how many steps. Inside the envelope the assistant keeps working without stopping to ask, and a change that only
 // asked because nothing said otherwise runs without a card. It never widens what is allowed: a protected account, a deny
 // or an "ask" rule, the services that always ask, a secret handed to the sandbox, and agents all stay as they were.
-// It lives in memory only, so a restart ends it, and it belongs to one conversation.
+// It belongs to one conversation, and is kept in the store as well as in memory, so a server restart (an update, a reboot)
+// does not end it: the person switched it on and only they, or the limit they set, switch it off.
 
 // There is no default limit: autopilot runs until the person stops it. A person may set a number of minutes or steps, and
 // then it ends when either is used up. The caps only guard against a typo.
@@ -37,6 +44,24 @@ type autopilot struct {
 	used    int
 	stopped bool
 	notify  func(v map[string]any) // tells the person's screen; nil when nobody is watching
+	keep    func(autopilotDoc)     // saves the state, so a restart carries on with it; nil in tests that use no server
+}
+
+// kindAutopilot holds one document per conversation whose autopilot is on.
+const kindAutopilot = "autopilot"
+
+// autopilotDoc is what is kept of a running autopilot.
+type autopilotDoc struct {
+	Key   string    `json:"key"`
+	Until time.Time `json:"until,omitzero"`
+	Steps int       `json:"steps,omitempty"`
+	Used  int       `json:"used,omitempty"`
+}
+
+// autopilotDocID names a conversation's document; the key holds names, so it is hashed into a plain id.
+func autopilotDocID(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:16])
 }
 
 var (
@@ -76,8 +101,17 @@ func (a *autopilot) ended() string {
 func (a *autopilot) spend() {
 	a.mu.Lock()
 	a.used++
+	keep, d := a.keep, a.doc()
 	a.mu.Unlock()
+	if keep != nil {
+		keep(d)
+	}
 	a.tell("on")
+}
+
+// doc is the state to keep; the caller holds a.mu.
+func (a *autopilot) doc() autopilotDoc {
+	return autopilotDoc{Key: a.key, Until: a.until, Steps: a.steps, Used: a.used}
 }
 
 func (a *autopilot) tell(state string) { a.send(state, "", "") }
@@ -133,6 +167,71 @@ func endAutopilot(key string) bool {
 	a.stop()
 	delete(autopilots, key)
 	return true
+}
+
+// startAutopilot starts the conversation's autopilot, or returns the running one, and keeps it in the store.
+func (s *Server) startAutopilot(key string, req autopilotRequest) (*autopilot, bool) {
+	a, started := startAutopilot(key, req)
+	if started {
+		s.keepAutopilot(a)
+	}
+	return a, started
+}
+
+// endAutopilot ends the conversation's autopilot and removes what was kept of it.
+func (s *Server) endAutopilot(key string) bool {
+	if !endAutopilot(key) {
+		return false
+	}
+	if err := s.docs.Delete(context.Background(), kindAutopilot, autopilotDocID(key)); err != nil && !errors.Is(err, docstore.ErrNotFound) {
+		s.log.Warn("forgetting an autopilot", "err", err)
+	}
+	return true
+}
+
+// autopilotKeeper saves an autopilot's state in the store.
+func (s *Server) autopilotKeeper() func(autopilotDoc) {
+	return func(d autopilotDoc) {
+		if err := s.docs.Put(context.Background(), kindAutopilot, autopilotDocID(d.Key), d); err != nil {
+			s.log.Warn("keeping an autopilot", "err", err)
+		}
+	}
+}
+
+// keepAutopilot saves a now and after every step.
+func (s *Server) keepAutopilot(a *autopilot) {
+	keep := s.autopilotKeeper()
+	a.mu.Lock()
+	a.keep = keep
+	d := a.doc()
+	a.mu.Unlock()
+	keep(d)
+}
+
+// restoreAutopilots brings back, after a restart, the autopilots that were on, and removes the ones that ran out meanwhile.
+func (s *Server) restoreAutopilots(ctx context.Context) {
+	docs, err := s.docs.List(ctx, kindAutopilot, docstore.ListOptions{})
+	if err != nil {
+		s.log.Warn("restoring autopilots", "err", err)
+		return
+	}
+	for _, d := range docs {
+		var k autopilotDoc
+		if json.Unmarshal(d.Body, &k) != nil || k.Key == "" {
+			continue
+		}
+		a := &autopilot{key: k.Key, until: k.Until, steps: k.Steps, used: k.Used}
+		if !a.active() {
+			_ = s.docs.Delete(ctx, kindAutopilot, d.ID)
+			continue
+		}
+		a.keep = s.autopilotKeeper()
+		autopilotMu.Lock()
+		if cur := autopilots[k.Key]; cur == nil || !cur.active() {
+			autopilots[k.Key] = a
+		}
+		autopilotMu.Unlock()
+	}
 }
 
 func untilMs(t time.Time) int64 {
@@ -210,7 +309,7 @@ func (s *Server) handleStartAutopilot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	a, started := startAutopilot(autopilotKeyFor(p, q.Conversation), autopilotRequest{Minutes: q.Minutes, Steps: q.Steps})
+	a, started := s.startAutopilot(autopilotKeyFor(p, q.Conversation), autopilotRequest{Minutes: q.Minutes, Steps: q.Steps})
 	if started {
 		s.auditReq(r, "assistant.autopilot.start", "assistant", fmt.Sprintf("%s, switched on in a running conversation", describeLimits(a)), true)
 	}
@@ -277,7 +376,7 @@ func (s *Server) handleStopAutopilot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	if endAutopilot(autopilotKeyFor(p, q.Conversation)) {
+	if s.endAutopilot(autopilotKeyFor(p, q.Conversation)) {
 		s.auditReq(r, "assistant.autopilot.stop", "assistant", "stopped by the person", true)
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"stopped": true})

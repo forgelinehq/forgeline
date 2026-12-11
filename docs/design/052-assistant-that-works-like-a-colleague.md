@@ -311,7 +311,7 @@ project), stored in the document store:
 
 - A switch in the chat panel, **per conversation**. On, each message carries `autopilot` and the server holds an
   envelope in memory (changed 2026-11-22: no default limit; minutes and steps are optional, see note 053), shown as "Autopilot on, 12 of 100 steps,
-  28 min left". It is not stored, so a restart ends it; a new or another conversation starts with it off; a message sent
+  28 min left". It is stored with the conversation (changed 2026-12-11: a restart for an update used to end it, and people found it off when they came back); a new or another conversation starts with it off; a message sent
   with the switch off ends it for good. **Stop** ends it at once (a run in flight stops at its next step).
 - Inside the envelope the loop's budget is the person's, not 40 steps and 5 minutes, and the model is told to carry on
   without asking unless it is blocked on something only the person knows, to say what it chose, and to install or write
