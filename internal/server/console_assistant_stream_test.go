@@ -281,3 +281,40 @@ func TestAssistantRunAnnouncesAnEnvironmentRequest(t *testing.T) {
 		t.Errorf("the stream changed the environment: %+v", e)
 	}
 }
+
+// A run that ends early (the model failed, or the person stopped it) keeps its turn, marked as cut short, so that
+// "continue" has something to continue; before, the question vanished and the assistant said there was nothing earlier.
+func TestAnInterruptedRunKeepsItsTurn(t *testing.T) {
+	llm := newScriptedLLM(t, "x")
+	h, _, dev, _ := assistantHarness(t, llm, "x")
+	llm.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "overloaded", 500) })
+	_, body := dev.do("POST", "/v1/assistant/runs", map[string]any{"message": "count my queues in every account"})
+	var thread string
+	for _, f := range frames(t, body) {
+		if f["type"] == "RUN_STARTED" {
+			thread, _ = f["threadId"].(string)
+		}
+	}
+	if thread == "" {
+		t.Fatal("no conversation id in RUN_STARTED")
+	}
+	_, got := dev.do("GET", "/v1/assistant/conversations/"+thread, nil)
+	var c Conversation
+	if err := json.Unmarshal(got, &c); err != nil || len(c.Messages) != 2 {
+		t.Fatalf("the interrupted turn was not kept: %v %s", err, got)
+	}
+	if c.Messages[0].Text != "count my queues in every account" || !strings.Contains(c.Messages[1].Text, interruptedMark+": it failed:") {
+		t.Errorf("saved turn: %+v", c.Messages)
+	}
+	// The next message is given what was cut short.
+	who := Principal{UserID: c.Owner, Name: "dev"}
+	ctx := context.Background()
+	if note := h.srv.interruptedTurn(ctx, who, thread); !strings.Contains(note, "count my queues in every account") || !strings.Contains(note, "carry on") {
+		t.Errorf("the next message does not carry the cut-short turn: %q", note)
+	}
+	// A turn that finished is not repeated.
+	h.srv.saveTurn(ctx, who, thread, "thanks", "you are welcome", nil, nil)
+	if note := h.srv.interruptedTurn(ctx, who, thread); note != "" {
+		t.Errorf("a finished turn was given again: %q", note)
+	}
+}

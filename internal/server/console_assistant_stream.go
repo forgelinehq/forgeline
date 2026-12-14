@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -284,8 +285,20 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 		if streaming {
 			out.send("TEXT_MESSAGE_END", map[string]any{"messageId": msgID}) // close what was already shown
 		}
-		s.log.Warn("assistant run failed", "user", job.p.Name, "conversation", conv, "err", err) // so the reason can be found later
-		out.send("RUN_ERROR", map[string]any{"message": err.Error()})
+		stopped := errors.Is(err, errRunStopped) || ctx.Err() != nil
+		why := "it failed: " + err.Error()
+		if stopped {
+			why = "stopped by you"
+		}
+		s.log.Warn("assistant run ended early", "user", job.p.Name, "conversation", conv, "stopped", stopped, "err", err) // so the reason can be found later
+		// The turn is kept, with what had been written, so the person can say "continue" and nothing is lost.
+		partial := strings.TrimSpace(streamed.String())
+		s.saveTurn(base, job.p, conv, job.message, strings.TrimSpace(partial+"\n\n"+interruptedMark+": "+why+".)"), lookups, nil)
+		msg := err.Error()
+		if stopped {
+			msg = "Stopped."
+		}
+		out.send("RUN_ERROR", map[string]any{"message": msg})
 		return
 	}
 	if streaming {
