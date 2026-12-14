@@ -135,10 +135,10 @@ func TestAssistantLookupRulesAreStrict(t *testing.T) {
 	}
 
 	// A block inside prose is not a lookup: nothing runs. The model is asked once to resend (see the nudge), and
-	// if it still mixes them, the reply is the answer.
+	// if it still mixes them, the person is told in words (the block is never shown as the answer).
 	prose := "Here is how: " + lookupReply("get_run", map[string]string{"id": runID})
-	if r := ask(dev, prose, prose); len(r.Lookups) != 0 || r.Reply != prose || llm.count() != 2 {
-		t.Errorf("prose with a block ran a lookup: %+v, calls %d", r, llm.count())
+	if r := ask(dev, prose, prose, prose, prose); len(r.Lookups) != 0 || strings.Contains(r.Reply, "forgeline-lookup") || !strings.Contains(r.Reply, "cannot run") {
+		t.Errorf("prose with a block ran a lookup, or showed the block: %+v, calls %d", r, llm.count())
 	}
 	// A model that drops a fence still gets its lookup run; one that adds words does not.
 	bare := `{"tool":"list_pipelines","args":{}}`
@@ -147,15 +147,19 @@ func TestAssistantLookupRulesAreStrict(t *testing.T) {
 			t.Errorf("%q did not run a lookup", in)
 		}
 	}
-	for _, in := range []string{"Sure: " + bare, bare + " thanks", bare + bare} {
+	for _, in := range []string{"Sure: " + bare, bare + " thanks"} {
 		if r := ask(dev, in); len(r.Lookups) != 0 {
 			t.Errorf("%q ran a lookup", in)
 		}
 	}
-	// Two blocks in one reply are not a lookup either.
+	// The same call twice, bare and in a block, is one call (a model does this); it runs once.
+	if r := ask(dev, bare+"\n```json\n"+bare+"\n```", "done"); len(r.Lookups) != 1 {
+		t.Errorf("a call written twice ran %d lookups", len(r.Lookups))
+	}
+	// Two different blocks in one reply: the first runs, and the model is told the other did not.
 	two := lookupReply("get_run", map[string]string{"id": runID}) + "\n" + lookupReply("aws_summary", nil)
-	if r := ask(dev, two, two); len(r.Lookups) != 0 || llm.count() != 2 {
-		t.Errorf("two blocks ran: %+v", r)
+	if r := ask(dev, two, "done"); len(r.Lookups) != 1 || !strings.Contains(llm.lastUser(1), "NOT run") {
+		t.Errorf("two blocks: %+v; the model was told: %s", r, llm.lastUser(1))
 	}
 
 	// Unknown tools and tools above the asker's role are refused and the model is told so.
@@ -287,5 +291,29 @@ func TestSeveralCallsInOneReplyRunTheFirstAndSayTheRestDidNot(t *testing.T) {
 	}
 	if strings.Contains(strings.SplitN(last, "</lookup_result>", 2)[0], "NOT run") {
 		t.Error("the note is inside the data block")
+	}
+}
+
+// A call written among other words is not run, but the person is never shown it as the answer: the model is asked to send
+// it alone, and if it cannot, they are told so in words. (A real chat showed {"tool":"aws_accounts","args":{}} as the reply.)
+func TestARawCallIsNeverTheAnswer(t *testing.T) {
+	llm := newScriptedLLM(t, "x")
+	_, _, dev, _ := assistantHarness(t, llm, "boom")
+	ask := func(replies ...string) ChatReply {
+		llm.mu.Lock()
+		llm.replies, llm.reqs = replies, nil
+		llm.mu.Unlock()
+		var r ChatReply
+		json.Unmarshal(dev.expect(200, "POST", "/v1/assistant/chat", map[string]any{"message": "go"}), &r)
+		return r
+	}
+	mixed := "I will look that up first.\n{\"tool\":\"list_pipelines\",\"args\":{}}\n```json\n{\"tool\":\"list_pipelines\",\"args\":{}}\n```"
+	// Asked to resend it alone, the model does, and the lookup runs.
+	if r := ask(mixed, `{"tool":"list_pipelines","args":{}}`, "done"); len(r.Lookups) != 1 || r.Reply != "done" {
+		t.Errorf("a resent call did not run: %+v", r)
+	}
+	// A model that keeps mixing: the person is told in words, not shown the call.
+	if r := ask(mixed, mixed, mixed, mixed, mixed); strings.Contains(r.Reply, `"tool"`) || !strings.Contains(r.Reply, "cannot run") {
+		t.Errorf("the person was shown the raw call: %q", r.Reply)
 	}
 }
