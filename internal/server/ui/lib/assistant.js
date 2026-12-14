@@ -3,6 +3,7 @@
 import { h, append, icon, mount, errorBox, notice, copyButton, toast, pill, relTime, bytes } from './dom.js';
 import { get, post, del, atLeast, streamPost, streamGet } from './api.js';
 import { currentPath, navigate } from './router.js';
+import { pickResume, pageIsStillIn } from './chatsession.js';
 import { pageContext as contextOf } from './pagectx.js';
 import { renderReply } from './mdview.js';
 import { viewBlocks } from './viewcard.js';
@@ -43,7 +44,12 @@ const PREF_KEY = 'forgeline-assistant';
 const CONV_KEY = 'forgeline-assistant-conversation';
 // The conversation this person was in, so a reload brings it back (the run itself carries on in the server).
 const savedConversation = (who) => { try { const o = JSON.parse(localStorage.getItem(CONV_KEY) || '{}'); return o.who === who ? String(o.id || '') : ''; } catch { return ''; } };
-const saveConversation = (who, id) => { try { if (id) localStorage.setItem(CONV_KEY, JSON.stringify({ who, id })); else localStorage.removeItem(CONV_KEY); } catch { /* storage may be blocked */ } };
+// Each tab also keeps its own, so a second tab does not take over the first one's conversation.
+const ownConversation = (who) => { try { const o = JSON.parse(sessionStorage.getItem(CONV_KEY) || '{}'); return o.who === who ? String(o.id || '') : ''; } catch { return ''; } };
+const saveConversation = (who, id) => {
+  try { if (id) sessionStorage.setItem(CONV_KEY, JSON.stringify({ who, id })); else sessionStorage.removeItem(CONV_KEY); } catch { /* storage may be blocked */ }
+  try { if (id) localStorage.setItem(CONV_KEY, JSON.stringify({ who, id })); else localStorage.removeItem(CONV_KEY); } catch { /* storage may be blocked */ }
+};
 const MODE_KEY = 'forgeline-chat-modes';
 const storedModes = () => { try { return localStorage.getItem(MODE_KEY) || ''; } catch { return ''; } };
 const storeModes = (raw) => { try { localStorage.setItem(MODE_KEY, raw); } catch { /* storage may be blocked */ } };
@@ -529,6 +535,7 @@ function build(close, role, who) {
     if (!history.length) list.replaceChildren();
     list.querySelector('[data-carry-out]')?.remove();
     const sentMode = apOn ? 'autopilot' : workMode;
+    const askedIn = conversation; // the page may move to another chat while this one works
     busy = true; sendBtn.disabled = true; input.value = '';
     const run = newRun(), opened = new Set(), cards = new Map(), ctl = new AbortController();
     liveCtl = ctl;
@@ -552,7 +559,7 @@ function build(close, role, who) {
       const onEvent = (ev) => {
         applyEvent(run, ev);
         // The server names the conversation with its first event: the sidebar lists it and, on the Chat page, the address follows.
-        if (run.conversation && run.conversation !== conversation) {
+        if (run.conversation && run.conversation !== conversation && pageIsStillIn(conversation, askedIn)) {
           conversation = run.conversation; saveConversation(who, conversation); rememberMode(); chatsChanged();
           if (chatMode && isChatPath(currentPath()) && location.hash !== '#' + chatPath(conversation)) window.history.replaceState(null, '', '#' + chatPath(conversation));
         } if (run.autopilot) { apLeft = run.autopilot; if (run.autopilot.state === 'off') apOn = false; drawAutopilot(); } draw(); };
@@ -570,8 +577,10 @@ function build(close, role, who) {
     }
     closeRun(run);
     draw();
-    if (run.conversation) { conversation = run.conversation; saveConversation(who, conversation); chatsChanged(); }
-    if (run.status === 'finished') history.push({ role: 'user', content: q }, { role: 'assistant', content: run.text, views: run.views });
+    const here = pageIsStillIn(conversation, askedIn) || conversation === run.conversation; // not a chat switched to meanwhile
+    if (run.conversation && here) { conversation = run.conversation; saveConversation(who, conversation); chatsChanged(); }
+    if (!here) { /* it is saved on the server; opening that chat shows it */ }
+    else if (run.status === 'finished') history.push({ role: 'user', content: q }, { role: 'assistant', content: run.text, views: run.views });
     else if (run.status === 'stopped' || run.status === 'error') history.push({ role: 'user', content: q }, { role: 'assistant', content: ((run.text || '') + '\n\n(Interrupted: ' + (run.status === 'stopped' ? 'stopped by you' : 'it failed: ' + (run.error || 'no reason given')) + '.)').trim() }); // kept, so "continue" has something to continue
     busy = false; sendBtn.disabled = false; input.focus();
     const choices = carryOutChoices(sentMode, run.status);
@@ -631,13 +640,13 @@ function build(close, role, who) {
   async function resume() {
     let active = [];
     try { active = (await get('/v1/assistant/runs/active')).runs || []; } catch { /* nothing to join */ }
-    const saved = savedConversation(who);
-    const run = active.find(r => r.conversation === saved) || active[0];
-    if (run) {
+    const pick = pickResume({ own: ownConversation(who), last: savedConversation(who), active });
+    if (pick.join) {
+      const run = active.find(r => r.conversation === pick.join);
       if (!await openConversation(run.conversation, true)) { history.length = 0; list.replaceChildren(); conversation = run.conversation; }
       return ask(null, { conversation: run.conversation, question: run.question });
     }
-    if (saved && await openConversation(saved, true)) return;
+    if (pick.open && await openConversation(pick.open, true)) return;
     empty();
   }
 

@@ -286,7 +286,44 @@ const maxCallNudges = 3
 
 // looksLikeCall says a reply carries a tool call in a format that is not run, so the person is never shown it raw.
 func looksLikeCall(reply string) bool {
-	return strings.Contains(reply, "<invoke name=") || strings.Contains(reply, "<function_calls>") || strings.Contains(reply, `<parameter name="`)
+	return strings.Contains(reply, "<invoke name=") || strings.Contains(reply, "<function_calls>") || strings.Contains(reply, `<parameter name="`) ||
+		embeddedCallRE.MatchString(reply)
+}
+
+// embeddedCallRE is a lookup call in the lookup block's own shape, {"tool": "name", "args": ...}, wherever it stands in a reply.
+var embeddedCallRE = regexp.MustCompile(`\{\s*(?:"tool"\s*:\s*"[A-Za-z0-9_.:-]+"\s*,\s*"args"\s*:|"args"\s*:)`)
+
+// parseCallsOnly reads a reply that is nothing but calls in the lookup block's shape, however many and in whatever fences:
+// a model that writes its call bare and then again in a block, or one after another. Only the first runs (calls go one at
+// a time); a different call after it is named in Skipped so the model is told it did not run. Any other word in the reply
+// makes it an answer, and it is not read here.
+func parseCallsOnly(reply string) (lookupCall, bool) {
+	rest := reply
+	var calls []lookupCall
+	for {
+		loc := embeddedCallRE.FindStringIndex(rest)
+		if loc == nil {
+			break
+		}
+		dec := json.NewDecoder(strings.NewReader(rest[loc[0]:]))
+		var c lookupCall
+		if err := dec.Decode(&c); err != nil || c.Tool == "" {
+			return lookupCall{}, false
+		}
+		calls = append(calls, c)
+		rest = rest[:loc[0]] + " " + rest[loc[0]+int(dec.InputOffset()):]
+	}
+	left := strings.NewReplacer(lookupFence, "", "```json", "", "```", "").Replace(rest)
+	if len(calls) == 0 || strings.TrimSpace(left) != "" {
+		return lookupCall{}, false
+	}
+	first := calls[0]
+	for _, c := range calls[1:] {
+		if c.Tool != first.Tool || string(c.Args) != string(first.Args) {
+			first.Skipped = append(first.Skipped, c.Tool+" "+string(c.Args))
+		}
+	}
+	return first, true
 }
 
 // runLookup runs one lookup as the given person. The result is text to be shown to the model as
@@ -418,6 +455,9 @@ func (s *Server) lookupLoop(ctx context.Context, p Principal, turns []chatTurn, 
 			return "", used, err
 		}
 		call, isLookup := parseLookup(reply)
+		if !isLookup {
+			call, isLookup = parseCallsOnly(reply)
+		}
 		if !isLookup && ((looksLikeCall(reply) && nudges < maxCallNudges) || (strings.Contains(reply, lookupFence) && nudges < 1)) {
 			// Real models sometimes write a sentence before the block. The call inside is not run (prose around a block is
 			// an answer), but the person should not be shown a raw block, so the model is asked once to send it alone.
@@ -450,7 +490,7 @@ func (s *Server) lookupLoop(ctx context.Context, p Principal, turns []chatTurn, 
 			if err != nil {
 				return "", used, err
 			}
-			if _, again := parseLookup(reply); again {
+			if _, again := parseLookup(reply); again || looksLikeCall(reply) {
 				return "I could not finish: the question needed more lookups than are allowed. Try a narrower question.", used, nil
 			}
 			return reply, used, nil
