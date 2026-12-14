@@ -124,6 +124,23 @@ func (s *Server) getConversation(ctx context.Context, userID, id string) (Conver
 
 // saveTurn appends a finished question and answer to the person's conversation, starting it if needed, and
 // applies the limits. A principal without a user id (the shared token) keeps no history.
+// interruptedMark begins the saved answer of a turn that was stopped or failed, so the next message can pick it up.
+const interruptedMark = "(Interrupted"
+
+// interruptedTurn is the last turn of the conversation when it was cut short, as context for the next message: what was
+// asked and how far the answer got. Empty when the last turn finished.
+func (s *Server) interruptedTurn(ctx context.Context, p Principal, conv string) string {
+	c, ok := s.getConversation(ctx, p.UserID, conv)
+	if !ok || len(c.Messages) < 2 {
+		return ""
+	}
+	a, q := c.Messages[len(c.Messages)-1], c.Messages[len(c.Messages)-2]
+	if a.Role != "assistant" || q.Role != "user" || !strings.Contains(a.Text, interruptedMark) {
+		return ""
+	}
+	return "[Your last answer was cut short. The person had asked: " + truncate(q.Text, 1500) + "\nYou had got as far as: " + truncate(a.Text, 3000) + "\nIf they say continue, carry on with that task; do not start again or ask what to continue.]\n\n"
+}
+
 func (s *Server) saveTurn(ctx context.Context, p Principal, id, question, answer string, lookups []string, refs []chatRef, views ...shownView) {
 	if p.UserID == "" || !conversationIDRE.MatchString(id) {
 		return

@@ -21,7 +21,7 @@ import (
 // the console already holds. It is not an MCP client: the server parses one command, checks it
 // against the rules below and runs it without a shell.
 const (
-	maxAWSCommand = 600
+	maxAWSCommand = 3000 // a page token of ECR or Inspector findings alone is over a thousand characters
 	awsCallTime   = 30 * time.Second
 )
 

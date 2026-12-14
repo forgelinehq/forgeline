@@ -310,6 +310,9 @@ func (s *Server) askEngine(ctx context.Context, p Principal, conv, message, page
 	return reply, err
 }
 
+// errRunStopped is a run the person ended: its turn is kept, marked as cut short, so "continue" has something to continue.
+var errRunStopped = errors.New("stopped")
+
 var errSessionGone = errors.New("the program has no session for this conversation")
 
 // enginePlace says where the program runs, because its sessions live there and nowhere else.
@@ -414,6 +417,10 @@ func (s *Server) askEngineOnce(ctx context.Context, p Principal, conv, message, 
 	} else if prior := s.priorTranscript(ctx, p, conv); prior != "" {
 		message = prior + message
 	}
+	if resumed {
+		// The program's own record may stop short of a turn that was cut off, so the saved one is given again.
+		message = s.interruptedTurn(ctx, p, conv) + message
+	}
 	if st := s.loadAssistant(ctx); st.Model != "" {
 		args = append(args, "--model", st.Model)
 	}
@@ -493,8 +500,10 @@ func (s *Server) askEngineOnce(ctx context.Context, p Principal, conv, message, 
 	case isErr:
 		reason := firstOf(strings.TrimSpace(final), strings.TrimSpace(firstLine(errb.b.String())), "it gave no reason; the server's log may say")
 		return "", errors.New("the agent stopped: " + truncate(reason, 300))
+	case ctx.Err() != nil:
+		return "", errRunStopped // the person stopped it: that is not a failure of the program
 	case final == "" && werr != nil:
-		return "", errors.New("the claude program failed: " + truncate(firstLine(errb.b.String()), 300))
+		return "", errors.New("the claude program failed: " + truncate(firstOf(strings.TrimSpace(firstLine(errb.b.String())), werr.Error()+", with no output"), 300))
 	}
 	return final, nil
 }

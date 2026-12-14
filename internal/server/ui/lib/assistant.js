@@ -572,6 +572,7 @@ function build(close, role, who) {
     draw();
     if (run.conversation) { conversation = run.conversation; saveConversation(who, conversation); chatsChanged(); }
     if (run.status === 'finished') history.push({ role: 'user', content: q }, { role: 'assistant', content: run.text, views: run.views });
+    else if (run.status === 'stopped' || run.status === 'error') history.push({ role: 'user', content: q }, { role: 'assistant', content: ((run.text || '') + '\n\n(Interrupted: ' + (run.status === 'stopped' ? 'stopped by you' : 'it failed: ' + (run.error || 'no reason given')) + '.)').trim() }); // kept, so "continue" has something to continue
     busy = false; sendBtn.disabled = false; input.focus();
     const choices = carryOutChoices(sentMode, run.status);
     if (choices.length) {

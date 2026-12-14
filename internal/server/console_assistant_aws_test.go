@@ -255,3 +255,16 @@ func TestTheAWSCommandRunsInADirectoryOfItsOwn(t *testing.T) {
 		t.Errorf("%s was left behind", dir)
 	}
 }
+
+// Reading the next page of findings needs the page token in the command, and those tokens are over a thousand
+// characters: a limit that refused them left the assistant unable to read past the first page.
+func TestAPageTokenFitsInACommand(t *testing.T) {
+	token := strings.Repeat("eyJuZXh0IjoiYWJjIn0+/", 80) + "=="
+	cmd := "aws ecr describe-image-scan-findings --repository-name submission-prod --image-id imageDigest=sha256:0123 --next-token " + token
+	if len(cmd) < 1500 {
+		t.Fatalf("test command is only %d characters", len(cmd))
+	}
+	if args, _, err := parseAWSCommand(cmd); err != nil {
+		t.Fatalf("a page token was refused: %v (%v)", err, args)
+	}
+}
