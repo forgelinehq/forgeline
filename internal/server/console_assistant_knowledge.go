@@ -273,6 +273,14 @@ func (s *Server) lookupListWorkflows(ctx context.Context, _ json.RawMessage) (st
 		return "There are no workflows.", nil
 	}
 	var b strings.Builder
+	off := 0
+	for _, w := range wfs {
+		if w.Disabled {
+			off++
+		}
+	}
+	// The totals are counted here: a model that counts a long list by eye gets it wrong.
+	fmt.Fprintf(&b, "%d workflows: %d on, %d off.\n", len(wfs), len(wfs)-off, off)
 	for _, w := range wfs {
 		kind := "stages"
 		if v, ok := w.version(w.Current); ok && v.Graph != nil {

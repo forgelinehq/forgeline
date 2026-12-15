@@ -422,6 +422,8 @@ func (s *Server) lookupAWSAccounts(ctx context.Context, _ json.RawMessage) (stri
 		fmt.Fprintf(&b, "- id %q: %s", a.ID, a.Name)
 		if a.AccountID != "" {
 			fmt.Fprintf(&b, ", account %s", a.AccountID)
+		} else {
+			b.WriteString(", account number not read yet (aws sts get-caller-identity through call_aws gives it)")
 		}
 		fmt.Fprintf(&b, ", region %s", a.Region)
 		if a.Env != "" {

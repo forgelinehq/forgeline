@@ -903,17 +903,21 @@ func (s *Server) lookupListAgents(ctx context.Context, _ json.RawMessage) (strin
 		return "", errors.New("could not read the agents")
 	}
 	var b strings.Builder
+	n, off := 0, 0
 	for _, a := range all {
 		if a.Disabled {
+			off++
 			continue
 		}
+		n++
 		cur, _ := a.version(a.Current)
 		fmt.Fprintf(&b, "- id %q: %s (tier %s). %s\n", a.ID, a.Name, cur.Tier, a.Description)
 	}
-	if b.Len() == 0 {
+	if n == 0 {
 		return "There are no agents.", nil
 	}
-	return b.String(), nil
+	// Counted here: a model that counts a long list by eye gets it wrong. Agents turned off are not listed.
+	return fmt.Sprintf("%d agents on (%d more are turned off and not listed).\n%s", n, off, b.String()), nil
 }
 
 // lookupAskAgent hands one task to an agent and returns its answer. An agent cannot do this itself.

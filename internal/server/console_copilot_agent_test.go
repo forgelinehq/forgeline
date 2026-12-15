@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -282,3 +283,25 @@ func TestCopilotACPArgs(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+// The lists give their own totals, so a model does not count a long list by eye (it said 5 on, listed 4).
+func TestListsCarryTheirOwnTotals(t *testing.T) {
+	m := newMCPHarness(t)
+	ctx := context.Background()
+	for i, off := range []bool{false, false, true} {
+		id := fmt.Sprintf("wf%d", i)
+		if err := m.srv.docs.Put(ctx, kindWorkflow, id, Workflow{ID: id, Name: id, Current: 1, Disabled: off, Versions: []WFVersion{{}}}); err != nil {
+			t.Fatal(err)
+		}
+		aid := fmt.Sprintf("ag%d", i)
+		if err := m.srv.docs.Put(ctx, kindAIAgent, aid, AIAgent{ID: aid, Name: aid, Disabled: off}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := m.srv.lookupListWorkflows(ctx, nil); err != nil || !strings.Contains(out, "3 workflows: 2 on, 1 off.") {
+		t.Errorf("workflows: %v %q", err, out)
+	}
+	if out, err := m.srv.lookupListAgents(ctx, nil); err != nil || !strings.Contains(out, "2 agents on (1 more are turned off and not listed).") {
+		t.Errorf("agents: %v %q", err, out)
+	}
+}
