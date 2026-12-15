@@ -27,6 +27,7 @@ const TOOLS = {
   prepare_action: ['delivery', 'Prepare a pipeline or a run for you to confirm'],
   aws_accounts: ['aws', 'See connected AWS accounts'],
   aws_resources: ['aws', 'List AWS resources by service'],
+  service_map: ['aws', 'Map services to their running images'],
   aws_summary: ['aws', 'Read the AWS summary'],
   call_aws: ['aws', 'Ask AWS one read-only question'],
   aws_script: ['aws', 'Run read-only AWS API calls'],

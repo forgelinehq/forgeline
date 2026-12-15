@@ -259,7 +259,7 @@ func TestChoosingAnACPAgentIsChecked(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("did not finish")
 	}
-	if !strings.Contains(string(st.body), "run in the sandbox") {
+	if !strings.Contains(string(st.body), "runs in the sandbox") {
 		t.Errorf("sandbox off: %s", st.body)
 	}
 }

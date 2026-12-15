@@ -14,6 +14,7 @@ const VERBS = {
   get_pipeline: ['Read a pipeline', 'Reading a pipeline'],
   aws_accounts: ['Checked which AWS accounts are connected', 'Checking which AWS accounts are connected'],
   aws_resources: ['Listed AWS resources', 'Listing AWS resources'],
+  service_map: ['Mapped the services and the images that run', 'Mapping the services and the images that run'],
   aws_summary: ['Read the AWS summary', 'Reading the AWS summary'],
   call_aws: ['Asked AWS a question', 'Asking AWS a question'],
   aws_script: ['Read from AWS', 'Reading from AWS'],

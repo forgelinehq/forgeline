@@ -15,7 +15,7 @@ export async function assistantSettings(box, admin) {
     h('option', { value: 'claude-agent', selected: cfg.backend === 'claude-agent' }, 'Claude Code as the agent (full tools, recommended for one team)'),
     h('option', { value: 'acp-agent', selected: cfg.backend === 'acp-agent' }, 'An agent over ACP: Antigravity, Copilot CLI, Codex or your own (in the sandbox)'),
     h('option', { value: 'cli', selected: cfg.backend === 'cli' }, 'The claude program on this server (one person only)'),
-    h('option', { value: 'copilot', selected: cfg.backend === 'copilot' }, 'The copilot program on this server (GitHub Copilot, one person only)'));
+    h('option', { value: 'copilot', selected: cfg.backend === 'copilot' }, 'GitHub Copilot on this server, as an agent (recommended for Copilot)'));
   const model = h('input', { id: 'as-model', class: 'input font-mono', value: cfg.backend === 'provider' ? '' : cfg.model, disabled: !admin });
   const modelField = field('Model', model, 'Leave as is unless you know you need another.');
   // With a provider, the model is picked from the ones turned on under Settings › Models and providers (note 045).
@@ -28,7 +28,10 @@ export async function assistantSettings(box, admin) {
   const tok = h('input', { id: 'as-token', class: 'input font-mono', type: 'password', autocomplete: 'new-password', placeholder: cfg.has_token ? 'A token is saved. Type to replace it.' : 'Paste the output of: claude setup-token', disabled: !admin });
   const tokField = field('Claude Code token', tok, 'Stored encrypted and never shown again. It is the same secret (CLAUDE_CODE_OAUTH_TOKEN) that Claude Code agent steps use. The program runs in a scratch home directory, so the server user\'s own login is not touched.');
   const cliWarn = notice('warn', 'This runs the ', h('code', { class: 'font-mono text-xs' }, 'claude'), ' program on the server as the server\'s own user, with that user\'s login, for everyone who can use the assistant. Use it only on a server for one person (a laptop). For a team, use an API key: sharing one personal subscription is not what it is licensed for.');
-  const copilotWarn = notice('warn', 'This runs GitHub\'s ', h('code', { class: 'font-mono text-xs' }, 'copilot'), ' program on the server with the server user\'s login (run ', h('code', { class: 'font-mono text-xs' }, 'copilot login'), ' there first), with no tools. Each question uses one Copilot premium request; a free plan has only a few a month. Leave the model empty to let Copilot choose. Use it only on a server for one person.');
+  const copilotText = h('input', { type: 'checkbox', id: 'as-copilot-text', class: 'size-4 rounded', checked: !!cfg.copilot_text, disabled: !admin });
+  const copilotWarn = h('div', { class: 'space-y-3' },
+    notice('warn', 'This runs GitHub\'s ', h('code', { class: 'font-mono text-xs' }, 'copilot'), ' program on the server as an agent, with the server user\'s login (run ', h('code', { class: 'font-mono text-xs' }, 'copilot login'), ' there first). It plans, calls Forgeline\'s tools itself and keeps its own session, like Claude Code does. It may use only Forgeline\'s tools unless an administrator gave the person the server\'s own tools (Assistant permissions). If the installed Copilot CLI is too old for this, or cannot start, answers fall back to text mode and say so. Each question uses Copilot premium requests. Leave the model empty to let Copilot choose.'),
+    h('label', { class: 'flex items-start gap-2 text-sm' }, copilotText, h('span', {}, 'Use text mode instead: one model call per step, no agent. Less capable; for a Copilot CLI that cannot run as an agent.')));
   // An agent that speaks the Agent Client Protocol (design note 053), run in the sandbox.
   const harness = h('select', { id: 'as-harness', class: 'input', disabled: !admin },
     h('option', { value: 'antigravity', selected: cfg.harness === 'antigravity' || !cfg.harness }, 'Antigravity CLI (agy)'),
@@ -113,7 +116,7 @@ export async function assistantSettings(box, admin) {
   mount(box, h('form', { class: 'card card-pad', novalidate: true, onsubmit: async (ev) => {
     ev.preventDefault(); err.classList.add('hidden'); save.disabled = true;
     try {
-      await put('/v1/integrations/assistant', { backend: backend.value, model: backend.value === 'provider' ? provModel.value : model.value, api_key: key.value, claude_token: tok.value, harness: harness.value, harness_cmd: harnessCmd.value });
+      await put('/v1/integrations/assistant', { backend: backend.value, model: backend.value === 'provider' ? provModel.value : model.value, api_key: key.value, claude_token: tok.value, harness: harness.value, harness_cmd: harnessCmd.value, copilot_text: backend.value === 'copilot' && copilotText.checked });
       toast('Assistant settings saved', 'ok');
       assistantSettings(box, admin);
     } catch (e) { mount(err, errorBox(e.message)); err.classList.remove('hidden'); save.disabled = false; }

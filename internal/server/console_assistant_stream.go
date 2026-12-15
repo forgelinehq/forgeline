@@ -274,6 +274,19 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 	} else if be == assistEngine {
 		// A real agent harness does the thinking and the doing; Forgeline is its tools, its permission prompt and its log.
 		reply, err = s.askEngine(ctx, job.p, conv, job.message, job.ctxText, s.lookupLines(ctx, job.p.Role), obs)
+	} else if s.copilotAsAgent(ctx, job.p) {
+		// The Copilot CLI as an agent, on the server (note 066). If it cannot start, the text mode answers and says why.
+		reply, err = s.askACP(ctx, job.p, conv, job.message, job.ctxText, s.lookupLines(ctx, job.p.Role), obs)
+		var down *agentUnavailable
+		if errors.As(err, &down) && ctx.Err() == nil { // a person who stopped it does not get a second try
+			s.log.Warn("copilot agent mode did not start; using text mode", "err", down.err)
+			reply, lookups, err = s.askWithLookups(ctx, job.p, job.turns, job.ctxText, func(tool string, ok bool) {
+				audit("assistant.lookup", tool, ok)
+			})
+			if err == nil {
+				reply = "_Copilot's agent mode could not start (" + truncate(down.err.Error(), 160) + "), so this answer used text mode._\n\n" + reply
+			}
+		}
 	} else {
 		reply, lookups, err = s.askWithLookups(ctx, job.p, job.turns, job.ctxText, func(tool string, ok bool) {
 			audit("assistant.lookup", tool, ok)
