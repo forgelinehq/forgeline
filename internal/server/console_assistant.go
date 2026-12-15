@@ -64,10 +64,13 @@ type assistantSettings struct {
 	APIBase string `json:"api_base,omitempty"`
 	// Harness and HarnessCmd choose the agent when the backend is "acp-agent" (design note 053): antigravity, copilot,
 	// codex, or custom with a command that speaks the Agent Client Protocol on its standard input and output.
-	Harness    string    `json:"harness,omitempty"`
-	HarnessCmd string    `json:"harness_cmd,omitempty"`
-	UpdatedAt  time.Time `json:"updated_at"`
-	UpdatedBy  string    `json:"updated_by"`
+	Harness    string `json:"harness,omitempty"`
+	HarnessCmd string `json:"harness_cmd,omitempty"`
+	// CopilotText keeps the "copilot" backend in text mode, one model call per step. Without it, an interactive chat runs
+	// the Copilot CLI as an agent when the installed CLI can (note 066).
+	CopilotText bool      `json:"copilot_text,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	UpdatedBy   string    `json:"updated_by"`
 }
 
 func (s *Server) loadAssistant(ctx context.Context) assistantSettings {
@@ -82,23 +85,24 @@ func (s *Server) loadAssistant(ctx context.Context) assistantSettings {
 
 // AssistantJSON is the assistant's configuration; the key is never returned.
 type AssistantJSON struct {
-	Backend    string `json:"backend"`
-	Model      string `json:"model"`
-	HasKey     bool   `json:"has_key"`
-	HasToken   bool   `json:"has_token"`
-	APIBase    string `json:"api_base,omitempty"`
-	Ready      bool   `json:"ready"`
-	Harness    string `json:"harness,omitempty"`
-	HarnessCmd string `json:"harness_cmd,omitempty"`
-	UpdatedBy  string `json:"updated_by,omitempty"`
-	UpdatedAt  string `json:"updated_at,omitempty"`
+	Backend     string `json:"backend"`
+	Model       string `json:"model"`
+	HasKey      bool   `json:"has_key"`
+	HasToken    bool   `json:"has_token"`
+	APIBase     string `json:"api_base,omitempty"`
+	Ready       bool   `json:"ready"`
+	Harness     string `json:"harness,omitempty"`
+	HarnessCmd  string `json:"harness_cmd,omitempty"`
+	CopilotText bool   `json:"copilot_text,omitempty"`
+	UpdatedBy   string `json:"updated_by,omitempty"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
 }
 
 func (s *Server) assistantView(ctx context.Context) AssistantJSON {
 	st := s.loadAssistant(ctx)
 	_, hasKey := s.internalSecretValue(ctx, assistantKeyName)
 	_, hasToken := s.internalSecretValue(ctx, claudeTokenName)
-	v := AssistantJSON{Backend: st.Backend, Model: st.Model, HasKey: hasKey, HasToken: hasToken, APIBase: st.APIBase, Harness: st.Harness, HarnessCmd: st.HarnessCmd}
+	v := AssistantJSON{Backend: st.Backend, Model: st.Model, HasKey: hasKey, HasToken: hasToken, APIBase: st.APIBase, Harness: st.Harness, HarnessCmd: st.HarnessCmd, CopilotText: st.CopilotText}
 	if v.Model == "" {
 		v.Model = defaultAssistModel
 	}
@@ -124,6 +128,7 @@ type putAssistantRequest struct {
 	ClaudeToken string `json:"claude_token"`
 	Harness     string `json:"harness"`
 	HarnessCmd  string `json:"harness_cmd"`
+	CopilotText bool   `json:"copilot_text"`
 }
 
 func (s *Server) handlePutAssistant(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +199,7 @@ func (s *Server) handlePutAssistant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	st := assistantSettings{Backend: req.Backend, Model: req.Model, APIBase: req.APIBase, Harness: req.Harness, HarnessCmd: strings.TrimSpace(req.HarnessCmd), UpdatedAt: time.Now().UTC(), UpdatedBy: p.Name}
+	st := assistantSettings{Backend: req.Backend, Model: req.Model, APIBase: req.APIBase, Harness: req.Harness, HarnessCmd: strings.TrimSpace(req.HarnessCmd), CopilotText: req.CopilotText && req.Backend == assistCopilot, UpdatedAt: time.Now().UTC(), UpdatedBy: p.Name}
 	if err := s.docs.Put(r.Context(), kindSettings, idAssistant, st); err != nil {
 		s.internalError(w, "saving the settings", err)
 		return

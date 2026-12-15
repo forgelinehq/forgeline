@@ -42,6 +42,8 @@ type engineRun struct {
 	lines []helpLine
 	set   *nativeSet
 	obs   assistObserver
+	// denyOwnTools: an agent on the server without the server's own tools may use only Forgeline's (note 066).
+	denyOwnTools bool
 }
 
 var engineRuns = struct {

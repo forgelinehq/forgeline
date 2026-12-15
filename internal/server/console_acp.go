@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -171,72 +173,119 @@ func (c *acpConn) notify(method string, params any) {
 // askACP runs the chosen agent in the person's sandbox for one chat message and returns its answer.
 func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageContext string, lines []helpLine, obs assistObserver) (string, error) {
 	st := s.loadAssistant(ctx)
+	if st.Backend == assistCopilot {
+		st.Harness = "copilot" // the "copilot" backend, run as an agent (note 066)
+	}
 	command := s.harnessCommand(st)
 	if command == "" {
 		return "", errors.New("no agent is chosen: pick one under Settings › Assistant model")
 	}
-	if !s.engineInContainer(ctx) {
-		return "", errors.New("agents over ACP run in the sandbox: an administrator turns it on under Settings › Assistant permissions")
+	// With the sandbox the agent runs in the person's container. Without it, the Copilot CLI runs on the server itself (note 066),
+	// since it reads its login from the server user's home; the others need the sandbox.
+	host := !s.engineInContainer(ctx)
+	if host && st.Harness != "copilot" {
+		return "", errors.New("this agent runs in the sandbox: an administrator turns it on under Settings › Assistant permissions (the Copilot CLI can also run on the server itself)")
 	}
-	sbx := s.loadSandbox(ctx)
-	if sbx.Network == sandboxNetNone {
-		return "", errors.New("the agent must reach its model, so the sandbox network cannot be set to none")
+	if !host {
+		if sbx := s.loadSandbox(ctx); sbx.Network == sandboxNetNone {
+			return "", errors.New("the agent must reach its model, so the sandbox network cannot be set to none")
+		}
 	}
 	run := &engineRun{ctx: ctx, p: p, lines: lines, set: buildNativeSet(lines), obs: obs}
+	// On the server, an agent may use only Forgeline's tools unless the person has the server's own tools (note 066, decision 3).
+	run.denyOwnTools = host && !s.hostChosen(ctx)
 	tok := engineToken()
 	engineRuns.mu.Lock()
 	engineRuns.m[tok] = run
 	engineRuns.mu.Unlock()
 	defer func() { engineRuns.mu.Lock(); delete(engineRuns.m, tok); engineRuns.mu.Unlock() }()
 
-	ctr, _, err := s.engineContainer(ctx, p)
-	if err != nil {
-		return "", err
-	}
-	// A ready-made agent that is not installed in the sandbox is found now, not by a "command not found" from the shell: the
-	// person is offered the install as a card and told what will make it work.
+	var (
+		ctr       string
+		cmd       *exec.Cmd
+		cwd       = "/work"
+		mcp       []any
+		apiKey    string
+		haveKey   bool
+		cancel    context.CancelFunc
+		cctx      context.Context
+		cmdOutErr = &limitedBuffer{max: 1 << 14}
+	)
 	spec, known := engineSpecFor(st.Harness)
-	if known {
-		if installed, _, perr := s.probeEngine(ctx, ctr, spec); perr == nil && !installed {
-			return s.missingEngineReply(ctx, p, spec), nil
-		}
-	}
-	argv := []string{"exec", "-i", "-w", "/work", "-e", "HOME=/work/.agent"}
-	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
-	// The token that signs the chosen agent in, from the vault, in the environment (never an argument). A custom agent gets the
-	// Gemini key, as before.
 	tokenName, tokenEnv := geminiKeyName, geminiKeyName
 	if known {
 		tokenName, tokenEnv = spec.TokenName, spec.TokenEnv
-	}
-	apiKey, haveKey := "", false
-	if tokenName != "" {
-		apiKey, haveKey = s.internalSecretValue(ctx, tokenName)
-	}
-	if haveKey {
-		argv = append(argv, "-e", tokenEnv)
-		env = append(env, tokenEnv+"="+apiKey)
 	}
 	wall := time.Duration(acpMaxSeconds) * time.Second
 	if ap := liveAutopilot(ctx, p); ap != nil {
 		wall = 12 * time.Hour
 	}
-	httpMCP := harnessHTTPMCP[st.Harness]
-	port := 20000 + rand.IntN(40000)
-	if httpMCP {
-		// The agent takes only an HTTP MCP server: start a listener on the container's loopback that forwards to the
-		// engine socket, for as long as the agent runs. The token path goes in through the environment, never an argument.
-		// A random port and a hard time limit mean a crashed run cannot leave a proxy that a later run collides with.
-		argv = append(argv, "-e", "FORGELINE_MCP_PATH")
-		env = append(env, "FORGELINE_MCP_PATH=/mcp/engine/"+tok)
-		command = fmt.Sprintf("FORGELINE_MCP_SOCKET=/run/forgeline/engine.sock timeout %d /opt/forgeline/forgeline mcp --listen 127.0.0.1:%d >/dev/null 2>&1 & P=$!; trap 'kill $P 2>/dev/null' EXIT INT TERM; %s",
-			int((wall+maxPersonWait).Seconds())+60, port, strings.TrimPrefix(command, "exec "))
+	if host {
+		work, _ := engineWorkspace(s.cfg.DataDir, p)
+		if err := os.MkdirAll(work, 0o700); err != nil {
+			return "", err
+		}
+		if _, err := exec.LookPath("copilot"); err != nil && s.engineExec == nil {
+			return "", &agentUnavailable{errors.New("the copilot program is not installed on the server")}
+		}
+		cctx, cancel = withWorkBudget(ctx, wall)
+		cmd = s.engineCmd(cctx, "copilot", copilotACPArgs(copilotHelp(ctx), run.denyOwnTools)...)
+		cmd.Dir, cmd.Env, cwd = work, copilotEnv(), work
+		ownProcessGroup(cmd)
+		// The agent takes the server's own address, which answers only this machine, with this run's token. If that address does not
+		// answer (a listen address the loopback does not reach), the agent would start with no Forgeline tools: say so now.
+		mcpURL := s.engineURL() + "/mcp/engine/" + tok
+		if perr := probeEngineMCP(ctx, mcpURL); perr != nil {
+			cancel()
+			return "", &agentUnavailable{fmt.Errorf("Forgeline's tool address %s does not answer on this machine (%v)", s.engineURL(), perr)}
+		}
+		mcp = []any{map[string]any{"type": "http", "name": "forgeline", "url": mcpURL, "headers": []any{}}}
+	} else {
+		var err error
+		ctr, _, err = s.engineContainer(ctx, p)
+		if err != nil {
+			return "", err
+		}
+		// A ready-made agent that is not installed in the sandbox is found now, not by a "command not found" from the shell: the
+		// person is offered the install as a card and told what will make it work.
+		if known {
+			if installed, _, perr := s.probeEngine(ctx, ctr, spec); perr == nil && !installed {
+				return s.missingEngineReply(ctx, p, spec), nil
+			}
+		}
+		argv := []string{"exec", "-i", "-w", "/work", "-e", "HOME=/work/.agent"}
+		env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
+		// The token that signs the chosen agent in, from the vault, in the environment (never an argument). A custom agent gets the
+		// Gemini key, as before.
+		if tokenName != "" {
+			apiKey, haveKey = s.internalSecretValue(ctx, tokenName)
+		}
+		if haveKey {
+			argv = append(argv, "-e", tokenEnv)
+			env = append(env, tokenEnv+"="+apiKey)
+		}
+		httpMCP := harnessHTTPMCP[st.Harness]
+		port := 20000 + rand.IntN(40000)
+		if httpMCP {
+			// The agent takes only an HTTP MCP server: start a listener on the container's loopback that forwards to the
+			// engine socket, for as long as the agent runs. The token path goes in through the environment, never an argument.
+			// A random port and a hard time limit mean a crashed run cannot leave a proxy that a later run collides with.
+			argv = append(argv, "-e", "FORGELINE_MCP_PATH")
+			env = append(env, "FORGELINE_MCP_PATH=/mcp/engine/"+tok)
+			command = fmt.Sprintf("FORGELINE_MCP_SOCKET=/run/forgeline/engine.sock timeout %d /opt/forgeline/forgeline mcp --listen 127.0.0.1:%d >/dev/null 2>&1 & P=$!; trap 'kill $P 2>/dev/null' EXIT INT TERM; %s",
+				int((wall+maxPersonWait).Seconds())+60, port, strings.TrimPrefix(command, "exec "))
+		}
+		argv = append(argv, ctr, "sh", "-c", command)
+		cctx, cancel = withWorkBudget(ctx, wall)
+		cmd = s.engineCmd(cctx, "docker", argv...)
+		cmd.Env = env
+		mcp = []any{map[string]any{"name": "forgeline", "command": "/opt/forgeline/forgeline", "args": []string{"mcp"},
+			"env": []map[string]string{{"name": "FORGELINE_MCP_SOCKET", "value": "/run/forgeline/engine.sock"}, {"name": "FORGELINE_MCP_PATH", "value": "/mcp/engine/" + tok}}}}
+		if httpMCP {
+			mcp = []any{map[string]any{"type": "http", "name": "forgeline", "url": fmt.Sprintf("http://127.0.0.1:%d/mcp/engine/%s", port, tok), "headers": []any{}}}
+		}
 	}
-	argv = append(argv, ctr, "sh", "-c", command)
-	cctx, cancel := withWorkBudget(ctx, wall)
 	defer cancel()
-	cmd := s.engineCmd(cctx, "docker", argv...)
-	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return "", err
@@ -245,13 +294,18 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 	if err != nil {
 		return "", err
 	}
-	var errb limitedBuffer
-	errb.max = 1 << 14
-	cmd.Stderr = &errb
+	errb := cmdOutErr
+	cmd.Stderr = errb
 	if err := cmd.Start(); err != nil {
-		return "", err
+		return "", &agentUnavailable{err}
 	}
-	defer func() { stdin.Close(); _ = cmd.Wait() }()
+	defer func() {
+		stdin.Close()
+		if host {
+			cancel() // a program on the server may not end when its input does: end it, with what it started
+		}
+		_ = cmd.Wait()
+	}()
 
 	var (
 		mu      sync.Mutex
@@ -286,7 +340,7 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 		"clientInfo":         map[string]string{"name": "forgeline", "title": "Forgeline", "version": "1"},
 	})
 	if err != nil {
-		return "", s.acpFail("starting the agent", err, errb.b.String())
+		return "", &agentUnavailable{s.acpFail("starting the agent", err, errb.b.String())}
 	}
 	var caps struct {
 		AgentCapabilities struct {
@@ -301,13 +355,8 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 	}
 	_ = json.Unmarshal(initRes, &caps)
 
-	mcp := []any{map[string]any{"name": "forgeline", "command": "/opt/forgeline/forgeline", "args": []string{"mcp"},
-		"env": []map[string]string{{"name": "FORGELINE_MCP_SOCKET", "value": "/run/forgeline/engine.sock"}, {"name": "FORGELINE_MCP_PATH", "value": "/mcp/engine/" + tok}}}}
-	if httpMCP {
-		mcp = []any{map[string]any{"type": "http", "name": "forgeline", "url": fmt.Sprintf("http://127.0.0.1:%d/mcp/engine/%s", port, tok), "headers": []any{}}}
-	}
 	newSession := func() (string, error) {
-		res, err := conn.call(cctx, "session/new", map[string]any{"cwd": "/work", "mcpServers": mcp})
+		res, err := conn.call(cctx, "session/new", map[string]any{"cwd": cwd, "mcpServers": mcp})
 		if err != nil {
 			return "", err
 		}
@@ -327,6 +376,9 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 				return err
 			}
 		}
+		if host {
+			return errors.New("Copilot is not signed in on the server. Sign in once as the user the server runs as: run `copilot login` in a terminal there and follow the steps, then ask again")
+		}
 		login := spec.Login
 		if !known {
 			login = st.HarnessCmd
@@ -339,7 +391,11 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 		}
 		return errors.New(msg)
 	}
-	sid := s.acpSession(ctx, conv, st.Harness)
+	place := "container"
+	if host {
+		place = "host"
+	}
+	sid := s.acpSession(ctx, conv, st.Harness, place)
 	var sessionID string
 	if sid != "" && (caps.AgentCapabilities.LoadSession || len(caps.AgentCapabilities.SessionCapabilities.Resume) > 0) {
 		method := "session/load"
@@ -349,7 +405,7 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 		mu.Lock()
 		replay = true
 		mu.Unlock()
-		_, rerr := conn.call(cctx, method, map[string]any{"sessionId": sid, "cwd": "/work", "mcpServers": mcp})
+		_, rerr := conn.call(cctx, method, map[string]any{"sessionId": sid, "cwd": cwd, "mcpServers": mcp})
 		mu.Lock()
 		replay = false
 		mu.Unlock()
@@ -362,18 +418,21 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 		var ae *acpError
 		if errors.As(err, &ae) && (ae.Code == -32000 || strings.Contains(strings.ToLower(ae.Message), "auth")) {
 			if aerr := authenticate(); aerr != nil {
-				return "", aerr
+				return "", &agentUnavailable{aerr}
 			}
 			sessionID, err = newSession()
 		}
 		if err != nil {
-			return "", s.acpFail("starting a session", err, errb.b.String())
+			return "", &agentUnavailable{s.acpFail("starting a session", err, errb.b.String())}
 		}
 	}
-	s.saveACPSession(ctx, conv, st.Harness, sessionID)
+	s.saveACPSession(ctx, conv, st.Harness, sessionID, place)
 
 	prompt := message
 	if sys := s.engineInstructions(ctx, pageContext); sys != "" {
+		if run.denyOwnTools {
+			sys += ownToolsDenied
+		}
 		prompt = sys + "\n\n---\n\nThe person's message:\n" + message
 	}
 	done := make(chan struct{})
@@ -436,12 +495,12 @@ func (s *Server) acpFail(what string, err error, stderr string) error {
 
 const geminiKeyName = "GEMINI_API_KEY"
 
-func (s *Server) acpSession(ctx context.Context, conv, harness string) string {
-	return s.engineSession(ctx, "acp-"+harness+"-"+conv, "container")
+func (s *Server) acpSession(ctx context.Context, conv, harness, place string) string {
+	return s.engineSession(ctx, "acp-"+harness+"-"+conv, place)
 }
 
-func (s *Server) saveACPSession(ctx context.Context, conv, harness, sid string) {
-	s.saveEngineSession(ctx, "acp-"+harness+"-"+conv, sid, "container")
+func (s *Server) saveACPSession(ctx context.Context, conv, harness, sid, place string) {
+	s.saveEngineSession(ctx, "acp-"+harness+"-"+conv, sid, place)
 }
 
 // engineBaseText is what the engine and every ACP agent are told about Forgeline, the person's notes and the page they are
@@ -461,6 +520,49 @@ func (s *Server) engineBaseText(ctx context.Context, pageContext string) string 
 func (s *Server) engineInstructions(ctx context.Context, pageContext string) string {
 	return "<forgeline_instructions>\n" + s.engineBaseText(ctx, pageContext) + "\n</forgeline_instructions>"
 }
+
+// agentUnavailable is an agent that could not start or sign in, before any work was done: the caller may answer another way.
+type agentUnavailable struct{ err error }
+
+func (e *agentUnavailable) Error() string { return e.err.Error() }
+func (e *agentUnavailable) Unwrap() error { return e.err }
+
+// copilotAsAgent says whether this chat message runs the Copilot CLI as an agent: the backend is "copilot" and not kept in
+// text mode, a person is asking (agents and workflows in the background have nobody to answer a card), and the installed CLI
+// speaks ACP.
+func (s *Server) copilotAsAgent(ctx context.Context, p Principal) bool {
+	st := s.loadAssistant(ctx)
+	if st.Backend != assistCopilot || st.CopilotText || scopeFrom(ctx) != nil {
+		return false
+	}
+	if s.engineInContainer(ctx) {
+		return false // with the sandbox on, the agent would run in the container, where the server user's login is not: keep the text mode
+	}
+	return strings.Contains(copilotHelp(ctx), "--acp")
+}
+
+// probeEngineMCP asks the run's own MCP address to initialise, as the agent will.
+func probeEngineMCP(ctx context.Context, url string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("answered %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// ownToolsDenied is said to an agent that runs on the server without the server's own tools, so it does not try a shell.
+const ownToolsDenied = "\n\nYou have no shell, file or web tools here: only the Forgeline tools you were given (the mcp__forgeline tools). Do everything with those. Do not try bash, read or write files, or fetch URLs."
 
 // acpUpdate turns one session/update into what the chat shows.
 // acpAnswer is the agent's answer as it arrives: its messages, one after another.
@@ -625,6 +727,11 @@ func (s *Server) acpPermission(run *engineRun, params json.RawMessage, isOwn fun
 	// the title; the call it belongs to was announced as "forgeline-<tool>".)
 	if isOwn != nil && isOwn(in.ToolCall.ID) {
 		return pick("allow_once", "allow_always")
+	}
+	if run.denyOwnTools {
+		// On the server without the server's own tools, the agent has Forgeline's tools and nothing else (note 066).
+		_ = s.audit(run.ctx, run.p, "", "assistant.engine.tool", firstOf(in.ToolCall.Kind, "tool"), "refused: the agent may use only Forgeline's tools here: "+truncate(in.ToolCall.Title, 200), false)
+		return pick("reject_once", "reject_always")
 	}
 	tool := map[string]string{"execute": "Bash", "edit": "Write", "delete": "Write", "move": "Write", "fetch": "WebFetch", "search": "WebSearch"}[in.ToolCall.Kind]
 	if tool == "" {

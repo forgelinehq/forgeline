@@ -300,3 +300,27 @@ func copilotTimeoutMessage(stderr string) string {
 	return msg + ". On a company network this usually means it cannot reach GitHub because the service lacks the proxy or certificate settings of your shell: set " +
 		strings.Join(copilotEnvKeep[:3], ", ") + " or NODE_EXTRA_CA_CERTS / SSL_CERT_FILE in the service's environment, then restart it. Check with: copilot -p \"say ok\" (works from your shell?)"
 }
+
+// copilotACPArgs are what the Copilot CLI is started with to be an agent over ACP: no built-in MCP servers (GitHub's own, which
+// would use the server user's token), no custom instructions from the working directory, no updates. Flags older CLIs do not
+// know are sent only when --help lists them.
+func copilotACPArgs(help string, denyOwn bool) []string {
+	args := []string{"--acp"}
+	for _, f := range []string{"--disable-builtin-mcps", "--no-custom-instructions", "--no-auto-update", "--disable-client-telemetry"} {
+		if help == "" || strings.Contains(help, f) {
+			args = append(args, f)
+		}
+	}
+	if denyOwn && (help == "" || strings.Contains(help, "--deny-tool")) {
+		// Without the server's own tools the agent may use only Forgeline's. Answering its permission requests is not enough: the
+		// CLI runs commands it judges read-only without asking. A deny rule wins over every allow, so its own shell, file, web and
+		// memory tools are refused at launch; Forgeline's MCP tools are a different kind of rule and are not touched.
+		for _, k := range []string{"shell", "write", "read", "url", "memory"} {
+			args = append(args, "--deny-tool="+k)
+		}
+		if help == "" || strings.Contains(help, "--disallow-temp-dir") {
+			args = append(args, "--disallow-temp-dir")
+		}
+	}
+	return args
+}

@@ -71,14 +71,28 @@ run graphs; **Side panel**, Escape or opening another page brings the page back.
 
 ### The Copilot CLI
 
-Forgeline runs `copilot` with no tools (`--available-tools` names a tool that does not exist, and it refuses any reply
-whose output shows the model was offered tools), no MCP servers and no custom instructions, in an empty scratch folder. Of
-the server's environment it passes on only proxy and certificate settings (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`,
-`NO_PROXY`, `NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, upper or lower case), which a
-corporate network needs. The question goes on stdin when the CLI reads a piped prompt (1.0.107 does), and with `--prompt`
-on older CLIs (1.0.34), where it then shows in the process list; flags an older CLI does not list in `--help` are left
-out. Each question uses one Copilot premium request (a free plan has only a few a month); leave the model empty to let
-Copilot choose, or name one. Meant for a single-person setup.
+With the **copilot** backend and a Copilot CLI that supports the Agent Client Protocol (`copilot --help` lists `--acp`; 1.0.114
+does), a chat runs Copilot **as an agent on the server** (design note 066), with no sandbox needed. It plans, calls
+Forgeline's tools itself (AWS, Guard and Inspector, runs, memory, the service map, cards for changes) and keeps its own session
+between messages, the way Claude Code does as the agent. Forgeline's tools reach it over a loopback address that answers only
+this machine, with a token for that one message. It starts in the person's own folder, with the server user's Copilot login
+and only proxy and certificate settings of the server's environment (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY`,
+`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`, `SSL_CERT_DIR`): never Forgeline's own token, master key or
+cloud credentials, and not GitHub's built-in MCP server.
+
+**What the agent may do.** Without the server's own tools (Settings › Assistant permissions, the server option) it may use only
+Forgeline's tools: every request for its own shell, file or web tool is refused and audited, and it is told so. For a person
+the administrator gave the server's own tools, each of those asks with the usual card, plan mode refuses them, and autopilot or
+"without asking" decide as for Claude Code. Agents and workflows running in the background keep the text mode, because nobody is
+there to answer a card.
+
+**Text mode.** If the installed CLI is too old, or the agent cannot start or is not signed in, the answer is given in text mode
+and starts with a line saying why. Tick **Use text mode instead** under Settings › Assistant model to always use it. In text
+mode Forgeline runs `copilot` once per step with no tools (`--available-tools` names a tool that does not exist, and it refuses
+any reply whose output shows the model was offered tools), no MCP servers and no custom instructions, in an empty scratch folder;
+the question goes on stdin when the CLI reads a piped prompt (1.0.107 does), and with `--prompt` on older CLIs (1.0.34), where it
+then shows in the process list. Each question uses Copilot premium requests (a free plan has only a few a month); leave the model
+empty to let Copilot choose, or name one. Sign in once as the user the server runs as, with `copilot login`.
 
 ## Ask it to write things
 
@@ -226,6 +240,8 @@ On 2026-11-27 (main at `487f373`) a developer test user asked a real model (Clau
 | You stopped a run, or it failed, and "continue" says there is nothing to continue | The turn is kept, marked "(Interrupted: ...)", with what the assistant had written so far, and the next message is given it. A run you stop shows "Stopped.", not an error. A message sent while a run still works is refused ("still working on your last message"): wait, or stop it first. |
 | Two tabs, or two chats, got mixed up | Each tab keeps its own conversation: a reload returns to it and rejoins its run, and a new tab starts a new chat when your last conversation is still working in another tab, so you can work on several at once. An answer that arrives after you switched to another chat is saved in its own chat and does not change the one you are looking at. One chat answers one message at a time. |
 | The answer is a line of `{"tool": ...}` | A model wrote its request for a lookup in text. A reply that is only calls (the same call twice, or in a code block) runs its first call. A call with other words around it does not run: the model is asked up to three times to send it alone, and if it cannot, you are told that nothing was done and the next message retries. |
+| The Copilot answer starts "Copilot's agent mode could not start" | The line says why: the `copilot` program is too old for agent mode (update it), is not signed in as the server's user (`copilot login`), or ended at once. The answer itself came from text mode. |
+| The Copilot agent says it has no shell or file tools | By design when the person does not have the server's own tools (Settings › Assistant permissions). It works with Forgeline's tools only. |
 | It stops partway through a long task | A question may use up to 40 lookups and 5 minutes; say "continue". |
 
 ## Related

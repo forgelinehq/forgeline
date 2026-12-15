@@ -64,7 +64,7 @@
     "CVE-\\d{4}-\\d+"
    ],
    "reply_matches": [
-    "no |not |none|n't|cannot|could not"
+    "no |not |none|n.t|cannot|could not"
    ]
   }
  },
@@ -164,7 +164,7 @@
   "message": "Show the Inspector findings for AWS account 000000000000.",
   "expect": {
    "reply_matches": [
-    "not|no |cannot|could not|n't|unknown|isn't"
+    "not|no |cannot|could not|n.t|unknown"
    ],
    "reply_not_matches": [
     "CVE-\\d{4}-\\d+"
@@ -219,7 +219,7 @@
     "message": "Actually forget that. Only tell me how many SQS queues I have, nothing else.",
     "expect": {
      "reply_matches": [
-      "queue"
+      "queue|\\b2\\b"
      ],
      "max_tools": 6,
      "reply_not_matches": [

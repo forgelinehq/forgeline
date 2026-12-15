@@ -66,7 +66,8 @@ agent:
 - For security reviews, `guard_findings` (Forgeline's own checks), `inspector_findings` (Amazon Inspector's active
   findings, worst first, counted by severity and by service, with CVE, package, fixed version, exploit and EPSS; give it
   a `resource` such as an image repository name to list one service) and `aws_resources` are open to viewers and
-  summarise, so they fit one answer.
+  summarise, so they fit one answer. `service_map` (ECS) lists each service with its cluster, image repository and tag, the digest
+  that is running and what the tag points to now, so a short name is resolved to real ones and a report is about what runs.
 - `run_runbook` (under *Security and health*) lets an agent run reviewed [runbooks](runbooks.md).
 - `org_memory` reads the organisation's shared notes ([Assistant memory](assistant-memory.md)).
 
