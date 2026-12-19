@@ -17,6 +17,7 @@ import { MODES, modeFields, carryOutChoices, CARRY_OUT, modeOf, keepMode } from 
 import { RUN_KINDS, followRun, outcomeWords } from './runfollow.js';
 import { runGraphView } from './rungraphview.js';
 import { askKey } from './runask.js';
+import { attachSlashMenu } from './slashmenu.js';
 import { runAskView } from './runaskview.js';
 
 // What the card's detail holds, by kind of action (note 028).
@@ -703,7 +704,8 @@ function build(close, role, who) {
   const form = h('form', { class: 'shrink-0 border-t border-slate-200 p-3 dark:border-slate-800', onsubmit: (e) => { e.preventDefault(); ask(); } },
     h('div', { class: 'flex items-end gap-2 rounded-2xl border border-slate-300 bg-white p-1.5 pl-3 shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/25 dark:border-slate-700 dark:bg-slate-900' }, input, sendBtn),
     h('div', { class: 'mt-1.5 flex flex-wrap items-center gap-2 px-1' }, modeBar, apBar),
-    h('div', { class: 'muted mt-1.5 px-1 text-[11px]' }, 'Enter to send, Shift and Enter for a new line. Every answer is saved in your conversations.'));
+    h('div', { class: 'muted mt-1.5 px-1 text-[11px]' }, 'Enter to send, Shift and Enter for a new line. Type / for agents, skills and MCP servers. Every answer is saved in your conversations.'));
+  attachSlashMenu(input, form, role); // before the Enter handler below, so choosing from the menu is not sending
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
 
   const root = document.documentElement;
