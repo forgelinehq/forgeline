@@ -130,6 +130,14 @@ When one answer prepares several cards, they come **one at a time**: the next ap
 on the one before, with a line saying how many there are. After the last one, your answers go back to the assistant as one
 message, so it carries on with the rest of what you asked.
 
+## Reach an agent, skill or MCP server with /
+
+Type `/` first in the message box and a menu opens with the agents that are on, the skills, the connected MCP servers
+(administrators see these) and a few commands (`/new-agent`, `/new-skill`, `/new-workflow`). The list is read from your
+server when the menu opens, so it is what is set up now. Keep typing to narrow it (`/sp`), move with the arrow keys, and
+press Tab or Enter: the box is filled with a sentence such as `Ask the Spend checker agent to `, which you finish and send.
+The assistant then hands the task to that agent, which uses only its own tools, as you. Esc closes the menu.
+
 ## Choose how it works
 
 Under the message box, pick how the assistant works on your next message. A new chat starts at **Ask**. Each chat keeps
