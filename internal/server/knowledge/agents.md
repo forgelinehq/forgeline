@@ -24,7 +24,7 @@ Use agents to give a repeatable job a fixed shape: "explain failed runs", "watch
 
 | Action | Minimum role | Extra rule |
 | --- | --- | --- |
-| See agents and talk to one | Developer | It answers with its own tools, as you |
+| See agents and talk to one (Playground) | Developer | It answers with its own tools, as you |
 | Create an agent, save a new version, roll back | Developer | A version a developer saved runs with at most a developer's rights, whoever runs it ([why](../design/054-developers-write-agents.md)). With a publishing gate, only an administrator rolls back |
 | Turn an agent off or on | Developer | What an administrator turned off, only an administrator turns on |
 | Delete (archive) an agent | Developer | Only one they created; an administrator, any |
@@ -37,7 +37,7 @@ Use agents to give a repeatable job a fixed shape: "explain failed runs", "watch
 1. An agent has **instructions** (written in sections, with advisory checks, or as plain Markdown), **skills** it follows,
    a short list of **tools** shown in plain words, a **model**, and a **tier**.
 2. Every save is a **version**. History is append-only. A version pins its skills at fixed versions. You can roll back, and
-   you can talk to an agent beside its page.
+   you can talk to any version of an agent in **Agents › Playground**, which keeps your earlier chats in your browser.
 3. An agent cannot gain a tool or a higher tier without a new saved version, which is audited.
 4. When something runs the agent, it uses the version pinned there. By default it asks the assistant's model; an agent can
    ask its own (a quick one for routing, a stronger one for analysis).

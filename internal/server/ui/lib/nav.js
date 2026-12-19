@@ -16,7 +16,8 @@ export const SPACES = [
     { path: '/proposals', label: 'Approvals', icon: 'approval', min: 'viewer', also: ['/pushes/'] },
   ] },
   { id: 'agents', label: 'Agents', icon: 'agents', path: '/agents', tabs: [
-    { path: '/agents', label: 'Agents', icon: 'agents', min: 'developer', also: ['/skills/'] },
+    { path: '/agents', label: 'Agents', icon: 'agents', min: 'developer', also: ['/skills/'], not: ['/playground'] },
+    { path: '/playground', label: 'Playground', icon: 'send', min: 'developer', ends: ['/playground'] },
     { path: '/team', label: 'Teams', icon: 'team', min: 'developer', also: ['/teams/'] },
     { path: '/traces', label: 'Runs and traces', icon: 'trace', min: 'developer' },
     { path: '/evals', label: 'Evals', icon: 'eval', min: 'developer', also: ['/eval-runs/'] },
@@ -64,6 +65,8 @@ export function tabMatches(tab, path) {
   if (!tab.path) return false;
   const p = String(path).split('?')[0];
   if (tab.exact) return p === tab.path;
+  if (tab.not && tab.not.some(n => p.endsWith(n))) return false; // a page of this tab that has a tab of its own
+  if (tab.ends && tab.ends.some(n => p.endsWith(n))) return true;
   return p === tab.path || p.startsWith(tab.path + '/') || (tab.also || []).some(a => p.startsWith(a));
 }
 

@@ -42,7 +42,7 @@ Each page says what was checked against the real service and what was not.
 | Page | What it covers |
 | --- | --- |
 | [Agents](agents.md) | A named, versioned agent: instructions, skills, tools, model, tier and an optional monthly budget. |
-| [Agent builder](agent-builder.md) | Making and editing an agent as parts, with the agent to talk to beside it. |
+| [Agent builder](agent-builder.md) | Making and editing an agent as parts, and trying it in the Playground. |
 | [Agent bundles and registries](agent-bundles.md) | Exporting and importing an agent as a file, and pushing it to a container registry. |
 | [Publishing agent versions](publishing-agent-versions.md) | A gate that makes a new version a candidate until an eval suite passes. |
 | [Evals](evals.md) | Suites of cases that test an agent before people rely on it. |
