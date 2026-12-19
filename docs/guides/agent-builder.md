@@ -6,8 +6,8 @@ nav_order: 37
 
 # Agent builder
 
-The builder is where you make and edit an [agent](agents.md). It shows what the agent is made of, as parts, with the agent
-to talk to beside it. **New agent** and **Edit** open it.
+The builder is where you make and edit an [agent](agents.md). It shows what the agent is made of, as parts. **New agent** and **Edit**
+open it; **Try it in the Playground** opens the screen where you talk to the agent.
 
 Use it for any change to an agent's instructions, model, skills or tools. Every save is a new version.
 
@@ -24,7 +24,7 @@ Use it for any change to an agent's instructions, model, skills or tools. Every 
 | Action | Minimum role | Extra rule |
 | --- | --- | --- |
 | Open the builder and save a version | Developer | The tool list holds only what your role may use. A version a developer saved runs with at most a developer's rights, whoever runs it ([why](../design/054-developers-write-agents.md)). |
-| Talk to the agent | Developer | On the agent's own page, not in the builder; it talks to the saved version as you |
+| Talk to the agent | Developer | In **Agents › Playground**, not in the builder. Pick the agent and a version; it answers as you. Earlier chats are listed there and kept in your browser only |
 
 ## How it works
 

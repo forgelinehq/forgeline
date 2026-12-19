@@ -9,6 +9,7 @@ import { checkInstructions } from '../lib/markdown.js';
 import { groupTools, toolInfo, TIERS, tierTitle } from '../lib/tools.js';
 import { pushDrawer } from './pushes.js';
 import { filterAgents, stateCounts } from '../lib/agentlist.js';
+import { agentTabs } from '../lib/agenttabs.js';
 
 // Agents and skills. Every save is a new version; old versions are never edited, and a rollback is
 // a copy of an old version saved as the newest one.
@@ -245,9 +246,9 @@ function skillForm(sk, after) {
 export async function agentPage({ params }) {
   const admin = atLeast(session.role, 'admin'), writer = atLeast(session.role, 'developer');
   const el = h('div', {});
-  let ag, selected = 0, skills = [], tools = [], suites = [];
+  let ag, selected = 0, skills = [], tools = [], suites = [], models = [];
   async function load(keep) {
-    try { [ag, skills, tools, suites] = await Promise.all([get('/v1/ai/agents/' + encodeURIComponent(params.id)), get('/v1/ai/skills').then(r => r.skills), get('/v1/ai/tools').then(r => r.tools), get('/v1/ai/evals?agent=' + encodeURIComponent(params.id)).then(r => r.suites).catch(() => [])]); } catch (e) { return mount(el, errorBox(e.message)); }
+    try { [ag, skills, tools, suites, models] = await Promise.all([get('/v1/ai/agents/' + encodeURIComponent(params.id)), get('/v1/ai/skills').then(r => r.skills), get('/v1/ai/tools').then(r => r.tools), get('/v1/ai/evals?agent=' + encodeURIComponent(params.id)).then(r => r.suites).catch(() => []), get('/v1/models').then(r => r.models).catch(() => [])]); } catch (e) { return mount(el, errorBox(e.message)); }
     if (!keep || !ag.versions.some(v => v.n === selected)) selected = ag.current;
     draw();
   }
@@ -264,7 +265,7 @@ export async function agentPage({ params }) {
         h('div', { class: 'min-w-0 flex-1' },
           h('h1', { class: 'h-page' }, ag.name),
           h('p', { class: 'muted mt-1 text-sm' }, ag.description || 'No description.'),
-          h('div', { class: 'mt-2 flex flex-wrap items-center gap-2 text-xs' }, ag.disabled ? h('span', { class: 'pill-idle' }, 'Off') : h('span', { class: 'pill-ok' }, 'On'), tierPill(v.tier), v.model ? h('span', { class: 'pill-idle', id: 'agent-model-pill' }, v.model) : null,
+          h('div', { class: 'mt-2 flex flex-wrap items-center gap-2 text-xs' }, ag.disabled ? h('span', { class: 'pill-idle' }, 'Off') : h('span', { class: 'pill-ok' }, 'On'), tierPill(v.tier), v.model ? h('span', { class: 'pill-idle', id: 'agent-model-pill', title: v.model }, (() => { const m = models.find(x => x.ref === v.model); return m ? m.label + ' · ' + m.provider_name : v.model; })()) : null,
             h('span', { class: 'muted' }, 'Version ' + v.n + (v.n === ag.current ? ' (current)' : ' (older)')), shortHash(v.hash))),
         downloadMenu(ag, v),
         admin && !ag.archived_at && h('button', { class: 'btn-secondary btn-sm', type: 'button', id: 'agent-push', onclick: () => pushDrawer(ag, v) }, icon('upload', 'size-3.5'), 'Push v' + v.n),
@@ -283,8 +284,9 @@ export async function agentPage({ params }) {
           h('a', { class: 'btn-primary btn-sm', id: 'new-version', href: '#/agents/' + ag.id + '/build' }, icon('edit', 'size-3.5'), 'Edit'))),
       ag.archived_at ? h('div', { class: 'mb-4' }, notice('warn', `Archived ${relTime(ag.archived_at)} by ${ag.archived_by}. It is deleted for good 30 days after that unless you restore it.`))
         : ag.disabled && h('div', { class: 'mb-4' }, notice('warn', 'This agent is off. It cannot run and the assistant cannot hand it work.')),
-      h('div', { class: 'grid gap-4 lg:grid-cols-5' },
-        h('div', { class: 'min-w-0 space-y-4 lg:col-span-3' },
+      agentTabs(ag.id, 'overview'),
+      h('div', { class: 'grid gap-4' },
+        h('div', { class: 'min-w-0 max-w-4xl space-y-4' },
           section('Instructions', markdownBox(v.instructions, 'agent-instructions')),
           section('Skills it follows',
             v.skills.length ? h('ul', { class: 'grid gap-2 sm:grid-cols-2' }, v.skills.map(p => h('li', {}, h('a', { class: 'flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:border-brand-300 dark:border-slate-700 dark:hover:border-brand-500/50', href: '#/skills/' + p.id },
@@ -299,8 +301,7 @@ export async function agentPage({ params }) {
               return ch.length ? h('ul', { class: 'mt-3 space-y-0.5 text-sm', id: 'agent-changes' }, ch.map(c => h('li', {}, c))) : null; })()),
           publishingCard(ag, suites, admin, writer, () => load(true)),
           h('section', { class: 'card' }, h('div', { class: 'border-b border-slate-200 px-5 py-3 dark:border-slate-800' }, h('h2', { class: 'h-section' }, 'Versions')),
-            versionTable(ag.versions, ag.current, selected, (n) => { selected = n; draw(); }, writer && (admin || !ag.gate) && rollback))),
-        h('div', { class: 'min-w-0 lg:col-span-2' }, chatPanel(ag, v))));
+            versionTable(ag.versions, ag.current, selected, (n) => { selected = n; draw(); }, writer && (admin || !ag.gate) && rollback)))));
   }
   async function rollback(n) {
     if (!await confirmDialog({ title: `Make v${n} current again?`, body: `It is saved as a new version with the same instructions, skills, tools and tier as v${n}. Nothing is erased.`, confirmLabel: 'Roll back' })) return;

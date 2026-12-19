@@ -8,7 +8,7 @@ import { instructionsEditor } from '../lib/insteditor.js';
 import { checkInstructions } from '../lib/markdown.js';
 import { TIERS } from '../lib/tools.js';
 import { TABS, draftFrom, draftBody, changed, pickerGroups, tabFilters, toggle, tabSummary, partChips } from '../lib/builder.js';
-import { avatar, chatPanel } from './agents.js';
+import { avatar } from './agents.js';
 
 const TONE = { ok: 'pill-ok', warn: 'pill-wait', info: 'pill-idle' };
 const tagPill = (t) => h('span', { class: TONE[t.tone] + ' px-1.5 py-0 text-[11px]' }, t.text);
@@ -132,9 +132,8 @@ export async function agentBuilderPage({ params }) {
   const note = h('input', { id: 'agent-note', class: 'input w-52 max-w-full', maxlength: '200', placeholder: ag ? 'What changed and why' : 'First version', 'aria-label': 'Note for this version', oninput: (e) => { d = { ...d, note: e.target.value }; } });
   const saveBtn = h('button', { class: 'btn-primary', type: 'button', id: 'agent-save', onclick: () => save(saveBtn) }, icon('check', 'size-4'), ag ? 'Save version' : 'Create agent');
 
-  // Talk to it: the saved version, beside what is being built. Trying an unsaved draft comes with the playground.
-  const tryIt = ag && cur ? h('div', { class: 'space-y-2' }, chatPanel(ag, cur), h('p', { class: 'muted px-1 text-xs', id: 'builder-try-note' }, 'Talks to the saved v' + cur.n + '. Save to try your changes.'))
-    : h('aside', { class: 'card card-pad muted text-sm' }, 'Create the agent, then talk to it here.');
+  // Trying it is its own screen now: the playground, with the agent and version picked there.
+  const tryIt = ag ? h('a', { class: 'btn-secondary btn-sm', id: 'builder-try', href: '#/agents/' + ag.id + '/playground' }, icon('send', 'size-3.5'), 'Try it in the Playground') : null;
 
   drawStatus(); drawModel(); drawParts();
   mount(el,
@@ -143,9 +142,7 @@ export async function agentBuilderPage({ params }) {
       avatar(d.name || 'New', ag?.id || 'new', 'size-9 text-xs'), name, status, h('div', { class: 'flex-1' }), modelChip, note, saveBtn),
     h('div', { class: 'mb-4' }, desc),
     problemBox,
-    h('div', { class: 'grid gap-4 lg:grid-cols-5' },
-      h('div', { class: 'min-w-0 lg:col-span-3' }, h('p', { class: 'muted mb-2 text-sm' }, 'What this agent is made of. Add or Change on a part opens the side panel.'), parts),
-      h('div', { class: 'min-w-0 lg:col-span-2 lg:sticky lg:top-20 lg:self-start' }, tryIt)));
+    h('div', { class: 'max-w-4xl min-w-0' }, h('div', { class: 'mb-2 flex flex-wrap items-center justify-between gap-2' }, h('p', { class: 'muted text-sm' }, 'What this agent is made of. Add or Change on a part opens the side panel.'), tryIt), parts));
   // Leaving with a draft that differs from what was opened asks first (an untouched new agent does not).
   el.leaveGuard = () => ({ dirty: !saved && changed({ ...d, instructions: ins.value() }, base), ask: () => leaveDialog({ what: 'this agent', save: () => save({}, true) }) });
   return el;
