@@ -5,7 +5,7 @@ nav_order: 5
 
 # Status
 
-**Pre-alpha**, maintained by one person. Built to be tried on a laptop or a small server. Updated 2026-11-27.
+**Pre-alpha**, maintained by one person. Built to be tried on a laptop or a small server. Updated 2026-12-22.
 
 ## What works
 
@@ -18,7 +18,7 @@ Everything below is built and tested with the race detector, and the console in 
 | Templates | Reviewed, versioned OpenTofu modules added like blocks: Lambda function, Step Functions workflow, data pipeline (Firehose to S3 with Athena), EKS cluster with namespaces; a Resource block for any AWS resource type an administrator allows |
 | Guardrails | Every preview is checked before it can be sent: built-in deny and warn rules, plus policy packs (Trivy, Checkov, your own Conftest rules) |
 | Cloud | AWS sign-in (IAM Identity Center, profiles, IAM Roles Anywhere), several accounts, the Watch map, a page per AWS service, Google Cloud and Azure read-only, Kubernetes read-only, what Forgeline built checked against AWS |
-| Changes | Every change is a proposal an administrator approves: stacks, environments, blueprints and the AWS calls an agent drafted, with approval rules (two approvals, named approvers) |
+| Changes | On a protected AWS account (the default) a change is a proposal an administrator approves: stacks, environments, blueprints and the AWS calls an agent drafted, with approval rules (two approvals, named approvers). Accounts an administrator marks can be changed with the person's own approval, or directly |
 | Models | Providers: Anthropic, OpenAI, Gemini, Azure OpenAI, AWS Bedrock and OpenAI-compatible servers (Ollama, vLLM, OpenRouter…), with keys in the vault, prices, a monthly limit and a fallback per provider, and a live call log. Each agent can have its own `provider/model` |
 | AI | The assistant (with lookups, memory, and cards that write skills, agents and workflows for you to confirm), agents with skills, tools and versions, teams with a lead that splits the work, workflows drawn on a canvas (agents, lookups, decisions, questions for people, merges and loops), missions, MCP servers, per-service switches for the AI, an access policy per tool, budgets per agent, deleted agents kept 30 days |
 | Assistant | Writes and uses its own tools (an administrator approves them), saves and previews blueprints from a card, takes AWS actions as a list that Forgeline turns into the script, plans and asks, runs commands in a sandbox container (off until an administrator turns it on), autopilot, memory as files, Claude Code or another agent over the Agent Client Protocol as its engine |

@@ -66,7 +66,7 @@ export async function agentBuilderPage({ params }) {
       h('section', { class: 'card card-pad space-y-3', 'data-part': 'Instructions' }, h('div', { class: 'flex items-center gap-3' }, tile('instructions', true),
         h('div', {}, h('h2', { class: 'font-semibold' }, 'Instructions'), h('p', { class: 'muted text-xs' }, 'What it does and how, part by part. They are written as one Markdown text, which the model receives exactly.'))), ins.el),
       part('Skills', skills.length ? 'Step-by-step procedures it follows, each pinned to its version' : 'None yet: procedures it can follow, from Agents › Skills or the Library', 'skills', 'Skills', skills),
-      part('MCP servers', mcp.length ? 'Read-only tools from connected MCP servers' : data.tools.some(t => t.needs === 'mcp-server') ? 'None picked' : 'No MCP server tools are turned on yet', 'plug', 'MCP servers', mcp),
+      part('MCP servers', mcp.length ? 'Tools from connected MCP servers' : data.tools.some(t => t.needs === 'mcp-server') ? 'None picked' : 'No MCP server tools are turned on yet', 'plug', 'MCP servers', mcp),
       part('Tools', tools.length ? 'What it can look at or ask for in Forgeline and your clouds' : 'Nothing: it can only answer from what you tell it', 'tool', 'Tools', tools),
       part('Guardrails', tier.text, 'guardrails', 'Guardrails', [], h('div', { class: 'flex flex-wrap gap-1.5 text-xs' }, h('span', { class: d.tier === 'T1' ? 'pill-wait' : 'pill-ok' }, tier.title),
         h('span', { class: 'pill-idle', title: 'Works as the person who asks; an administrator approves changes; tool results are data; its runs are audited' }, icon('lock', 'size-3'), '4 rules always on'),
@@ -152,6 +152,6 @@ function emptyText(tab, query) {
   if (query) return 'Nothing matches “' + query + '”.';
   if (tab === 'Models') return 'No models yet. Add a provider under Settings › Models and providers.';
   if (tab === 'Skills') return 'No skills yet. Write one under Agents › Skills or install one from the Library.';
-  if (tab === 'MCP servers') return 'No MCP server tools are turned on. An administrator connects a server and turns on its read-only tools.';
+  if (tab === 'MCP servers') return 'No MCP server tools are turned on. An administrator connects a server and turns on its tools.';
   return 'Nothing here.';
 }

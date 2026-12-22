@@ -21,6 +21,23 @@ are in [PLAN.md](PLAN.md).
 | M5 | Progressive delivery | One declaration for canary and blue-green on Kubernetes with metric-driven rollback | Not started |
 | M6 | AI agents | Governed agent steps with scoped credentials and cost tracking; failure triage; fix suggestions as pull requests, never auto-applied | Largely built beyond the original wording: agent steps (note 007), agent graphs, teams, schedules, Agent Studio with six model providers, budgets and cost per agent, traces, evals with a publish gate, missions, runbooks, developers writing agents and workflows (note 054), and the assistant as a sandboxed agent (notes 044 to 054). Open: failure triage as pull requests, Codex and Copilot as pipeline steps |
 | M7 | Migration and breadth | Importers for Jenkinsfile and GitHub Actions workflows; Bitbucket and GitLab triggers; additional cloud targets | Not started |
+| M8 | Command line | From a terminal, on a laptop or in CI: sign in to a server, talk to the assistant, run agents and workflows, follow runs and logs, approve or deny; see [design/067](design/067-command-line.md) | Proposed. `forgeline run`, `submit`, `onboard` and `mcp` exist today |
+| M9 | Mobile | On a phone: get told when something needs you, approve or deny it, ask the assistant, read runs and logs; see [design/068](design/068-mobile.md) | Proposed |
+
+## Direction: it acts, it is not read-only
+
+Maintainer decisions of 2026-11-21, 11-29 and 12-05: the assistant and agents do work, and an administrator sets how far.
+Built: commands and code in a sandbox, the server shell, MCP tools that create, change and delete, and the three AWS
+account levels ([note 056](design/056-open-cloud-accounts.md)). **Still read-only, to be built in slices, each with its
+own design note:**
+
+1. Kubernetes: apply, scale, restart, roll back, delete.
+2. Jenkins (built-in tools): start and stop a build.
+3. Google Cloud and Azure: changes, with the same account levels as AWS.
+4. AWS for agents, workflows and schedules: today they only file proposals. Needs a decision on what runs with nobody
+   present.
+5. AWS call lists on open accounts: today only single commands run directly.
+6. The access policy: a tool that changes something cannot be set to Allow.
 
 ## Assistant as a colleague and Claude Code as the agent (notes 052 and 053)
 

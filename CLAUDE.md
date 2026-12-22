@@ -58,7 +58,9 @@ what to do next**. The project is pre-alpha and maintained by one person.
    input, secrets, and external actions unless each is declared and granted.
 3. No in-process plugins. Steps run as containers.
 4. Local first: anything that runs in a cluster must also run on a laptop.
-5. Humans approve anything that changes production. AI actions are audited.
+5. The assistant and agents act, they are not read-only. An administrator sets how far: protected accounts (the default)
+   keep a person's approval; what an administrator has opened or turned on runs without a second one. AI actions are
+   audited.
 
 ## Conventions
 

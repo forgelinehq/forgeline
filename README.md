@@ -4,6 +4,10 @@ Forgeline is an open-source, self-hostable delivery platform where AI agents run
 It aims to combine typed pipelines, isolated execution, built-in security gates, and
 progressive delivery (canary and blue-green) in one tool you can run yourself.
 
+Its assistant and agents do work, they do not only look. What an administrator allows, they may do: run commands and
+code in a sandbox, use MCP tools that create, change and delete, and change AWS on the accounts marked for it. New
+accounts start protected, and everything that changes something is audited.
+
 > **Status: pre-alpha.** Pipelines run on a laptop in Docker, with a server, a web console and a
 > GitHub trigger. The trust model is partly built. See [docs/ROADMAP.md](docs/ROADMAP.md) for what
 > is done and what is not.
@@ -87,7 +91,9 @@ Research done in October 2026 pointed to four gaps:
    external actions unless it explicitly declares and is granted each one.
 4. **Small core, no in-process plugins.** Steps run as containers. Extensions use versioned,
    typed interfaces.
-5. **Humans approve anything that changes production.** Every AI action is audited.
+5. **The administrator decides how far it may go.** Accounts start protected, where a person approves each change.
+   An administrator can let people approve their own, or open an account so changes run without approval. What an
+   administrator has turned on is not asked for twice. Every AI action is audited.
 
 ## Layout
 
