@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -41,6 +42,16 @@ func newScriptedLLM(t *testing.T, replies ...string) *scriptedLLM {
 		f.mu.Unlock()
 		if blk != nil {
 			<-blk
+		}
+		if strings.HasPrefix(text, "RAW:") { // a whole response body, as the API would send it
+			io.WriteString(w, strings.TrimPrefix(text, "RAW:"))
+			return
+		}
+		if strings.HasPrefix(text, "STATUS:") { // a refusal with this status
+			code, _ := strconv.Atoi(strings.TrimPrefix(text, "STATUS:"))
+			w.WriteHeader(code)
+			io.WriteString(w, `{"error":{"message":"busy"}}`)
+			return
 		}
 		if strings.HasPrefix(text, "TOOL:") { // a real tool call: TOOL:<name>:<json arguments>
 			parts := strings.SplitN(strings.TrimPrefix(text, "TOOL:"), ":", 2)
@@ -156,9 +167,13 @@ func TestAssistantLookupRulesAreStrict(t *testing.T) {
 	if r := ask(dev, bare+"\n```json\n"+bare+"\n```", "done"); len(r.Lookups) != 1 {
 		t.Errorf("a call written twice ran %d lookups", len(r.Lookups))
 	}
-	// Two different blocks in one reply: the first runs, and the model is told the other did not.
-	two := lookupReply("get_run", map[string]string{"id": runID}) + "\n" + lookupReply("aws_summary", nil)
-	if r := ask(dev, two, "done"); len(r.Lookups) != 1 || !strings.Contains(llm.lastUser(1), "NOT run") {
+	// Two different looks in one reply both run. A change after a look waits: the model has not seen the look yet.
+	two := lookupReply("get_run", map[string]string{"id": runID}) + "\n" + lookupReply("list_pipelines", nil)
+	if r := ask(dev, two, "done"); len(r.Lookups) != 2 {
+		t.Errorf("two looks: %+v; the model was told: %s", r, llm.lastUser(1))
+	}
+	mixed := lookupReply("get_run", map[string]string{"id": runID}) + "\n" + lookupReply("prepare_action", map[string]string{"name": "x"}) + "\n" + lookupReply("list_pipelines", nil)
+	if r := ask(dev, mixed, "done"); len(r.Lookups) != 1 || !strings.Contains(llm.lastUser(1), "NOT run: prepare_action, list_pipelines") {
 		t.Errorf("two blocks: %+v; the model was told: %s", r, llm.lastUser(1))
 	}
 
@@ -242,19 +257,19 @@ func TestAnInvokeStyleCallIsRunAndAMixedOneIsNotShownRaw(t *testing.T) {
 	}
 }
 
-// A model that asks for the same thing in many places at once sends several calls in one reply. The first runs, the model
-// is told the rest did not, and nothing is shown raw; text between the calls is still an answer, not a call.
-func TestSeveralCallsInOneReplyRunTheFirstAndSayTheRestDidNot(t *testing.T) {
+// A model that asks for several things at once sends several calls in one reply. Those that only look all run in the one
+// step, and nothing is shown raw; text between the calls is still an answer, not a call.
+func TestSeveralLooksInOneReplyRunTogether(t *testing.T) {
 	two := `<function_calls>
 <invoke name="list_pipelines"></invoke>
 <invoke name="list_runs"><parameter name="limit">3</parameter></invoke>
 <invoke name="list_pipelines"></invoke>
 </function_calls>`
 	c, ok := parseLookup(two)
-	if !ok || c.Tool != "list_pipelines" || len(c.Skipped) != 2 || c.Skipped[0] != "list_runs" || c.Skipped[1] != "list_pipelines" {
+	if !ok || c.Tool != "list_pipelines" || len(c.More) != 2 || c.More[0].Tool != "list_runs" || c.More[1].Tool != "list_pipelines" {
 		t.Fatalf("parsed %+v %v", c, ok)
 	}
-	if c, ok := parseLookup(`<invoke name="list_runs"><parameter name="limit">3</parameter></invoke>`); !ok || len(c.Skipped) != 0 {
+	if c, ok := parseLookup(`<invoke name="list_runs"><parameter name="limit">3</parameter></invoke>`); !ok || len(c.More) != 0 {
 		t.Errorf("a single call: %+v %v", c, ok)
 	}
 	for name, reply := range map[string]string{
@@ -286,11 +301,8 @@ func TestSeveralCallsInOneReplyRunTheFirstAndSayTheRestDidNot(t *testing.T) {
 		t.Fatalf("the model was asked %d times, want 2 (the call, then the answer)", m.llm.count())
 	}
 	last := m.llm.lastUser(1)
-	if !strings.Contains(last, "Result of lookup list_pipelines") || !strings.Contains(last, "only the first ran") || !strings.Contains(last, "NOT run: list_runs, list_pipelines") {
-		t.Errorf("the model was not told which calls did not run:\n%s", last)
-	}
-	if strings.Contains(strings.SplitN(last, "</lookup_result>", 2)[0], "NOT run") {
-		t.Error("the note is inside the data block")
+	if !strings.Contains(last, "Result of lookup list_pipelines") || !strings.Contains(last, "Result of lookup list_runs") || strings.Count(last, "</lookup_result>") != 3 || strings.Contains(last, "NOT run") {
+		t.Errorf("the looks did not all run:\n%s", last)
 	}
 }
 

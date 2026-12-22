@@ -87,7 +87,8 @@ func openAIChat(ctx context.Context, client *http.Client, base, key, model, syst
 	}
 	var out struct {
 		Choices []struct {
-			Message struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
 				Content   *string `json:"content"`
 				ToolCalls []struct {
 					Function struct {
@@ -105,12 +106,21 @@ func openAIChat(ctx context.Context, client *http.Client, base, key, model, syst
 	if err := json.Unmarshal(data, &out); err != nil {
 		return "", modelUsage{}, resp.StatusCode, fmt.Errorf("%s sent a reply that could not be read", who)
 	}
-	if len(out.Choices) > 0 && native != nil && len(out.Choices[0].Message.ToolCalls) > 0 {
-		f := out.Choices[0].Message.ToolCalls[0].Function // one call at a time: the loop runs it and asks again
-		return native.asBlock(f.Name, json.RawMessage(f.Arguments)), modelUsage{Calls: 1, Input: out.Usage.Prompt, Output: out.Usage.Completion}, resp.StatusCode, nil
+	use := modelUsage{Calls: 1, Input: out.Usage.Prompt, Output: out.Usage.Completion}
+	if len(out.Choices) == 0 {
+		return "", use, resp.StatusCode, errors.New("the model sent an empty reply")
 	}
-	if len(out.Choices) == 0 || out.Choices[0].Message.Content == nil || strings.TrimSpace(*out.Choices[0].Message.Content) == "" {
-		return "", modelUsage{}, resp.StatusCode, errors.New("the model sent an empty reply")
+	choice := out.Choices[0]
+	var calls []string
+	if native != nil {
+		for _, c := range choice.Message.ToolCalls {
+			calls = append(calls, native.asBlock(c.Function.Name, json.RawMessage(c.Function.Arguments)))
+		}
 	}
-	return *out.Choices[0].Message.Content, modelUsage{Calls: 1, Input: out.Usage.Prompt, Output: out.Usage.Completion}, resp.StatusCode, nil
+	text := ""
+	if choice.Message.Content != nil {
+		text = *choice.Message.Content
+	}
+	reply, err := finishReply(choice.FinishReason, text, calls)
+	return reply, use, resp.StatusCode, err
 }

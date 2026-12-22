@@ -79,7 +79,8 @@ func (s *Server) bedrockConverse(ctx context.Context, p Provider, model, system 
 				} `json:"content"`
 			} `json:"message"`
 		} `json:"output"`
-		Usage struct {
+		StopReason string `json:"stopReason"`
+		Usage      struct {
 			Input  int64 `json:"inputTokens"`
 			Output int64 `json:"outputTokens"`
 		} `json:"usage"`
@@ -93,10 +94,9 @@ func (s *Server) bedrockConverse(ctx context.Context, p Provider, model, system 
 			sb.WriteString(*c.Text)
 		}
 	}
-	if strings.TrimSpace(sb.String()) == "" {
-		return "", modelUsage{}, http.StatusOK, errors.New("the model sent an empty reply")
-	}
-	return sb.String(), modelUsage{Calls: 1, Input: r.Usage.Input, Output: r.Usage.Output}, http.StatusOK, nil
+	use := modelUsage{Calls: 1, Input: r.Usage.Input, Output: r.Usage.Output}
+	reply, err := finishReply(r.StopReason, sb.String(), nil)
+	return reply, use, http.StatusOK, err
 }
 
 // bedrockStatus maps a Bedrock error to the HTTP status it stands for, so a provider's fallback is used only when the

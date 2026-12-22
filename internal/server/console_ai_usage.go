@@ -53,6 +53,10 @@ type modelUsage struct {
 
 	Provider string `json:"-"` // who answered: a provider's id, or the assistant's backend
 	Model    string `json:"-"`
+	// CacheRead and CacheWrite are the part of Input that was read from or written to the model's prompt cache; they
+	// cost less or a little more than plain input (see inputPrice).
+	CacheRead  int64 `json:"-"`
+	CacheWrite int64 `json:"-"`
 }
 
 func (u modelUsage) tokens() int64 { return u.Input + u.Output }
