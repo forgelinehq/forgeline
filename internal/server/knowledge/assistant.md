@@ -54,6 +54,9 @@ The panel docks at the side (drag its edge, or use the wide button) or floats as
 remembers your choice. On a wide screen, **Full page** gives it the whole page below the top bar, for long answers, plans and
 run graphs; **Side panel**, Escape or opening another page brings the page back.
 
+The panel stays beside you, with its conversation, until you close it: move between pages, leave the **Chat** page or
+reload, and it is still there. A narrow screen has no room beside the page, so there it closes when you leave Chat.
+
 ## Set it up
 
 1. Open **Settings → AI → Assistant model** (or **Settings → Connections**, then **Claude**).
