@@ -170,7 +170,7 @@ AWS. Afterwards the canvas shows **Removed**, and the blueprint can be built aga
 
 - **Preview, then exactly that.** Approval applies the saved plan and nothing else. A plan made stale by another change,
   or older than an hour, cannot be sent.
-- **An administrator.** Whoever sends a change cannot approve it.
+- **An administrator.** A change waits for an administrator, who may be the one who sent it.
 - **Safe settings are not options.** Files are private and encrypted, tables and buckets keep their data if you remove
   them, and only a front door is reachable from the internet. See [Blueprints](blueprints-and-environments.md#guardrails).
 - **Least privilege per link.** A block's role gets only what it is linked to. An agent block never gets a public port.

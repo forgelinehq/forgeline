@@ -32,7 +32,7 @@ blueprints.
 | Add, remove or **Allow changes** for an extra account | Administrator | An added account is read-only until allowed |
 | Turn the AWS MCP Server on or off | Administrator | Shown on the primary account only |
 | Propose a change (deploy the demo, propose a stack deletion, start, stop or reboot an instance) | Developer | With a reason; for an added account only after **Allow changes** |
-| Approve or reject a change | Administrator | Not the person who proposed it |
+| Approve or reject a change | Administrator | May be the person who proposed it |
 | Cancel a proposal | Developer | Your own; an administrator can cancel any |
 
 ## How it works
@@ -58,7 +58,7 @@ blueprints.
 No AWS CLI is needed for the sign-in.
 
 {: .important }
-Pick a **read-only role** if you only want to look. Changes always need a second administrator's approval, but they run
+Pick a **read-only role** if you only want to look. On a protected account changes need an administrator's approval, but they run
 with whichever role you picked.
 
 ## Use a server profile

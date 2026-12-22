@@ -39,8 +39,8 @@ make run-local        # needs Go and Docker; builds and starts the server on 127
 
 Open the link it prints. The first visit asks you to create an administrator, using the token
 the server printed. From the console you can write and run pipelines, add secrets, connect GitHub,
-see the Docker host, connect an AWS account, and propose cloud changes that a second administrator
-must approve. The sidebar has seven spaces: **Home** (what needs you, an ask bar for the assistant, spend and
+see the Docker host, connect an AWS account, and propose cloud changes that an administrator
+approves. The sidebar has seven spaces: **Home** (what needs you, an ask bar for the assistant, spend and
 security at a glance), **Agents**, **Workflows**, **Delivery**, **Cloud**, **Operations** and **Security**, with the
 pages as tabs inside each, and setup behind the Settings gear. In Settings › Connections › AWS › Services you choose,
 for each AWS service (S3, ECS, ECR and so on), whether the assistant and agents may not see it, only look,

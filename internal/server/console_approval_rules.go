@@ -14,10 +14,9 @@ import (
 	"github.com/forgelinehq/forgeline/internal/docstore"
 )
 
-// Approval rules (design note 032). With no rules a change needs one administrator who did not propose it, as
-// before. A rule can ask for two approvals, and can name which administrators may approve, for the changes it
+// Approval rules (design note 032). With no rules a change needs one administrator, who may be the proposer. A rule can ask for two approvals, and can name which administrators may approve, for the changes it
 // matches. Every matching rule applies and the strictest wins. Rules only add requirements: nothing here can let
-// a proposer approve their own change, let a non-administrator approve, or skip a check the approval runs.
+// a non-administrator approve, or skip a check the approval runs.
 
 const (
 	idApprovalRules  = "approval-rules"

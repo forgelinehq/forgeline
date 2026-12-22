@@ -31,7 +31,7 @@ workflow proposes changes your cloud until an administrator approves it.
 | Skip a setup step | Administrator | |
 | Propose a change (a cloud change, or through the assistant) | Developer | |
 | Withdraw a proposal | Developer | Only the person who proposed it, or an administrator |
-| Approve or reject a proposal or cloud change | Administrator | Never the person who proposed it; the [approval rules](approval-rules.md) can ask for more approvals or name who may approve |
+| Approve or reject a proposal or cloud change | Administrator | May be the person who proposed it; the [approval rules](approval-rules.md) can ask for more approvals or name who may approve |
 
 ## How it works
 
@@ -90,8 +90,8 @@ Below the list, **Runbook fixes** and **Agent pushes** appear when there are any
 
 ## Security model
 
-- **A different person.** The Approve button is disabled for your own proposal, with "You proposed this, so someone
-  else must approve it", and the server refuses it too. The same goes for approving twice yourself.
+- **One approval per person.** An administrator may approve their own proposal. Where a rule asks for two approvals,
+  the same person cannot give both.
 - **Exact text.** An AI proposal's approve call carries the hash of the script you read.
 - **Rules can tighten it.** [Approval rules](approval-rules.md) add a second approval or restrict who may approve, and
   the strictest matching rule wins.
@@ -100,7 +100,7 @@ Below the list, **Runbook fixes** and **Agent pushes** appear when there are any
 ## Limits and verification
 
 Who is asked to approve, which runs, findings and connections are listed, and their order were tested under Node;
-removing the "not your own proposal" rule and the "administrators only" rule each made the tests fail
+removing the "administrators only" rule made the tests fail
 ([note 029](../design/029-console-spaces-and-home.md), "What was checked").
 
 {: .warning }

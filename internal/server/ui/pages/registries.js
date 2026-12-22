@@ -1,5 +1,5 @@
 // Settings › Agent registries (design note 046, step 3): where agents may be pushed. A registry's token goes into the
-// vault and is never shown again. Pushing is a proposal another administrator approves, from an agent's page.
+// vault and is never shown again. Pushing is a proposal an administrator approves, from an agent's page.
 import { h, icon, mount, pageHeader, spinner, errorBox, notice, toast, modal, field, emptyState, relTime, confirmDialog } from '../lib/dom.js';
 import { get, post, put, del } from '../lib/api.js';
 
@@ -14,7 +14,7 @@ export async function registriesPage() {
     mount(el, pageHeader('Agent registries', ''), spinner());
     let list;
     try { list = (await get('/v1/ai/registries')).registries; } catch (e) { mount(el, pageHeader('Agent registries', ''), errorBox(e.message)); return; }
-    mount(el, pageHeader('Agent registries', 'Container registries agents can be pushed to, so they run anywhere with docker agent run. A push is always a proposal another administrator approves.',
+    mount(el, pageHeader('Agent registries', 'Container registries agents can be pushed to, so they run anywhere with docker agent run. A push is always a proposal an administrator approves.',
       h('button', { class: 'btn-primary', type: 'button', id: 'registry-add', onclick: () => form(null) }, icon('plus', 'size-4'), 'Add registry')),
       list.length ? h('div', { class: 'card divide-y divide-slate-200 dark:divide-slate-800', id: 'registry-list' }, list.map(row))
         : emptyState('box', 'No registries yet', 'Add GitHub Container Registry, Docker Hub or any OCI registry. Then an agent\'s page offers Push to a registry.'));

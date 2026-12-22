@@ -34,7 +34,7 @@ export async function pushDrawer(ag, v) {
       go.disabled = true;
       try {
         const p = await post('/v1/ai/agents/' + encodeURIComponent(ag.id) + '/push', { registry: sel.value, repository: repo.value.trim(), version: v.n, reason: reason.value.trim() });
-        toast('Proposed. Another administrator approves it under Approvals.', 'ok');
+        toast('Proposed. An administrator approves it under Approvals.', 'ok');
         close(); navigate('/pushes/' + p.id);
       } catch (e) { mount(out, errorBox(e.message)); go.disabled = false; }
     } }, icon('upload', 'size-4'), 'Propose the push');

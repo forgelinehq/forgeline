@@ -27,7 +27,7 @@ changes the assistant drafted.
 | --- | --- | --- |
 | Read the rules | Developer | So people know who will review their changes |
 | Create, change or delete rules | Administrator | Audited as `approval.rules` |
-| Approve a change | Administrator | Not the person who proposed it; the rules also apply |
+| Approve a change | Administrator | May be the person who proposed it; the rules also apply |
 
 ## How it works
 
@@ -44,11 +44,10 @@ and then asks for:
 - **Needs**: **One approval** or **Two approvals**. With two, the first approval is recorded and the change keeps waiting ("Approve (1 of 2)"); it
   runs only when a second, administrator approves the same exact change.
 - **Who may approve**: the administrators you tick; everyone else's approval is refused. None ticked means any
-  administrator who did not propose the change.
+  administrator, the proposer included.
 
 Worked example: a rule "Production needs two" with account Production, **Needs** two approvals, and `ada` and `dana`
-ticked under **Who may approve**. A change to Production then waits for both `ada` and `dana`; if `ada` proposed it, only
-`dana` is left and the rule cannot be met, so someone must change the rule.
+ticked under **Who may approve**. A change to Production then waits for both `ada` and `dana`, whichever of them proposed it.
 
 You can keep at most 20 rules. When several rules match, the strictest wins: the most approvals any rule asks for, and only people allowed by every
 rule that names approvers. With no rules, nothing changes. The Approvals page shows on each waiting change how many
@@ -66,7 +65,7 @@ approvals it needs, who already approved, and who may approve next.
 
 ## Security model
 
-- A person can never approve their own proposal, whatever the rules say.
+- An administrator may approve their own proposal; a rule that asks for two approvals still needs a second person.
 - Rules only add requirements. They cannot let a non-administrator approve or skip a check the approval runs.
 - A rule must name active administrators (`approvers[0]: "x" is not an active administrator`), and two approvals need at
   least two people who may approve (`two approvals need at least two people who may approve`).
