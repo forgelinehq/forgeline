@@ -55,6 +55,7 @@ type Notice struct {
 	Delivery string    `json:"delivery"`
 	Problem  string    `json:"problem,omitempty"` // why delivery failed
 	ReadBy   []string  `json:"read_by,omitempty"`
+	Link     string    `json:"link,omitempty"` // the console page to open, for a report
 }
 
 // oneLine keeps a value on one line and short enough for a message.
@@ -68,6 +69,10 @@ func oneLine(s string) string {
 
 // text is the chat message: who, what, where and how serious. Nothing else goes out.
 func (n Notice) text() string {
+	// A report's words stay in the console: the chat message says only that there is something to read.
+	if n.Kind == noticeReport {
+		return fmt.Sprintf("Forgeline: %s %s. Open Notifications in the console to read it.", n.Who, n.Status)
+	}
 	head := "Forgeline: " + n.Who + " ran"
 	switch n.Status {
 	case noticePlanned:

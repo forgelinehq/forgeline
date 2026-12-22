@@ -4,8 +4,8 @@ import { h, mount, pageHeader, relTime, absTime, emptyState, spinner, errorBox, 
 import { get, post, put, del } from '../lib/api.js';
 import { session } from '../app.js';
 
-const KIND = { destructive: ['pill-bad', 'Destructive'], notable: ['pill-wait', 'Worth knowing'] };
-const STATE = { planned: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' };
+const KIND = { destructive: ['pill-bad', 'Destructive'], notable: ['pill-wait', 'Worth knowing'], report: ['pill-idle', 'Report'] };
+const STATE = { planned: 'Running', done: 'Done', failed: 'Failed', finished: 'Finished', stopped: 'Stopped' };
 const DELIVERY = { sent: 'Sent to chat', undelivered: 'Not delivered', off: 'List only' };
 
 function chatCard(st, reload) {
@@ -40,7 +40,7 @@ function table(list) {
       return h('tr', { class: n.unread ? 'font-semibold' : '', 'data-unread': n.unread ? '1' : '0' },
         h('td', { class: 'whitespace-nowrap text-sm', title: absTime(n.time) }, relTime(n.time)),
         h('td', {}, n.who),
-        h('td', { class: 'font-mono text-xs break-all' }, n.what),
+        h('td', { class: n.link ? 'text-sm' : 'font-mono text-xs break-all' }, n.link ? h('a', { class: 'hover:underline', href: '#' + n.link }, n.what) : n.what),
         h('td', { class: 'text-sm' }, n.account || '', n.region && h('span', { class: 'muted' }, ' · ' + n.region)),
         h('td', {}, h('span', { class: cls }, label)),
         h('td', { class: 'text-sm' }, STATE[n.status] || n.status),
@@ -55,7 +55,7 @@ export async function notificationsPage() {
     try { r = await get('/v1/notifications'); } catch (e) { return mount(el, errorBox(e.message)); }
     const list = r.notices.map(n => ({ ...n, unread: !(n.read_by || []).includes(session.name) }));
     mount(el,
-      pageHeader('Notifications', 'Changes people made that you need to know about. Destructive ones are written here before they run.',
+      pageHeader('Notifications', 'What your scheduled teams and workflows found, and changes people made that you need to know about. Destructive changes are written here before they run.',
         r.unread > 0 && h('button', { type: 'button', class: 'btn-secondary', id: 'notify-read', onclick: async () => { await post('/v1/notifications/read'); load(); } }, 'Mark all as seen')),
       h('div', { class: 'space-y-6' }, chatCard(r, load), table(list)));
   }

@@ -75,6 +75,11 @@ eq('ranks never go down the list', a.every((i, n) => n === 0 || a[n - 1].rank <=
 eq('first is an approval, last is waiting', [a[0].tone, a[a.length - 1].tone], ['act', 'wait']);
 eq('newest first within a rank', a.filter(i => i.rank === 0).map(i => i.key), ['proposal:p1', 'change:c1']);
 
+// Reports from unattended runs have their own lines, three at most, and are not counted as changes.
+const rep = (id, status) => ({ id: String(id), time: '2026-10-0' + id, who: 'Night watch', what: 'All quiet', kind: 'report', status, link: '/teams/night', read_by: [] });
+const reps = buildInbox({ notices: { notices: [rep(5, 'finished'), rep(4, 'failed'), rep(3, 'finished'), rep(2, 'finished')] } }, { name: 'ada', role: 'admin' });
+eq('three reports at most, a failed one first', reps.map(i => [i.key, i.tone, i.href]), [['report:4', 'bad', '/teams/night'], ['report:5', 'act', '/teams/night'], ['report:3', 'act', '/teams/night']]);
+
 // Missing sources: the inbox says less, never something wrong.
 eq('nothing readable, nothing listed', buildInbox({}, admin), []);
 const pl = pulse({ overview: src.overview }, []);

@@ -11,7 +11,10 @@ export function parseInline(s) {
   let last = 0, m;
   while ((m = re.exec(s))) {
     if (m.index > last) out.push({ t: 'text', text: s.slice(last, m.index) });
-    out.push(m[1] !== undefined ? { t: 'code', text: m[1] } : { t: 'b', text: m[2] });
+    if (m[1] !== undefined) out.push({ t: 'code', text: m[1] });
+    // A name in `code` inside bold keeps its own look, so the backticks are not shown.
+    else if (/`[^`]+`/.test(m[2])) out.push({ t: 'b', text: m[2], spans: parseInline(m[2]) });
+    else out.push({ t: 'b', text: m[2] });
     last = re.lastIndex;
   }
   if (last < s.length) out.push({ t: 'text', text: s.slice(last) });

@@ -502,6 +502,11 @@ func (s *Server) workTeamRun(ctx context.Context, p Principal, t Team, run TeamR
 			span.Fail("team_failed")
 		}
 		span.End()
+		mu.Lock()
+		defer mu.Unlock()
+		if run.Trigger != "" && run.final() {
+			s.report(ctx, run.TeamName, "/teams/"+run.Team, run.Answer, run.Error)
+		}
 	}()
 	save := func(change func(*TeamRun)) {
 		mu.Lock()

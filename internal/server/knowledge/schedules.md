@@ -51,6 +51,13 @@ Rules for missed and overlapping times:
 | A paused workflow schedule | The workflow still runs by hand, from its webhook and after failed runs |
 | A resumed cron schedule | Waits for its next time instead of running the missed ones |
 
+## What it found
+
+When a run that nobody started by hand ends (a schedule, a webhook or a failed pipeline), it becomes a **report**: a line
+on Home under **Needs you** (three at most, a failed one first) and a row under **Security → Notifications**, both linking
+to the run or the team. Administrators see reports. If a Slack or Teams address is set there, a message says which team or
+workflow finished or failed; the answer itself stays in the console. **Mark all as seen** clears them from Home.
+
 ## Schedule a team
 
 1. Open the team, and under **On a schedule** choose **Schedule a goal**.
