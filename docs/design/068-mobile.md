@@ -7,6 +7,12 @@ Status: **proposed 2026-12-22.** Nothing here is built.
 The maintainer wants a mobile version. What people do away from a desk is small: hear that something needs them, decide,
 ask a question, look at a failure. Drawing workflows and editing settings can stay on the desktop.
 
+## Where it stands
+
+Checked 2026-12-22 at 390 x 844 on a new, empty server: the console already fits the width. What is rough: the set-up
+card's text is squeezed into a narrow column, page tabs run off the right edge, the search button is very small, and the
+full-page chat hides the menu.
+
 ## Proposal: an installable web app first
 
 The console is already one web app that loads nothing from other hosts. Make it installable (a manifest and a service

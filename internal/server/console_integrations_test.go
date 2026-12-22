@@ -278,7 +278,7 @@ func TestHubAndTestForAConnectedGitHub(t *testing.T) {
 	}})
 
 	it := hub(t, admin)["github"]
-	if it.Status != intConnected || !strings.Contains(it.Summary, "Connected") || it.ReadOnlyBy != "provider" {
+	if it.Status != intConnected || !strings.Contains(it.Summary, "Connected") || it.ReadOnlyBy != "" {
 		t.Errorf("github = %+v", it)
 	}
 	var rules string

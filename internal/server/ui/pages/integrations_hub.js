@@ -143,7 +143,7 @@ export async function integrationsHubPage({ params }) {
     }
     if (it.details && it.details.length) out.append(h('dl', { class: 'grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm' }, it.details.map(d => [h('dt', { class: 'muted' }, d.label), h('dd', { class: 'min-w-0 break-words' }, d.value)])));
     const ro = readOnlyText(it);
-    if (ro) out.append(h('div', {}, h('div', { class: 'h-section mb-1' }, 'Read-only'), h('p', { class: 'text-sm' }, ro)));
+    if (ro) out.append(h('div', {}, h('div', { class: 'h-section mb-1' }, it.read_only_by ? 'Read-only' : 'Access'), h('p', { class: 'text-sm' }, ro)));
     if (planned) out.append(h('p', { class: 'muted text-xs' }, 'Not available yet, so there is no Connect button. When it ships it opens here, and every tool it adds starts at Needs approval.'));
 
     const actions = h('div', { class: 'flex flex-wrap items-center gap-2' });

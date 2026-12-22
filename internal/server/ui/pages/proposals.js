@@ -23,7 +23,7 @@ export async function proposalsPage({ params }) {
           h('td', { class: 'text-sm' }, String(p.calls.length)),
           h('td', { class: 'text-sm' }, p.proposed_by, p.via_ai && h('span', { class: 'muted ml-1 text-xs' }, p.mission ? '· from a mission' : '· drafted by the assistant')),
           h('td', { class: 'muted text-sm', title: absTime(p.proposed_at) }, relTime(p.proposed_at)))))))
-        : emptyState('check', 'No proposals yet', 'Ask the assistant to change something in AWS. It files a proposal here instead of acting.'));
+        : emptyState('check', 'No proposals yet', 'Ask the assistant to change something in AWS. On a protected account it files a proposal here.'));
     const [pushes, fixes] = await Promise.all([pushesCard(), runbookFixesCard()]);
     if (fixes) el.append(fixes);
     if (pushes) el.append(pushes);

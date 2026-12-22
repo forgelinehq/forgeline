@@ -197,7 +197,7 @@ func ago(d time.Duration) string {
 func (s *Server) integGitHub(ctx context.Context, r *http.Request) []IntegrationJSON {
 	v := s.githubView(ctx, r)
 	it := IntegrationJSON{ID: "github", Name: "GitHub", Blurb: "Runs on push, commit statuses and the Actions page.", Category: "Source and CI", Tier: "built-in", Testable: true, Manage: "/integrations/github/settings",
-		ReadOnlyBy: "provider", ReadOnlyNote: "GitHub, through the permissions of the app or token"}
+		ReadOnlyNote: "Forgeline can do what the permissions of the GitHub app or token allow."}
 	switch {
 	case !v.Configured:
 		it.Status, it.Summary = intOff, "Not connected"
@@ -231,7 +231,7 @@ func (s *Server) integGitHub(ctx context.Context, r *http.Request) []Integration
 func (s *Server) integAWS(ctx context.Context, _ *http.Request) []IntegrationJSON {
 	st := s.loadAWS(ctx)
 	it := IntegrationJSON{ID: "aws", Name: "AWS", Blurb: "Explorer, map, alarms, Guard and spend.", Category: "Cloud", Tier: "built-in", Testable: true, Manage: "/infrastructure?tab=aws",
-		ReadOnlyBy: "provider", ReadOnlyNote: "AWS, through the role you sign in with"}
+		ReadOnlyNote: "Forgeline can do what the AWS role you sign in with allows. Who decides a change is set by each account's level."}
 	if !st.Enabled {
 		it.Status, it.Summary = intOff, "Not connected"
 		return []IntegrationJSON{it}
@@ -264,7 +264,7 @@ func (s *Server) integAWS(ctx context.Context, _ *http.Request) []IntegrationJSO
 func (s *Server) integAWSMCP(ctx context.Context, _ *http.Request) []IntegrationJSON {
 	m := s.loadAWSMCP(ctx)
 	it := IntegrationJSON{ID: "aws-mcp", Name: "AWS MCP Server", Blurb: "Lets the assistant read AWS and file change proposals.", Category: "AI", Tier: "built-in", Testable: true, Manage: "/infrastructure?tab=aws",
-		ReadOnlyBy: "provider", ReadOnlyNote: "AWS, through the same role as the AWS connection. Changes apply only after approval"}
+		ReadOnlyNote: "Uses the same role as the AWS connection. Who decides a change is set by each account's level."}
 	switch {
 	case !m.Enabled:
 		it.Status, it.Summary = intOff, "Turned off"
