@@ -54,6 +54,11 @@ const saveConversation = (who, id) => {
 const MODE_KEY = 'forgeline-chat-modes';
 const storedModes = () => { try { return localStorage.getItem(MODE_KEY) || ''; } catch { return ''; } };
 const storeModes = (raw) => { try { localStorage.setItem(MODE_KEY, raw); } catch { /* storage may be blocked */ } };
+// Whether this person left the assistant open, so it is there again after a reload. Only where there is room beside the page.
+const OPEN_KEY = 'forgeline.assistant.open';
+const keptOpen = (who) => { try { return localStorage.getItem(OPEN_KEY) === who; } catch { return false; } };
+const keepOpen = (who, open) => { try { if (open) localStorage.setItem(OPEN_KEY, who); else localStorage.removeItem(OPEN_KEY); } catch { /* storage may be blocked */ } };
+const roomBeside = () => matchMedia('(min-width: 1024px)').matches; // Tailwind's lg, where the panel docks
 const loadPrefs = () => { try { return readPrefs(localStorage.getItem(PREF_KEY)); } catch { return readPrefs(''); } };
 const savePrefs = (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* storage may be blocked */ } };
 
@@ -110,21 +115,34 @@ export function assistantButton(role, who = '') {
     if (!panel) return;
     const chat = panel.chatMode();
     panel.dispose(); panel.remove(); panel = null;
+    keepOpen(who, false);
     if (chat && isChatPath(currentPath())) location.hash = '#/'; else btn.focus();
   };
   opener = (q) => { if (!panel) toggle(); if (q) panel.ask(q); };
   chatApi = {
     open: (id) => { if (!panel) toggle(); panel.showChat(id); },
-    close: () => { if (panel && panel.chatMode() && !isChatPath(currentPath())) close(); },
+    // Leaving the Chat page keeps the conversation beside the next page; a narrow screen has no beside, so it closes.
+    close: () => {
+      if (!panel || !panel.chatMode() || isChatPath(currentPath())) return;
+      if (!roomBeside()) return close();
+      panel.leaveChat();
+      keepOpen(who, true);
+    },
   };
 
-  function toggle() {
-    if (panel) return close();
+  function show() {
     panel = build(close, role, who);
     document.body.append(panel);
     panel.layout();
+  }
+  function toggle() {
+    if (panel) return close();
+    show();
+    keepOpen(who, true);
     panel.querySelector('textarea')?.focus();
   }
+  // After a reload: put it back beside the page, without taking the focus. The Chat page opens it itself.
+  if (keptOpen(who) && roomBeside() && !isChatPath(currentPath())) queueMicrotask(() => { if (!panel) show(); });
   return btn;
 }
 
@@ -834,6 +852,7 @@ function build(close, role, who) {
   panel.ask = (q) => checked.then(() => { if (ready) ask(q); });
   panel.chatMode = () => chatMode;
   // The Chat page: the panel is the page. `new` starts a conversation, an id opens that one, and '' (the bare /chat address) starts one too.
+  panel.leaveChat = () => { chatMode = false; full = false; fullBtn.style.display = ''; layout(); };
   panel.showChat = (id) => {
     chatMode = true; full = true; fullBtn.style.display = 'none'; layout();
     checked.then(() => {
