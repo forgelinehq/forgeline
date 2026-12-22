@@ -67,8 +67,8 @@ var providerCatalog = map[string]struct {
 }{
 	provAnthropic: {Label: "Anthropic", Models: []ProviderModel{
 		{ID: "claude-haiku-5-5", Label: "Claude Haiku 5.5", InUSD: 0.10, OutUSD: 0.50},
-		{ID: "claude-sonnet-5-5", Label: "Claude Sonnet 5.5", InUSD: 2, OutUSD: 10},
-		{ID: "claude-opus-5-5", Label: "Claude Opus 5.5", InUSD: 4, OutUSD: 20},
+		{ID: "claude-sonnet-5-6", Label: "Claude Sonnet 5.6", InUSD: 2, OutUSD: 10},
+		{ID: "claude-opus-5-6", Label: "Claude Opus 5.6", InUSD: 4, OutUSD: 20},
 		{ID: "claude-fable-5-2", Label: "Claude Fable 5.2", InUSD: 8, OutUSD: 40},
 	}},
 	// From OpenAI's model pages, November 2026.
@@ -239,16 +239,17 @@ var providerHTTPClient = func(p Provider) *http.Client {
 
 // callProvider asks provider/model. When the provider is over its monthly limit, or the call fails for a reason that
 // may pass, its fallback is asked instead, once.
-// providerRetryWait is how long a rate-limited call waits before trying again; a variable so a test is quick.
+// providerRetryWait is how long a call to a busy provider waits before trying again; a variable so a test is quick.
 var providerRetryWait = []time.Duration{3 * time.Second, 8 * time.Second}
 
-// retryRateLimited runs a call and, when the provider answers 429 (too many requests), waits and tries again, twice. An
-// assistant that works through a task makes many calls in a row, and a small plan's rate limit would otherwise end the
-// task halfway. Anything else, including a monthly limit set in Forgeline, is returned at once.
-func retryRateLimited(ctx context.Context, call func() (string, modelUsage, error)) (string, modelUsage, error) {
+// retryTransient runs a call and, when the provider answers that it is busy (429, 529) or had a passing fault (500, 502,
+// 503, 504), waits and tries again, twice. An assistant that works through a task makes many calls in a row, and one bad
+// moment would otherwise end the task halfway. Anything else, including a monthly limit set in Forgeline, is returned at
+// once.
+func retryTransient(ctx context.Context, call func() (string, modelUsage, error)) (string, modelUsage, error) {
 	reply, use, err := call()
 	for _, wait := range providerRetryWait {
-		if err == nil || !strings.Contains(err.Error(), "(429)") {
+		if err == nil || !transientStatusRE.MatchString(err.Error()) {
 			break
 		}
 		select {
@@ -261,8 +262,11 @@ func retryRateLimited(ctx context.Context, call func() (string, modelUsage, erro
 	return reply, use, err
 }
 
+// transientStatusRE finds the status of a passing fault in a refusal ("... refused the request (529): ...").
+var transientStatusRE = regexp.MustCompile(`refused the request \((429|500|502|503|504|529)\)`)
+
 func (s *Server) callProvider(ctx context.Context, ref, system string, turns []chatTurn) (string, modelUsage, error) {
-	reply, use, err := retryRateLimited(ctx, func() (string, modelUsage, error) { return s.callProviderOnce(ctx, ref, system, turns) })
+	reply, use, err := retryTransient(ctx, func() (string, modelUsage, error) { return s.callProviderOnce(ctx, ref, system, turns) })
 	var pe *providerError
 	if err == nil || !errors.As(err, &pe) || !pe.transient {
 		return reply, use, err
@@ -331,8 +335,8 @@ func (s *Server) callProviderOnce(ctx context.Context, ref, system string, turns
 	}
 	ms := time.Since(start).Milliseconds()
 	use.Provider, use.Model, use.Millis = p.ID, model, ms
-	if err == nil {
-		use.CostUSD = (float64(use.Input)*m.InUSD + float64(use.Output)*m.OutUSD) / 1e6
+	if err == nil || use.Calls > 0 { // a reply that could not be used was still paid for
+		use.CostUSD = (inputPrice(model, use)*m.InUSD + float64(use.Output)*m.OutUSD) / 1e6
 		use.Costed = 1
 	}
 	call := ModelCall{Provider: p.ID, Model: model, Input: use.Input, Output: use.Output, CostUSD: use.CostUSD, Millis: ms}

@@ -108,7 +108,7 @@ func TestAnOpenAICompatibleToolCallBecomesABlockAndToolsAreSent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, ok := parseLookup(reply); !ok || c.Tool != "get_run" || !strings.Contains(string(c.Args), "r7") || use.Output != 3 {
+	if c, ok := parseCallsOnly(reply); !ok || c.Tool != "get_run" || !strings.Contains(string(c.Args), "r7") || len(c.More) != 1 || c.More[0].Tool != "list_pipelines" || use.Output != 3 {
 		t.Errorf("reply: %q", reply)
 	}
 	tools, _ := sent["tools"].([]any)
@@ -182,7 +182,7 @@ func TestARateLimitedCallIsRetriedAndNothingElseIs(t *testing.T) {
 		}
 		return "ok", modelUsage{Calls: 1}, nil
 	}
-	if r, _, err := retryRateLimited(context.Background(), limited); err != nil || r != "ok" || calls != 3 {
+	if r, _, err := retryTransient(context.Background(), limited); err != nil || r != "ok" || calls != 3 {
 		t.Errorf("rate limited: %q %v after %d calls", r, err, calls)
 	}
 	calls = 0
@@ -190,7 +190,7 @@ func TestARateLimitedCallIsRetriedAndNothingElseIs(t *testing.T) {
 		calls++
 		return "", modelUsage{}, errors.New("refused the request (429)")
 	}
-	if _, _, err := retryRateLimited(context.Background(), always); err == nil || calls != 3 {
+	if _, _, err := retryTransient(context.Background(), always); err == nil || calls != 3 {
 		t.Errorf("a persistent limit: %v after %d calls", err, calls)
 	}
 	calls = 0
@@ -198,18 +198,18 @@ func TestARateLimitedCallIsRetriedAndNothingElseIs(t *testing.T) {
 		calls++
 		return "", modelUsage{}, errors.New("provider \"x\" reached its monthly limit of $5.00")
 	}
-	if _, _, err := retryRateLimited(context.Background(), other); err == nil || calls != 1 {
+	if _, _, err := retryTransient(context.Background(), other); err == nil || calls != 1 {
 		t.Errorf("a monthly limit was retried: %d calls", calls)
 	}
 	calls = 0
-	if _, _, err := retryRateLimited(context.Background(), func() (string, modelUsage, error) { calls++; return "", modelUsage{}, errors.New("refused (500)") }); err == nil || calls != 1 {
+	if _, _, err := retryTransient(context.Background(), func() (string, modelUsage, error) { calls++; return "", modelUsage{}, errors.New("refused (500)") }); err == nil || calls != 1 {
 		t.Errorf("a server error was retried: %d calls", calls)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	calls = 0
 	providerRetryWait = []time.Duration{time.Hour}
-	if _, _, err := retryRateLimited(ctx, always); err == nil || calls != 1 {
+	if _, _, err := retryTransient(ctx, always); err == nil || calls != 1 {
 		t.Errorf("a cancelled request waited: %d calls", calls)
 	}
 }

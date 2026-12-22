@@ -86,7 +86,7 @@ func TestProvidersAreForAdministratorsAndNeverShowTheKey(t *testing.T) {
 		"address path":     func(b map[string]any) { b["base_url"] = "https://llm.example.com/v1?x=1" },
 		"negative limit":   func(b map[string]any) { b["monthly_usd"] = -1 },
 		"unknown fallback": func(b map[string]any) { b["fallback"] = "nowhere/claude-haiku-5-5" },
-		"fallback off":     func(b map[string]any) { b["fallback"] = "anthropic/claude-opus-5-5" },
+		"fallback off":     func(b map[string]any) { b["fallback"] = "anthropic/claude-opus-5-6" },
 		"model like a flag": func(b map[string]any) {
 			b["models"] = []map[string]any{{"id": "-rf", "on": true}}
 		},
@@ -133,7 +133,7 @@ func TestProvidersAreForAdministratorsAndNeverShowTheKey(t *testing.T) {
 	}
 
 	// Changing it without a key keeps the key; removing it removes the key too.
-	b := anthropicProvider("anthropic", llm.srv.URL, "claude-haiku-5-5", "claude-sonnet-5-5")
+	b := anthropicProvider("anthropic", llm.srv.URL, "claude-haiku-5-5", "claude-sonnet-5-6")
 	b["api_key"] = ""
 	admin.expect(200, "PUT", "/v1/providers/anthropic", b)
 	admin.expect(200, "POST", "/v1/providers/anthropic/test", nil)
@@ -178,7 +178,7 @@ func TestAgentWithAProviderModelWorksWhileTheAssistantIsOff(t *testing.T) {
 
 	admin.expect(201, "POST", "/v1/providers", anthropicProvider("anthropic", llm.srv.URL, "claude-haiku-5-5"))
 	off := agentBody("Opus", nil, nil, "T0")
-	off["model"] = "anthropic/claude-opus-5-5"
+	off["model"] = "anthropic/claude-opus-5-6"
 	admin.expect(400, "POST", "/v1/ai/agents", off) // a model that is not turned on
 	off["model"] = "elsewhere/claude-haiku-5-5"
 	admin.expect(400, "POST", "/v1/ai/agents", off) // a provider that does not exist

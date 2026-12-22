@@ -12,7 +12,7 @@ import (
 // asked for one by writing a block of text, which models get wrong in ways that depend on the model (XML calls, text
 // around the block). Where a provider has real tool calling (Anthropic, and OpenAI-compatible APIs including Gemini),
 // the same tools are also sent as tool definitions, and a tool call in the reply is turned back into the block the
-// loop already understands. The conversation the model is shown stays text, so nothing about the loop, the budget, the
+// loop already understands (several calls become several blocks, one after another). The conversation the model is shown stays text, so nothing about the loop, the budget, the
 // permission checks or the history changes. A provider without tool calling keeps using the text block.
 
 type helpLine struct{ name, help string }

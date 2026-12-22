@@ -9,8 +9,8 @@ export const TABS = ['Models', 'Skills', 'MCP servers', 'Tools', 'Guardrails'];
 // Models through the assistant's own connection, by bare name (note 044, part 3).
 export const ASSISTANT_MODELS = [
   ['claude-haiku-5-5', 'Claude Haiku 5.5', 'Quick and cheap: routing and short answers'],
-  ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 'Strong reasoning for analysis'],
-  ['claude-opus-5-5', 'Claude Opus 5.5', 'Most capable of the three; slower'],
+  ['claude-sonnet-5-6', 'Claude Sonnet 5.6', 'Strong reasoning for analysis'],
+  ['claude-opus-5-6', 'Claude Opus 5.6', 'Most capable of the three; slower'],
   ['claude-fable-5-2', 'Claude Fable 5.2', 'The most capable'],
 ];
 
