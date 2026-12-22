@@ -90,7 +90,7 @@ export function ssoWizard(box, { initialRegion, onDone, onCancel }) {
     acct.addEventListener('change', loadRoles);
     show(h('div', { class: 'space-y-4' },
       notice('ok', 'Signed in to AWS' + (st.expires_at ? ' until ' + new Date(st.expires_at).toLocaleString() : '') + '.'),
-      field('Account', acct), field('Role', role, 'Forgeline can do whatever this role allows. For viewing, pick a read-only role; changes always need a second administrator\'s approval.'),
+      field('Account', acct), field('Role', role, 'Forgeline can do whatever this role allows. For viewing, pick a read-only role; what a change needs is set by the account\'s level.'),
       field('Region', reg, 'The region Forgeline looks at and deploys into.'), err,
       h('div', { class: 'flex flex-wrap justify-between gap-2' },
         h('button', { class: 'btn-ghost text-rose-600', type: 'button', onclick: async () => { try { await del('/v1/integrations/aws/sso'); toast('Signed out of AWS', 'ok'); stop(); startForm({}); } catch (e) { toast(e.message, 'error'); } } }, 'Sign out of AWS'),

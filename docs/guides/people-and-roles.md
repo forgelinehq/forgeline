@@ -33,7 +33,7 @@ with a company login instead of a password, see [Single sign-on](single-sign-on.
 | Propose cloud changes, ask the assistant | Developer | |
 | List secret names | Developer | Names only, never values |
 | Create or delete secrets, connect GitHub and AWS | Administrator | |
-| Approve changes | Administrator | Not the person who proposed the change |
+| Approve changes | Administrator | May be the person who proposed the change |
 | Read the audit log | Administrator | |
 | Add, change, disable or remove people | Administrator | The last administrator cannot be removed or demoted |
 | Make a personal API token | Viewer | At most your own role; needs a browser session |
@@ -103,7 +103,7 @@ administrator), the last-administrator refusal, login throttling, and the token 
 | You cannot demote or remove an account | It is the last active administrator. |
 | Someone is signed out suddenly | An administrator disabled the account, reset the password or removed it, or the session reached its 12 hours. |
 | Sign-in says `too many attempts; try again in ...` | Login throttling per account and per address. |
-| Someone is refused when they approve a change | They proposed it themselves, or an [approval rule](approval-rules.md) names other approvers. |
+| Someone is refused when they approve a change | They are not an administrator, already approved it, or an [approval rule](approval-rules.md) names other approvers. |
 
 ## Related
 

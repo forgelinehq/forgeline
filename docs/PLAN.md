@@ -270,6 +270,10 @@ CSP. Still not checked: TLS behind a proxy and several server processes on one d
 
 ## Next steps (in order)
 
+**Added 2026-12-22 (maintainer):** Forgeline is not a read-only product. Build the gaps listed under "Direction: it acts"
+in [ROADMAP.md](ROADMAP.md), and add a command line (M8, [note 067](design/067-command-line.md)) and a mobile version
+(M9, [note 068](design/068-mobile.md)). Both notes are proposals until the maintainer accepts them.
+
 Do these top to bottom. Items marked **needs a decision** wait for the maintainer; ask once, with a recommendation, and
 do something else meanwhile.
 

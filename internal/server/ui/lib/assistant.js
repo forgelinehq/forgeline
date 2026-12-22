@@ -205,8 +205,7 @@ function build(close, role, who) {
 
   /**
    * A change the assistant filed, as a card that follows the proposal. It has no Approve button on
-   * purpose: the assistant files a proposal as the person who asked, and the server refuses the
-   * proposer as approver, so approval is always another administrator's, on the Proposals page.
+   * purpose: approval is given on the Proposals page, where the whole script is shown.
    */
   function proposalCard(id) {
     const box = h('div', { class: 'overflow-hidden rounded-xl border border-amber-300 bg-amber-50/60 dark:border-amber-500/40 dark:bg-amber-500/5', 'data-proposal': id }, h('div', { class: 'p-3 text-xs muted' }, 'Loading the proposal…'));

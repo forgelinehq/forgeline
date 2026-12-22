@@ -6,9 +6,10 @@ nav_order: 30
 
 # Assistant
 
-The assistant is a panel in the console that you ask questions. It sees the page you are on, looks things up with
-read-only tools, explains failed runs, reviews pipelines, and can prepare a pipeline, skill, agent or workflow for you to
-confirm. By default it cannot change anything by itself.
+The assistant is a panel in the console that you ask questions. It sees the page you are on, looks things up,
+explains failed runs, reviews pipelines, and prepares pipelines, skills, agents and workflows for you to confirm. It also
+does work: it runs commands and code in a sandbox, uses the MCP tools an administrator turned on (changes included) and
+changes AWS as far as the account allows. See [permissions and autopilot](assistant-permissions-and-autopilot.md).
 
 Use it when you want an answer about what you are looking at, or a first draft of something to set up. It is not the same
 as an [agent step](agent-steps.md), which is a step in a pipeline that runs inside a container.

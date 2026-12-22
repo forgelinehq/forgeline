@@ -11,7 +11,7 @@ one is reached by its HTTPS address; a **command** server is a package you run a
 `uvx pkg==1.2.3`); a **container image** server runs as an image pinned by digest, like a plugin.
 
 Use it when an agent needs a lookup Forgeline does not have: documentation search, a ticket system, a knowledge base.
-Every tool starts off, and a tool that changes things can never be turned on.
+Every tool starts off. An administrator turns on the ones to use, tools that change or delete things included.
 
 ## At a glance
 
@@ -205,7 +205,7 @@ people at once on a live server.
 
 ## Security model
 
-- Every tool starts off; a tool that writes or destroys can never be turned on.
+- Every tool starts off. What an administrator turns on, writes and deletes included, runs without a second approval, and each such call is marked in the audit log.
 - A tool's definition is pinned when it is turned on.
 - A command server needs an exact package version, runs in a container by default, and a program on this machine gets a
   scrubbed environment and is off unless the person running Forgeline turns it on.

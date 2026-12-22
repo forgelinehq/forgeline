@@ -24,15 +24,25 @@ file, or in PostgreSQL for anything you keep.
 
 The assistant and agents call a model through one function, so every call is counted against an agent's budget and a
 mission's budget. The model can be Claude by API key, the `claude` program on the server, or a Claude Code token. The
-model never gets cloud credentials and never runs anything itself: it asks the server for **lookups** (read-only, each
-checked against the person's role, the per-service switches and the access policy), and anything that would change
-something becomes a **proposal**. Everything read from logs, repositories and cloud accounts reaches the model as data
+model never gets cloud credentials: it asks the server to run a **tool**, and the server checks it against the person's
+role, the per-service switches and the access policy. Tools read, and they also act: commands and code in a sandbox
+container, a server shell where an administrator turned it on, MCP tools that create, change or delete, and AWS changes
+as far as the account's level allows (below). Everything read from logs, repositories and cloud accounts reaches the model as data
 marked untrusted.
 
 ## Changing the cloud
 
-Nothing changes a cloud account without a person. There are four kinds of change, all through the same approval path
-(a different administrator approves, under the approval rules, and everything is audited):
+Each AWS account has a level an administrator sets ([note 052](design/052-assistant-that-works-like-a-colleague.md),
+[note 056](design/056-open-cloud-accounts.md)):
+
+| Level | Who decides a change the assistant wants to make |
+| --- | --- |
+| Protected (default) | It becomes a proposal an administrator approves |
+| Allow with my own approval | The person approves the exact command on a card |
+| Open | Administrators and granted developers: it runs without approval; a destructive change needs the name typed and tells the administrators |
+
+Agents, workflows and schedules have nobody to ask, so on AWS they still file proposals. Proposals come in four kinds
+(an administrator approves, including their own, under the approval rules, and everything is audited):
 
 | Change | Preview | Applied by |
 | --- | --- | --- |
@@ -42,7 +52,7 @@ Nothing changes a cloud account without a person. There are four kinds of change
 | A blueprint | `tofu plan` | Forgeline applies exactly that saved plan; the state is kept encrypted |
 
 Cloud access uses the server's own AWS login (IAM Identity Center, a profile, or IAM Roles Anywhere), the `gcloud`
-and `az` logins for read-only views, and a kubeconfig for Kubernetes.
+and `az` logins for views that are read-only so far, and a kubeconfig for Kubernetes.
 
 ## Running it
 

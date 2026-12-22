@@ -18,8 +18,8 @@ import (
 )
 
 // Lookups let the assistant fetch more of what the console shows, instead of only what the page
-// happened to pick. They are read-only by construction: each one is a function the server runs
-// as the person who asked, with that person's role, and returns text. The model asks by writing
+// happened to pick. Each one is a function the server runs as the person who asked, with that
+// person's role, and returns text; the ones that change things have their own checks. The model asks by writing
 // one fenced block; the server never runs anything else the model writes.
 const (
 	maxLookups      = 40       // steps per question (design note 052); a question to the person, a plan update or a card does not count

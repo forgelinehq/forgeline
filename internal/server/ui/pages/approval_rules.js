@@ -7,7 +7,7 @@ import { session } from '../app.js';
 export async function approvalRulesPage() {
   const el = h('div', {});
   const admin = atLeast(session.role, 'admin');
-  const title = () => pageHeader('Approval rules', 'Every change already needs an administrator who did not propose it. A rule can ask for two approvals, or name who may approve, for the changes it matches. When several rules match, the strictest wins.');
+  const title = () => pageHeader('Approval rules', 'Every change already needs an administrator, who may be the one who proposed it. A rule can ask for two approvals, or name who may approve, for the changes it matches. When several rules match, the strictest wins.');
   mount(el, title(), spinner());
   let rules, accounts = [], admins = [];
   try {
@@ -42,11 +42,11 @@ export async function approvalRulesPage() {
       h('div', {}, h('div', { class: 'label' }, 'Who may approve'), admins.length || (r.approvers || []).length
         ? chips([...new Set([...admins, ...(r.approvers || [])])].map(u => [u, u]), r.approvers || [], 'data-approver', !admin)
         : h('p', { class: 'muted text-sm' }, (r.approvers || []).length ? r.approvers.join(', ') : 'Any administrator.'),
-        h('p', { class: 'hint' }, 'None ticked: any administrator who did not propose the change.')));
+        h('p', { class: 'hint' }, 'None ticked: any administrator.')));
     return card;
   }
 
-  const draw = () => mount(list, rules.length ? rules.map(ruleCard) : emptyState('check', 'No rules', 'Every change needs one administrator who did not propose it. Add a rule to ask for more.'));
+  const draw = () => mount(list, rules.length ? rules.map(ruleCard) : emptyState('check', 'No rules', 'Every change needs one administrator, who may be the proposer. Add a rule to ask for more.'));
   draw();
 
   const read = () => [...list.querySelectorAll('[data-rule]')].map(card => ({

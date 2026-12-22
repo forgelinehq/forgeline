@@ -21,10 +21,9 @@ import (
 	"github.com/forgelinehq/forgeline/internal/store"
 )
 
-// The assistant answers questions about what the console shows. It is read-only by construction:
-// the server gathers context the signed-in person could already open, sends it with the question
-// to a model, and returns text. It has no tools and no secret values, so it cannot change
-// anything; a pipeline it drafts is only text until a person saves it. See design note 008.
+// The assistant answers about what the console shows and does work: the server gathers context the signed-in person could
+// already open, and runs the tools the model asks for as that person. What may change things is decided by the server
+// (notes 028, 052, 056 and 060), never by the model. The model is never sent secret values. See design note 008.
 
 const (
 	idAssistant        = "assistant"

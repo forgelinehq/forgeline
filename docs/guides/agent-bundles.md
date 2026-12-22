@@ -28,7 +28,7 @@ version control. Neither file holds a key or a secret.
 | Import a bundle | Developer | Audited; a dry run shows the result first |
 | Add, change, check or remove a registry | Administrator | At most 20 registries |
 | Propose a push | Administrator | Needs a reason |
-| Approve or reject a push | Administrator | Not the person who proposed it; [approval rules](people-and-security.md) also apply |
+| Approve or reject a push | Administrator | May be the person who proposed it; [approval rules](people-and-security.md) also apply |
 | Cancel a waiting push | Administrator | |
 | See pushes | Developer | The 100 newest |
 
@@ -98,7 +98,7 @@ On 2026-11-27 (main at `487f373`) on the UAT instance a developer exported both 
 | A tool is missing after import | It needs an MCP server or plugin this server does not have, or it is a proposal tool on a T0 agent. |
 | The registry **Check** fails | Wrong host, user name or token, or the token cannot read the repository. |
 | A push is refused | Its registry was removed or its host or namespace changed since it was proposed. |
-| An approval is refused | The approver proposed it, the hash differs, or the approval rules need more approvals. |
+| An approval is refused | The hash differs, or the approval rules need more approvals. |
 | A push disappeared | It waited more than 24 hours and expired. |
 | The pulled agent cannot start | The environment variables the file names are not set, or a tool that stayed behind is needed. |
 

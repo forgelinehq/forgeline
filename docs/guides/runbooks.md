@@ -123,7 +123,8 @@ The role or user Forgeline uses needs to send commands only to the tagged instan
 
 ## Security model
 
-- **Two people.** The author cannot review their own version, and the person who asks for a fix cannot approve it.
+- **Review.** What a developer or an agent writes or asks to fix waits for an administrator. An administrator's own
+  runbook is in use at once, and their own fix runs at once.
 - **Exact text.** A review and an approval each bind to the script's hash. If the runbook changes after a fix is filed,
   the approval is refused (`the runbook changed since this was proposed; ask for it again`).
 - **No free text.** Parameters are typed, so an agent's words never become shell code.
