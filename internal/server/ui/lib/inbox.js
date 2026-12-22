@@ -58,7 +58,13 @@ export function buildInbox(src, me) {
 
   // Alerts about changes people made (design note 056): administrators only, and only the ones they have not seen.
   if (admin) {
-    const fresh = ((src.notices && src.notices.notices) || []).filter(n => !(n.read_by || []).includes(me.name));
+    const unread = ((src.notices && src.notices.notices) || []).filter(n => !(n.read_by || []).includes(me.name));
+    // What teams and workflows found while nobody was watching: one line each, newest first, three at most.
+    for (const n of unread.filter(n => n.kind === 'report').slice(0, 3)) {
+      items.push({ key: 'report:' + n.id, rank: n.status === 'failed' ? 1 : 2, tone: n.status === 'failed' ? 'bad' : 'act',
+        title: n.who + (n.status === 'failed' ? ' failed' : ' has a report'), detail: n.what, href: n.link || '/notifications', at: n.time });
+    }
+    const fresh = unread.filter(n => n.kind !== 'report');
     const destroyed = fresh.filter(n => n.kind === 'destructive');
     if (fresh.length) {
       items.push({ key: 'notices', rank: destroyed.length ? 1 : 2, tone: destroyed.length ? 'bad' : 'warn',

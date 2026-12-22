@@ -56,6 +56,9 @@ func TestWorkflowCronScheduleAndPause(t *testing.T) {
 		t.Fatalf("at its time: %+v", rs)
 	}
 	m.waitRun(runs()[0].ID, wfSucceeded)
+	if n := waitReports(t, m.admin, 1)[0]; n.Who != "Morning" || n.Link != "/workflow-runs/"+runs()[0].ID || n.What != "ok" {
+		t.Errorf("report %+v", n)
+	}
 	m.srv.scheduleTick(ctx, nine.Add(20*time.Minute))
 	if len(runs()) != 1 {
 		t.Error("ran twice for one time")
@@ -96,6 +99,13 @@ func TestWorkflowCronScheduleAndPause(t *testing.T) {
 		t.Errorf("preview %+v", pv)
 	}
 	m.dev.expect(400, "POST", "/v1/ai/schedules/preview", map[string]any{"cron": "* * * * *"})
+	// Somebody is watching a run they started, so it is not reported.
+	before := len(reports(t, m.admin))
+	m.waitRun(m.startWF(m.dev, w.ID, 202).ID, wfSucceeded)
+	time.Sleep(50 * time.Millisecond)
+	if n := len(reports(t, m.admin)); n != before {
+		t.Errorf("a run a person started was reported: %d then %d", before, n)
+	}
 }
 
 // A team schedule gives the team its goal at its times, as the role an administrator chose, never as an administrator.
@@ -158,6 +168,14 @@ func TestTeamSchedule(t *testing.T) {
 	}
 	if r := waitTeamRun(t, admin, rs[0].ID); r.Status != trDone {
 		t.Fatalf("run %+v", r)
+	}
+	// Nobody was watching, so what it found is put in Notifications, with the way to the team.
+	got := waitReports(t, admin, 1)
+	if n := got[0]; n.Who != "Night watch" || n.Status != reportDone || n.Link != "/teams/"+tm.ID || !strings.HasPrefix(n.What, "Team answer.") {
+		t.Errorf("report %+v", n)
+	}
+	if text := got[0].text(); strings.Contains(text, "Team answer") {
+		t.Errorf("the chat message carries the answer: %s", text)
 	}
 	h.srv.teamScheduleTick(ctx, nine.Add(30*time.Minute))
 	if len(teamRuns()) != 1 {
@@ -224,5 +242,32 @@ func TestDeletingATeamRemovesItsSchedulesAndRuns(t *testing.T) {
 	}
 	if left, _ := h.srv.listTeamSchedules(context.Background()); len(left) != 0 {
 		t.Errorf("schedules left in the store: %+v", left)
+	}
+}
+
+func reports(t *testing.T, c *browser) []Notice {
+	t.Helper()
+	var out NoticesJSON
+	if err := json.Unmarshal(c.expect(200, "GET", "/v1/notifications", nil), &out); err != nil {
+		t.Fatal(err)
+	}
+	var list []Notice
+	for _, n := range out.Notices {
+		if n.Kind == noticeReport {
+			list = append(list, n)
+		}
+	}
+	return list
+}
+
+// waitReports waits for the reports: a run is saved as ended just before its report is written.
+func waitReports(t *testing.T, c *browser, want int) []Notice {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if got := reports(t, c); len(got) == want {
+			return got
+		} else if time.Now().After(deadline) {
+			t.Fatalf("reports: %+v, want %d", got, want)
+		}
 	}
 }

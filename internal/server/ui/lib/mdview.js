@@ -3,9 +3,10 @@
 import { h, mount } from './dom.js';
 import { parseBlocks, parseInline, splitSections } from './markdown.js';
 
-const inline = (s) => parseInline(s).map(p =>
+const inline = (s) => spans(parseInline(s));
+const spans = (list) => list.map(p =>
   p.t === 'code' ? h('code', { class: 'rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em] dark:bg-slate-800' }, p.text)
-    : p.t === 'b' ? h('strong', { class: 'font-semibold' }, p.text)
+    : p.t === 'b' ? h('strong', { class: 'font-semibold' }, p.spans ? spans(p.spans) : p.text)
       : p.text);
 
 const HEADINGS = {

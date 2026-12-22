@@ -693,7 +693,13 @@ func (s *Server) saveLive(run WFRun) bool {
 func (s *Server) finishRun(run *WFRun, status, errMsg string) {
 	now := time.Now().UTC()
 	run.Status, run.Error, run.FinishedAt = status, errMsg, &now
-	s.saveLive(*run)
+	if s.saveLive(*run) && run.Trigger != manualRun {
+		failure := ""
+		if status != wfSucceeded {
+			failure = orText(errMsg, "the run failed")
+		}
+		s.report(context.Background(), run.WorkflowName, "/workflow-runs/"+run.ID, lastOutput(*run), failure)
+	}
 }
 
 // driveRun runs stages from the first unfinished one until the run ends or reaches a gate.

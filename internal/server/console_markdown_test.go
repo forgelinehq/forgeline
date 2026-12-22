@@ -33,6 +33,7 @@ eq('code fence keeps content raw', parseBlocks('` + "```" + `sh\n# not a heading
 eq('unclosed fence runs to the end', parseBlocks('` + "```" + `\nx'), [{ t: 'code', lang: '', text: 'x' }]);
 eq('quote', parseBlocks('> never delete\n> anything'), [{ t: 'quote', text: 'never delete\nanything' }]);
 eq('inline spans', parseInline('a **b** and ` + "`c`" + `'), [{ t: 'text', text: 'a ' }, { t: 'b', text: 'b' }, { t: 'text', text: ' and ' }, { t: 'code', text: 'c' }]);
+eq('code inside bold', parseInline('**` + "`sg`" + ` is open** now'), [{ t: 'b', text: '` + "`sg`" + ` is open', spans: [{ t: 'code', text: 'sg' }, { t: 'text', text: ' is open' }] }, { t: 'text', text: ' now' }]);
 eq('CRLF', parseBlocks('a\r\nb'), [{ t: 'p', text: 'a\nb' }]);
 eq('empty', parseBlocks(''), []);
 
