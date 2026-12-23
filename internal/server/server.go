@@ -227,7 +227,13 @@ func New(cfg Config) (*Server, error) {
 		cfg.GitHub = &gh
 	}
 	for _, d := range []string{"runs", "tmp"} {
-		if err := os.MkdirAll(filepath.Join(cfg.DataDir, d), 0o755); err != nil {
+		// Only this user may look inside: a step runs as root in its container and can leave a setuid file in its workspace.
+		// Chmod too, for directories an older version made.
+		dir := filepath.Join(cfg.DataDir, d)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("server: preparing data dir: %w", err)
+		}
+		if err := os.Chmod(dir, 0o700); err != nil {
 			return nil, fmt.Errorf("server: preparing data dir: %w", err)
 		}
 	}

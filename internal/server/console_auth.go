@@ -115,48 +115,100 @@ type AuditEvent struct {
 	IP      string    `json:"ip,omitempty"`
 }
 
-// throttle slows password guessing per account and per address.
+// throttle slows password guessing per account and per address. An attempt is counted before the password is checked, so
+// requests sent at the same moment cannot all slip past the limit.
 type throttle struct {
 	mu sync.Mutex
 	m  map[string]*attempts
 }
 
 type attempts struct {
-	fails int
-	until time.Time
+	fails   int
+	pending int // attempts whose password is being checked
+	until   time.Time
+	last    time.Time
+	noted   bool // the current lockout is already in the audit log
 }
 
-func (t *throttle) blockedFor(key string, now time.Time) time.Duration {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if a := t.m[key]; a != nil && now.Before(a.until) {
-		return a.until.Sub(now)
-	}
-	return 0
-}
+// throttleSweepAt is the size at which entries nobody has touched for an hour are dropped.
+const (
+	throttleSweepAt = 1000
+	throttleForget  = time.Hour
+)
 
-func (t *throttle) fail(key string, now time.Time) {
+// begin reserves one attempt on every key. A wait above zero means refused, with nothing reserved; note is true for the
+// first refusal of a lockout, the only one worth recording. A reserved attempt must be ended with done.
+func (t *throttle) begin(now time.Time, keys ...string) (wait time.Duration, note bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.m == nil {
 		t.m = map[string]*attempts{}
 	}
-	a := t.m[key]
-	if a == nil {
-		a = &attempts{}
-		t.m[key] = a
+	if len(t.m) >= throttleSweepAt {
+		for k, a := range t.m {
+			if a.pending == 0 && now.After(a.until) && now.Sub(a.last) > throttleForget {
+				delete(t.m, k)
+			}
+		}
 	}
-	a.fails++
-	if a.fails >= maxLoginFails {
-		d := baseLockout << min(a.fails-maxLoginFails, 5)
-		a.until = now.Add(min(d, maxLockout))
+	for _, k := range keys {
+		a := t.m[k]
+		switch {
+		case a == nil:
+		case now.Before(a.until):
+			note = !a.noted
+			a.noted = true
+			return a.until.Sub(now), note
+		case a.pending >= max(1, maxLoginFails-a.fails):
+			return time.Second, false
+		}
 	}
+	for _, k := range keys {
+		a := t.m[k]
+		if a == nil {
+			a = &attempts{}
+			t.m[k] = a
+		}
+		a.pending++
+		a.last = now
+	}
+	return 0, false
 }
 
-func (t *throttle) clear(key string) {
+// outcome is how a reserved attempt ended.
+type outcome int
+
+const (
+	attemptAborted outcome = iota // never checked, for example the store failed
+	attemptFailed
+	attemptPassed
+)
+
+// done ends an attempt that begin reserved.
+func (t *throttle) done(now time.Time, o outcome, keys ...string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	delete(t.m, key)
+	for _, k := range keys {
+		a := t.m[k]
+		if a == nil {
+			continue
+		}
+		a.pending--
+		a.last = now
+		switch o {
+		case attemptFailed:
+			a.fails++
+			if a.fails >= maxLoginFails {
+				d := baseLockout << min(a.fails-maxLoginFails, 5)
+				a.until, a.noted = now.Add(min(d, maxLockout)), false
+			}
+		case attemptPassed:
+			a.fails, a.until, a.noted = 0, time.Time{}, false
+		}
+		if a.pending <= 0 && a.fails == 0 {
+			delete(t.m, k)
+		}
+	}
 }
 
 // clientIP is the address of the peer. Forwarding headers are not trusted: anyone can send them.
@@ -371,14 +423,16 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := clientIP(r)
 	key := "setup|" + ip
-	if d := s.throttle.blockedFor(key, time.Now()); d > 0 {
+	if d, _ := s.throttle.begin(time.Now(), key); d > 0 {
 		writeError(w, http.StatusTooManyRequests, "too many attempts; try again in "+d.Round(time.Second).String())
 		return
 	}
+	result := attemptAborted
+	defer func() { s.throttle.done(time.Now(), result, key) }()
 	got := sha256.Sum256([]byte(req.Token))
 	want := sha256.Sum256([]byte(s.cfg.Token))
 	if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-		s.throttle.fail(key, time.Now())
+		result = attemptFailed
 		s.audit(r.Context(), Principal{Name: "anonymous"}, ip, "setup.refused", "", "wrong server token", false)
 		writeError(w, http.StatusUnauthorized, "the server token is wrong")
 		return
@@ -441,16 +495,23 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := clientIP(r)
 	id := strings.ToLower(strings.TrimSpace(req.Username))
+	// No account has a name like this, so there is nothing to check, and the name must not reach the audit log.
+	if authn.ValidUsername(id) != nil {
+		writeError(w, http.StatusUnauthorized, "wrong username or password")
+		return
+	}
 	keys := []string{"user|" + id, "ip|" + ip}
 	now := time.Now()
-	for _, k := range keys {
-		if d := s.throttle.blockedFor(k, now); d > 0 {
-			s.audit(r.Context(), Principal{Name: id}, ip, "login.throttled", "", "", false)
-			w.Header().Set("Retry-After", fmt.Sprint(int(d.Seconds())+1))
-			writeError(w, http.StatusTooManyRequests, "too many failed attempts; try again in "+d.Round(time.Second).String())
-			return
+	if d, note := s.throttle.begin(now, keys...); d > 0 {
+		if note {
+			s.audit(r.Context(), Principal{Name: id}, ip, "login.throttled", "", "further refusals in this lockout are not recorded", false)
 		}
+		w.Header().Set("Retry-After", fmt.Sprint(int(d.Seconds())+1))
+		writeError(w, http.StatusTooManyRequests, "too many failed attempts; try again in "+d.Round(time.Second).String())
+		return
 	}
+	result := attemptAborted
+	defer func() { s.throttle.done(now, result, keys...) }()
 	var u User
 	err := s.docs.Get(r.Context(), kindUser, id, &u)
 	switch {
@@ -468,9 +529,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		ok, rehash = authn.VerifyPassword(req.Password, u.PasswordHash)
 	}
 	if !ok || u.Disabled {
-		for _, k := range keys {
-			s.throttle.fail(k, now)
-		}
+		result = attemptFailed
 		reason := "wrong username or password"
 		if ok && u.Disabled {
 			reason = "account disabled"
@@ -480,9 +539,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return
 	}
-	for _, k := range keys {
-		s.throttle.clear(k)
-	}
+	result = attemptPassed
 	t := time.Now().UTC()
 	u.LastLoginAt = &t
 	if rehash {
@@ -643,9 +700,8 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if resetSessions {
 		s.dropSessions(r.Context(), u.ID)
-		if u.Disabled {
-			s.dropTokensOf(r.Context(), u.ID) // re-enabling a person must not bring old tokens back
-		}
+		// A new password is how someone shuts an intruder out, and re-enabling a person must not bring old tokens back.
+		s.dropTokensOf(r.Context(), u.ID)
 	}
 	s.auditReq(r, "user.update", "user/"+u.ID, strings.Join(changes, ", "), true)
 	writeJSON(w, http.StatusOK, u.json())
@@ -734,6 +790,7 @@ func (s *Server) handleChangeOwnPassword(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.dropSessions(r.Context(), u.ID) // signs out every device, including this one
+	s.dropTokensOf(r.Context(), u.ID)
 	s.auditReq(r, "password.change", "user/"+u.ID, "", true)
 	w.WriteHeader(http.StatusNoContent)
 }
