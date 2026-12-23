@@ -47,8 +47,9 @@ The server token counts as an administrator named `token`.
 1. An administrator adds a person with a username, name, password and role.
 2. The person signs in with the password. A role is checked on every request, in the console and in the API.
 3. An administrator can later change the role, reset the password, disable the account or remove it.
-4. Disabling an account, resetting its password, or removing it ends that person's sessions at once. Disabling or
-   removing it also deletes the person's API tokens. Changing a role does not sign anyone out.
+4. Disabling an account, resetting its password, or removing it ends that person's sessions at once and deletes their API
+   tokens. A person who changes their own password loses both too, so tools that used a token need a new one. Changing a
+   role does not sign anyone out.
 
 ![People and their roles]({{ '/console/people-and-roles.png' | relative_url }})
 
