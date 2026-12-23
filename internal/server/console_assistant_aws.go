@@ -36,7 +36,7 @@ const noInlineCode = "a function's code cannot be given to this command: the AWS
 
 // awsNeverOp names operations that read secrets, credentials, tokens, code, data or logs even
 // though they look like reads. Matched against "service operation".
-var awsNeverOp = regexp.MustCompile(`(?i)(secret-value|password|credential|token|authorization|session|federation|decrypt|get-object|get-log-events|get-log-record|get-query-results|console-output|console-screenshot|get-function|get-layer|download|export|presign|generate|get-parameter|get-key-material|public-access-key|login)`)
+var awsNeverOp = regexp.MustCompile(`(?i)(secret-value|password|credential|token|authorization|session|federation|decrypt|get-object|get-log-events|get-log-record|get-query-results|console-output|console-screenshot|get-function|get-layer|download|export|presign|generate|get-parameter|get-key-material|public-access-key|login|access-details|get-data-access|codecommit get-(file|blob)|describe-user-pool-client|dynamodb (batch-get|transact-get|get)-item|appsync list-api-keys)`)
 
 // awsBlockedService are services the assistant never calls.
 var awsBlockedService = map[string]bool{"configure": true, "sso": true, "sso-oidc": true, "secretsmanager": true, "kms": true, "s3": true}
@@ -48,6 +48,8 @@ var awsBlockedFlag = map[string]bool{
 	"--generate-cli-skeleton": true, "--ca-bundle": true, "--no-verify-ssl": true, "--debug": true,
 	"--no-sign-request": true, "--with-decryption": true, "--cli-read-timeout": true,
 	"--cli-connect-timeout": true, "--output": true, "--color": true,
+	// API Gateway lists a key's value only when asked to.
+	"--include-value": true, "--include-values": true,
 }
 
 // tokenize splits a command line on spaces, honouring simple '...' and "..." quotes. There is no
