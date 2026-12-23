@@ -131,7 +131,7 @@ func awsCallServices(c lookupCall) (switches []string, ok bool) {
 		if json.Unmarshal(c.Args, &a) != nil {
 			return nil, false
 		}
-		args, _, _, err := parseAWSCall(a.Command)
+		args, _, _, err := parseAWSOpen(a.Command) // the switches also hold under full control
 		if err != nil || len(args) == 0 {
 			return nil, false // the tool refuses it itself
 		}
@@ -143,7 +143,7 @@ func awsCallServices(c lookupCall) (switches []string, ok bool) {
 		if json.Unmarshal(c.Args, &a) != nil {
 			return nil, false
 		}
-		calls, err := checkCalls(a.Calls, c.Tool == toolProposeAWS)
+		calls, err := checkCallsWith(a.Calls, c.Tool == toolProposeAWS, true)
 		if err != nil {
 			return nil, false // the tool refuses it itself, with the script rule's reason
 		}

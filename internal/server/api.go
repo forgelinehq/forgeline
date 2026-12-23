@@ -306,6 +306,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/cloud/changes/{id}/cancel", s.requireRole(authn.Developer, s.handleCancelChange))
 	mux.Handle("GET /v1/assistant", s.requireRole(authn.Developer, s.handleGetAssistant))
 	mux.Handle("POST /v1/assistant/chat", s.requireRole(authn.Developer, s.handleChat))
+	mux.Handle("GET /v1/assistant/full-control", s.requireRole(authn.Developer, s.handleGetFullControl))
+	mux.Handle("PUT /v1/assistant/full-control", s.requireRole(authn.Admin, s.handlePutFullControl))
 	mux.Handle("GET /v1/assistant/harnesses", s.requireRole(authn.Developer, s.handleListHarnesses))
 	mux.Handle("POST /v1/assistant/runs", s.requireRole(authn.Developer, s.handleAssistantRun))
 	mux.Handle("GET /v1/settings/updates", s.requireRole(authn.Admin, s.handleGetUpdates))

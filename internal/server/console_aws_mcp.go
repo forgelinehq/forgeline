@@ -248,7 +248,7 @@ func (s *Server) lookupAWSScript(ctx context.Context, raw json.RawMessage) (stri
 	if err := decodeArgs(raw, &a); err != nil {
 		return "", errors.New(callsExample)
 	}
-	declared, err := checkCalls(a.Calls, false)
+	declared, err := checkCallsWith(a.Calls, false, s.fullControl(ctx, principalFrom(ctx)))
 	if err != nil {
 		return "", err
 	}

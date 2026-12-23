@@ -52,6 +52,11 @@ var (
 // allowed except the ones in scriptWriteBadOp and the services in scriptWriteNeverSvc, and at least one call must be a
 // change.
 func checkCalls(asked []awsCall, write bool) ([]scriptCall, error) {
+	return checkCallsWith(asked, write, false)
+}
+
+// checkCallsWith is checkCalls; open (full control, note 071) lets reads return secrets and data.
+func checkCallsWith(asked []awsCall, write, open bool) ([]scriptCall, error) {
 	switch {
 	case len(asked) == 0:
 		return nil, errors.New("no AWS calls: " + callsExample)
@@ -81,7 +86,11 @@ func checkCalls(asked []awsCall, write bool) ([]scriptCall, error) {
 		if size += len(c.Args); size > maxScriptParams {
 			return nil, fmt.Errorf("the parameters are longer than %d characters altogether, more than a person can check", maxScriptParams)
 		}
-		if err := checkScriptOp(c, write); err != nil {
+		check := checkScriptOp
+		if open && !write {
+			check = checkOpenRead
+		}
+		if err := check(c, write); err != nil {
 			return nil, err
 		}
 		if !scriptReadOp.MatchString(c.Operation) {
@@ -183,6 +192,14 @@ func asksForKeyValues(args string) bool {
 		}
 	}
 	return false
+}
+
+// checkOpenRead holds a read under full control only to being a read.
+func checkOpenRead(c scriptCall, _ bool) error {
+	if !scriptReadOp.MatchString(c.Operation) {
+		return fmt.Errorf("%s %s is not a read operation (Describe, List or Get); to change something use call_aws", c.Service, c.Operation)
+	}
+	return nil
 }
 
 func checkScriptOp(c scriptCall, write bool) error {

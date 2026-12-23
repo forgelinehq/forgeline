@@ -29,7 +29,7 @@ var forgelineWritable = []string{"/v1/ai/agents", "/v1/ai/skills", "/v1/ai/teams
 	"/v1/build-push-rules", "/v1/settings/otel", "/v1/settings/alarm-intake", "/v1/guard/settings", "/v1/notifications/webhook", "/v1/envs", "/v1/k8s/clusters"}
 
 // forgelineNever is refused for every method: the paths that decide who may do what, approve or apply something, or start work.
-var forgelineNever = regexp.MustCompile(`(?i)^/v1/(auth|users|tokens|secrets|me|settings/sso|assistant/(permissions|sandbox|autopilot|approvals|actions|questions)|integrations/assistant|providers|onboarding|market)\b|/(approve|reject|apply|destroy|confirm|dismiss|login|logout|setup|review|run|runs|start|push|trigger|execute|chat|gate|publish|budget)(/|$)`)
+var forgelineNever = regexp.MustCompile(`(?i)^/v1/(auth|users|tokens|secrets|me|settings/sso|assistant/(permissions|sandbox|autopilot|full-control|host-shell|approvals|actions|questions)|integrations/assistant|providers|onboarding|market)\b|/(approve|reject|apply|destroy|confirm|dismiss|login|logout|setup|review|run|runs|start|push|trigger|execute|chat|gate|publish|budget)(/|$)`)
 
 func (s *Server) lookupForgelineAPI(ctx context.Context, raw json.RawMessage) (string, error) {
 	t := memTurnFrom(ctx)

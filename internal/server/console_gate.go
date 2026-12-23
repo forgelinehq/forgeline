@@ -36,6 +36,19 @@ type gateRequest struct {
 // counted, the audit log says autopilot did it, and the person sees it in the chat. The autopilot is the one in force now in
 // this conversation, including one switched on while the message was being worked on.
 func (s *Server) autopilotApproves(ctx context.Context, p Principal, g gateRequest) bool {
+	// Full control (note 071) covers every kind of request, except one that deletes or destroys: that one is asked, also
+	// with autopilot on.
+	if s.fullControl(ctx, p) {
+		if destructiveRE.MatchString(g.Detail) {
+			return false
+		}
+		if ap := liveAutopilot(ctx, p); ap != nil {
+			ap.spend() // a limit the person set still counts
+			ap.announce(truncate(g.Detail, 300), g.Account)
+		}
+		_ = s.audit(ctx, p, "", "assistant.fullcontrol.approved", string(g.Kind)+"/"+firstOf(g.Account, g.Tool), "full control, no card: "+truncate(g.Detail, 300), true)
+		return true
+	}
 	if !autopilotCovers[g.Kind] {
 		return false
 	}

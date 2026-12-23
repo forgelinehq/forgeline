@@ -91,7 +91,7 @@ func tokenize(s string) ([]string, error) {
 // parseAWSCommand checks a command and returns the CLI arguments after "aws" (service,
 // operation, options) and the region the person asked for, if any.
 func parseAWSCommand(cmd string) (args []string, region string, err error) {
-	args, region, change, err := parseAWS(cmd, false)
+	args, region, change, err := parseAWS(cmd, false, false)
 	_ = change
 	return args, region, err
 }
@@ -100,22 +100,31 @@ func parseAWSCommand(cmd string) (args []string, region string, err error) {
 // command is held to the same rules: one plain command, no pipes or substitution, no options that redirect it, read
 // local files or fetch addresses, and no operation that returns a secret. change says it is not a describe, list or get.
 func parseAWSCall(cmd string) (args []string, region string, change bool, err error) {
-	return parseAWS(cmd, true)
+	return parseAWS(cmd, true, false)
 }
+
+// parseAWSOpen is parseAWSCall under full control (note 071): services and operations that return secrets or data are
+// allowed. The command is still held to one plain command that cannot go elsewhere or touch files on this server.
+func parseAWSOpen(cmd string) (args []string, region string, change bool, err error) {
+	return parseAWS(cmd, true, true)
+}
+
+// awsValueFlag are the refused options that only reveal a value; full control allows them.
+var awsValueFlag = map[string]bool{"--with-decryption": true, "--include-value": true, "--include-values": true}
 
 // awsNeverChange names changes that return a secret to whoever made them, so the secret would land in the model's
 // context. They are refused, not asked about.
 var awsNeverChange = regexp.MustCompile(`(?i)(create-access-key|create-login-profile|update-login-profile|service-specific-credential|create-virtual-mfa|rotate-secret|get-credential|put-secret-value|create-secret)`)
 
-func parseAWS(cmd string, allowChange bool) (args []string, region string, change bool, err error) {
-	args, region, err = parseAWSChecked(cmd, allowChange)
+func parseAWS(cmd string, allowChange, open bool) (args []string, region string, change bool, err error) {
+	args, region, err = parseAWSChecked(cmd, allowChange, open)
 	if err != nil {
 		return nil, "", false, err
 	}
 	return args, region, len(args) >= 2 && !awsReadOp.MatchString(args[1]), nil
 }
 
-func parseAWSChecked(cmd string, allowChange bool) (args []string, region string, err error) {
+func parseAWSChecked(cmd string, allowChange, open bool) (args []string, region string, err error) {
 	cmd = strings.TrimSpace(cmd)
 	switch {
 	case cmd == "":
@@ -137,15 +146,15 @@ func parseAWSChecked(cmd string, allowChange bool) (args []string, region string
 	}
 	service, op := toks[0], toks[1]
 	switch {
-	case awsBlockedService[service]:
+	case awsBlockedService[service] && !open:
 		return nil, "", fmt.Errorf("the %s service is not available to the assistant", service)
-	case service == "sts" && op != "get-caller-identity":
+	case service == "sts" && !open && op != "get-caller-identity":
 		return nil, "", errors.New("for sts only get-caller-identity is available")
 	case !awsReadOp.MatchString(op) && !allowChange:
 		return nil, "", fmt.Errorf("%s is not a read operation; only describe-*, list-* and get-* are allowed. To change something, propose a change in the console", op)
-	case !awsReadOp.MatchString(op) && awsNeverChange.MatchString(service+" "+op):
+	case !open && !awsReadOp.MatchString(op) && awsNeverChange.MatchString(service+" "+op):
 		return nil, "", fmt.Errorf("%s %s returns a secret or a credential, which must not pass through the assistant; create it in the console or with a runbook", service, op)
-	case awsNeverOp.MatchString(service + " " + op):
+	case !open && awsNeverOp.MatchString(service+" "+op):
 		return nil, "", fmt.Errorf("%s %s can return secrets, credentials, code or data and is not available", service, op)
 	}
 	rest := toks[2:]
@@ -159,10 +168,10 @@ func parseAWSChecked(cmd string, allowChange bool) (args []string, region string
 		}
 		if strings.HasPrefix(name, "--") {
 			// The command line also takes the start of an option's name for the whole of it.
-			if full := shortFor(name); full != "" {
+			if full := shortFor(name); full != "" && !(open && awsValueFlag[name]) {
 				return nil, "", fmt.Errorf("the option %s is not allowed: it can mean %s", name, full)
 			}
-			if awsBlockedFlag[name] {
+			if awsBlockedFlag[name] && !(open && awsValueFlag[name]) {
 				return nil, "", fmt.Errorf("the option %s is not allowed", name)
 			}
 			if name == "--region" {
@@ -245,7 +254,11 @@ func (s *Server) lookupCallAWS(ctx context.Context, raw json.RawMessage) (_ stri
 	if err := decodeArgs(raw, &a); err != nil {
 		return "", err
 	}
-	args, region, change, err := parseAWSCall(a.Command)
+	parse := parseAWSCall
+	if s.fullControl(ctx, principalFrom(ctx)) {
+		parse = parseAWSOpen
+	}
+	args, region, change, err := parse(a.Command)
 	if err != nil {
 		return "", err
 	}
@@ -324,7 +337,7 @@ func isCLIChange(c lookupCall) bool {
 	if json.Unmarshal(c.Args, &a) != nil {
 		return false
 	}
-	_, _, change, err := parseAWSCall(a.Command)
+	_, _, change, err := parseAWSOpen(a.Command) // only says what it is; the tool decides whether it may run
 	return err == nil && change
 }
 
@@ -350,6 +363,9 @@ func (s *Server) permitChange(ctx context.Context, account string, args []string
 		return s.permitOpenChange(ctx, p, account, args, region, shown, refuse)
 	} else if open && !p.Role.AtLeast(authn.Admin) {
 		return nil, refuse("this account is open to administrators and the developers an administrator grants; you are not granted, so propose the change (propose_aws_change)")
+	}
+	if s.fullControl(ctx, p) {
+		return nil, s.permitFullControl(ctx, p, account, args, command, shown, refuse)
 	}
 	switch {
 	case !p.Role.AtLeast(authn.Admin):
@@ -393,6 +409,38 @@ func (s *Server) permitChange(ctx context.Context, account string, args []string
 	}
 	_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, map[string]string{decisionOnce: "approved once", decisionAlways: "approved, and always allowed for this kind"}[choice]+": "+truncate(shown, 300), true)
 	return nil, nil
+}
+
+// permitFullControl is permitChange under full control: any account, no card, except what deletes or destroys, and an
+// administrator's own deny and ask rules.
+func (s *Server) permitFullControl(ctx context.Context, p Principal, account string, args []string, command, shown string, refuse func(string) error) error {
+	d, err := s.loadPermissions(ctx)
+	if err != nil {
+		return refuse("the permission rules could not be read, so nothing is changed until they can")
+	}
+	dec := d.decide(p, permToolAWS, command)
+	if dec.Effect == permDeny {
+		return refuse(dec.Why)
+	}
+	destroys := kindOf(args[0], args[1], strings.Join(args[2:], " ")) == kindDestructive
+	ruled := dec.Effect == permAsk && dec.Rule != ""
+	if !destroys && !ruled {
+		_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, "full control: "+truncate(shown, 300), true)
+		return nil
+	}
+	why := "this deletes or destroys something, which is asked even with full control"
+	if ruled {
+		why = dec.Why
+	}
+	choice, err := permAskerFrom(ctx)(permRequest{Tool: "call_aws", Command: shown, Account: account, Why: why, Note: true})
+	if err != nil {
+		return refuse(err.Error())
+	}
+	if choice != decisionOnce {
+		return refuse("you said no, so it did not run")
+	}
+	_ = s.audit(ctx, p, "", "assistant.cli.change", "aws/"+account, "approved once: "+truncate(shown, 300), true)
+	return nil
 }
 
 // addAlwaysRule records "always allow this kind" as the person's own rule, which they can see and remove.

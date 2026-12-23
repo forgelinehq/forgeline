@@ -1,7 +1,7 @@
 // The assistant panel: a colleague that answers questions about the page you are on, looks things up, and changes
 // things only after you approve the exact action (or inside an autopilot envelope you set).
 import { h, append, icon, mount, errorBox, notice, copyButton, toast, pill, relTime, bytes } from './dom.js';
-import { get, post, del, atLeast, streamPost, streamGet } from './api.js';
+import { get, post, put, del, atLeast, streamPost, streamGet } from './api.js';
 import { currentPath, navigate } from './router.js';
 import { pickResume, pageIsStillIn } from './chatsession.js';
 import { pageContext as contextOf } from './pagectx.js';
@@ -593,6 +593,7 @@ function build(close, role, who) {
       } else {
         const body = { message: q, history: history.map(t => ({ role: t.role, content: t.content })), conversationId: conversation, context: { kind: c.kind, id: c.id, path: c.path, label: c.where } };
         Object.assign(body, modeFields(workMode, apOn, limitsBody()), choiceFields(choice, offered));
+    readAllow();
         await streamPost('/v1/assistant/runs', body, onEvent, ctl.signal);
       }
       if (run.status === 'running') { run.status = 'error'; run.error = 'The connection closed before the assistant finished.'; }
@@ -669,6 +670,25 @@ function build(close, role, who) {
     modelSel.value = choice.model || '';
     modelText.classList.add('hidden'); modelText.value = '';
   }
+  // Full control, the administrator's "allow all" (design note 071). Turning it on takes a second click.
+  let allowAll = null, allowSure = false;
+  const allowBtn = h('button', { type: 'button', class: 'btn-ghost btn-sm hidden', id: 'assistant-full-control', role: 'switch', onclick: async () => {
+    if (!allowAll.enabled && !allowSure) { allowSure = true; drawAllow(); return; }
+    try { allowAll = await put('/v1/assistant/full-control', { enabled: !allowAll.enabled }); } catch (e) { toast(e.message, 'error'); }
+    allowSure = false; drawAllow();
+  }, onblur: () => { if (allowSure) { allowSure = false; drawAllow(); } } });
+  function drawAllow() {
+    allowBtn.classList.toggle('hidden', !allowAll || !allowAll.may_switch);
+    if (!allowAll) return;
+    allowBtn.setAttribute('aria-checked', String(allowAll.enabled));
+    allowBtn.title = 'Full control: no approval cards in administrators\u2019 chats; it may read secrets and data; deleting still asks';
+    allowBtn.textContent = allowAll.enabled ? 'Allow all: on' : allowSure ? 'Click again to allow all' : 'Allow all: off';
+    allowBtn.classList.toggle('text-amber-700', allowAll.enabled || allowSure);
+  }
+  // It is shown as it is now: read again after each message, and when the settings page changes it.
+  const readAllow = () => get('/v1/assistant/full-control').then(r => { allowAll = r; drawAllow(); }).catch(() => { /* not shown */ });
+  readAllow();
+  window.addEventListener('forgeline:full-control', readAllow);
   const harnessKnown = get('/v1/assistant/harnesses').then(r => { offered = r; loadChoice(); }).catch(() => { /* the setting answers */ });
 
   /** Starts a conversation that is not saved yet; the server saves it with the first answer. */
@@ -759,7 +779,7 @@ function build(close, role, who) {
   }).catch(() => drawAutopilot());
   const form = h('form', { class: 'shrink-0 border-t border-slate-200 p-3 dark:border-slate-800', onsubmit: (e) => { e.preventDefault(); ask(); } },
     h('div', { class: 'flex items-end gap-2 rounded-2xl border border-slate-300 bg-white p-1.5 pl-3 shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/25 dark:border-slate-700 dark:bg-slate-900' }, input, sendBtn),
-    h('div', { class: 'mt-1.5 flex flex-wrap items-center gap-2 px-1' }, harnessBar, modeBar, apBar),
+    h('div', { class: 'mt-1.5 flex flex-wrap items-center gap-2 px-1' }, harnessBar, modeBar, apBar, allowBtn),
     h('div', { class: 'muted mt-1.5 px-1 text-[11px]' }, 'Enter to send, Shift and Enter for a new line. Type / for agents, skills and MCP servers. Every answer is saved in your conversations.'));
   attachSlashMenu(input, form, role); // before the Enter handler below, so choosing from the menu is not sending
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });

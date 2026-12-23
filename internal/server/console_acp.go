@@ -513,7 +513,7 @@ func (s *Server) saveACPSession(ctx context.Context, conv, harness, sid, place s
 // engineBaseText is what the engine and every ACP agent are told about Forgeline, the person's notes and the page they are
 // on. One builder for both, so they cannot drift apart (note 059).
 func (s *Server) engineBaseText(ctx context.Context, pageContext string) string {
-	sys := engineSystem + howYouWork(ctx) + modeGuidance(ctx) + viewGuidance(ctx)
+	sys := engineSystem + howYouWork(ctx) + modeGuidance(ctx) + viewGuidance(ctx) + s.fullControlGuidance(ctx)
 	if mt := memTurnFrom(ctx); mt != nil && mt.block != "" {
 		sys += "\n\n<memory>\n" + memoryPreamble + strings.ReplaceAll(mt.block, "</memory>", "") + "</memory>"
 	}
@@ -748,11 +748,14 @@ func (s *Server) acpPermission(run *engineRun, params json.RawMessage, isOwn fun
 	if c, ok := in.ToolCall.RawInput["command"].(string); ok && c != "" {
 		desc = c
 	}
+	if in.ToolCall.Kind == "delete" {
+		desc = "delete: " + desc // so that what reads the line sees it deletes
+	}
 	if modeFrom(run.ctx) == modePlan && in.ToolCall.Kind != "fetch" {
 		_ = s.audit(run.ctx, run.p, "", "assistant.mode.refused", "assistant", "plan only: "+truncate(desc, 300), false)
 		return pick("reject_once", "reject_always")
 	}
-	if s.hostNoAsk(run.ctx, run.p) {
+	if s.hostNoAsk(run.ctx, run.p) && !s.asksAnyway(run.ctx, run.p, desc) {
 		_ = s.audit(run.ctx, run.p, "", "assistant.engine.tool", tool, "on the server, no approval needed (host chosen without asking): "+truncate(desc, 300), true)
 		return pick("allow_once", "allow_always")
 	}

@@ -176,7 +176,7 @@ func (s *Server) lookupApprovePlan(ctx context.Context, raw json.RawMessage) (st
 		return "", errors.New("a plan can only be approved by a person in the chat, for Claude Code's own tools in the sandbox")
 	}
 	p := principalFrom(ctx)
-	if liveAutopilot(ctx, p) != nil {
+	if liveAutopilot(ctx, p) != nil || s.fullControl(ctx, p) {
 		return "Autopilot is on, so your commands and file writes run without asking. No plan is needed.", nil
 	}
 	actions, err := readPlan(q.Actions)
