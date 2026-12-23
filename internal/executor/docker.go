@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -80,6 +81,10 @@ func (d Docker) Run(ctx context.Context, s StepRun, logs io.Writer) (Result, err
 	if errors.As(runErr, &exitErr) {
 		// Docker itself exits 125 (daemon error) or 126/127 (cannot run command); those
 		// come back as exit codes too, with the reason in the log stream.
+		// 137 is SIGKILL, which is how the kernel ends a container that passed its memory limit.
+		if exitErr.ExitCode() == 137 && s.Limits.MemoryMB > 0 {
+			fmt.Fprintf(logs, "\nforgeline: the step was killed (exit 137). It may have passed its memory limit of %dm; set resources.memory on the step if it needs more.\n", s.Limits.MemoryMB)
+		}
 		return Result{ExitCode: exitErr.ExitCode()}, nil
 	}
 	if runErr != nil {
@@ -169,6 +174,16 @@ func dockerArgs(name string, s StepRun, envFile string) ([]string, error) {
 			return nil, fmt.Errorf("step %q: invalid capability %q", s.ID, c)
 		}
 		args = append(args, "--cap-add", c)
+	}
+	if m := s.Limits.MemoryMB; m > 0 {
+		// The same figure for memory and swap, or the step could use as much again from swap.
+		args = append(args, "--memory", strconv.Itoa(m)+"m", "--memory-swap", strconv.Itoa(m)+"m")
+	}
+	if s.Limits.CPUs > 0 {
+		args = append(args, "--cpus", strconv.Itoa(s.Limits.CPUs))
+	}
+	if s.Limits.PIDs > 0 {
+		args = append(args, "--pids-limit", strconv.Itoa(s.Limits.PIDs))
 	}
 	args = append(args, "-w", workdir)
 	switch s.Network {

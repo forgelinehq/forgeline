@@ -7,6 +7,8 @@
 package pipeline
 
 import (
+	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -41,6 +43,7 @@ type Step struct {
 	// Permissions limits what the step may do. Network and secrets are enforced so far; the rest of
 	// the reserved set (untrusted input) is described in docs/design/005-threat-model.md.
 	Permissions Permissions `json:"permissions,omitempty" doc:"What the step is allowed to do. See docs/design/005-threat-model.md."`
+	Resources   *Resources  `json:"resources,omitempty" doc:"Memory, CPU and process limits for the step's container, in place of the server's defaults. A pull-request run cannot raise a limit above the default."`
 	Inputs      []string    `json:"inputs,omitempty" doc:"Workspace-relative file globs that make up the step's cache key. A step without inputs is never cached."`
 }
 
@@ -52,6 +55,37 @@ type Permissions struct {
 	Secrets []string `json:"secrets,omitempty" doc:"Names of the secrets this step receives as environment variables. Values come from the server or the local environment (FORGELINE_SECRET_<NAME>), never from the pipeline file. A step gets only what it lists." itemPattern:"^[A-Za-z_][A-Za-z0-9_]*$"`
 	// Capabilities are Linux capabilities the step gets back. Every step starts with all of them dropped.
 	Capabilities []string `json:"capabilities,omitempty" doc:"Linux capabilities this step needs, such as CHOWN or NET_RAW. Every step runs with all capabilities dropped, plus the server's baseline (the setting under Settings, Security). List one here only when a step fails with 'Operation not permitted'. Docker's default set only; each grant is in the audit log." itemPattern:"^[A-Z_]+$"`
+}
+
+// Resources are the limits of a step's container. An unset field takes the default of whoever runs the pipeline.
+type Resources struct {
+	Memory string `json:"memory,omitempty" doc:"Most memory the step may use, such as 512m or 8g. A step that passes it is killed (exit code 137)." pattern:"^[1-9][0-9]{0,6}[mg]$"`
+	CPUs   int    `json:"cpus,omitempty" doc:"Most CPUs the step may use. No more than the machine has." minimum:"1" maximum:"1024"`
+	PIDs   int    `json:"pids,omitempty" doc:"Most processes and threads the step may have at once." minimum:"16" maximum:"4194304"`
+}
+
+var memoryRE = regexp.MustCompile(`^([1-9][0-9]{0,6})([mg])$`)
+
+// MinMemoryMB is the smallest memory limit Docker accepts.
+const MinMemoryMB = 6
+
+// ParseMemory turns a size such as 512m or 8g into mebibytes.
+func ParseMemory(s string) (int, error) {
+	m := memoryRE.FindStringSubmatch(s)
+	if m == nil {
+		return 0, fmt.Errorf("must be a whole number of megabytes or gigabytes such as 512m or 8g, got %q", s)
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return 0, err
+	}
+	if m[2] == "g" {
+		n *= 1024
+	}
+	if n < MinMemoryMB {
+		return 0, fmt.Errorf("must be at least %dm, got %q", MinMemoryMB, s)
+	}
+	return n, nil
 }
 
 // GrantableCapabilities are the capabilities a step may ask for: Docker's default set. Nothing else (SYS_ADMIN, NET_ADMIN

@@ -74,7 +74,7 @@ Everything below is built and tested with the race detector, and the console in 
 
 ## Not built yet
 
-See the [roadmap]({{ '/roadmap/' | relative_url }}). Among the larger pieces: memory, process and CPU limits for pipeline
-steps; scanner steps, signing and SBOMs; canary and blue-green delivery; importers for Jenkins and GitHub Actions;
+See the [roadmap]({{ '/roadmap/' | relative_url }}). Among the larger pieces:
+scanner steps, signing and SBOMs; canary and blue-green delivery; importers for Jenkins and GitHub Actions;
 publishing agents (an MCP toolset with agent keys, an A2A card); comparing models and trying unsaved drafts in the agent
 builder; code mode in a local sandbox. Google Cloud and Azure blocks come after the AWS work is done.

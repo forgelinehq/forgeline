@@ -178,6 +178,20 @@ func (p *Pipeline) Validate() error {
 			seenCaps[c] = true
 		}
 
+		if r := s.Resources; r != nil {
+			if r.Memory != "" {
+				if _, err := ParseMemory(r.Memory); err != nil {
+					add(path+".resources.memory", "%s", err)
+				}
+			}
+			if r.CPUs < 0 || r.CPUs > 1024 {
+				add(path+".resources.cpus", "must be 1 to 1024, got %d", r.CPUs)
+			}
+			if r.PIDs != 0 && (r.PIDs < 16 || r.PIDs > 4194304) {
+				add(path+".resources.pids", "must be 16 to 4194304, got %d", r.PIDs)
+			}
+		}
+
 		if s.Timeout != "" {
 			d, err := time.ParseDuration(s.Timeout)
 			switch {
@@ -263,7 +277,7 @@ func validateWorkflow(s Step, path string, add func(path, format string, args ..
 			add(wpath+".inputs", "input %q has a bad name or a value over 1000 bytes", k)
 		}
 	}
-	if s.Image != "" || len(s.Env) > 0 || s.WorkDir != "" || len(s.Inputs) > 0 || s.Permissions.Network != "" || len(s.Permissions.Secrets) > 0 || len(s.Permissions.Capabilities) > 0 {
+	if s.Image != "" || len(s.Env) > 0 || s.WorkDir != "" || len(s.Inputs) > 0 || s.Permissions.Network != "" || len(s.Permissions.Secrets) > 0 || len(s.Permissions.Capabilities) > 0 || s.Resources != nil {
 		add(path, "a workflow step runs on GitHub: it takes no image, env, workdir, inputs or permissions")
 	}
 }
@@ -283,7 +297,7 @@ func validateEval(s Step, path string, add func(path, format string, args ...any
 	if e.Model != "" && (strings.Count(e.Model, "/") < 1 || strings.ContainsAny(e.Model, " \t\n") || len(e.Model) > 200) {
 		add(epath+".model", "must look like provider/model, got %q", e.Model)
 	}
-	if s.Image != "" || len(s.Env) > 0 || s.WorkDir != "" || len(s.Inputs) > 0 || s.Permissions.Network != "" || len(s.Permissions.Secrets) > 0 || len(s.Permissions.Capabilities) > 0 {
+	if s.Image != "" || len(s.Env) > 0 || s.WorkDir != "" || len(s.Inputs) > 0 || s.Permissions.Network != "" || len(s.Permissions.Secrets) > 0 || len(s.Permissions.Capabilities) > 0 || s.Resources != nil {
 		add(path, "an eval step runs on the server: it takes no image, env, workdir, inputs or permissions")
 	}
 }
@@ -344,7 +358,7 @@ func validateBuild(s Step, path string, add func(path, format string, args ...an
 	if len(b.Tags) > 0 && b.Push == "" {
 		add(bpath+".tags", "tags are only used when pushing; set push too")
 	}
-	if s.Image != "" || len(s.Env) > 0 || s.WorkDir != "" || len(s.Inputs) > 0 || s.Permissions.Network != "" || len(s.Permissions.Secrets) > 0 || len(s.Permissions.Capabilities) > 0 {
+	if s.Image != "" || len(s.Env) > 0 || s.WorkDir != "" || len(s.Inputs) > 0 || s.Permissions.Network != "" || len(s.Permissions.Secrets) > 0 || len(s.Permissions.Capabilities) > 0 || s.Resources != nil {
 		add(path, "a build step is run by Forgeline: it takes no image, env, workdir, inputs or permissions (use build.network)")
 	}
 }

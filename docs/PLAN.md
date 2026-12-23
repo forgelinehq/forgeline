@@ -21,7 +21,7 @@ checked. This page holds only where to start and what to do next.
 **Built**
 - Pipelines (M1, M2) and the web console (M2c), with seven spaces, single sign-on, approval rules and audit export.
 - M3 slices 1 to 4: the network permission, secrets scoped to steps, a trust level per run, and audit of secret grants.
-  Slice 5 is half built: every step drops all Linux capabilities.
+  Slice 5: every step drops all Linux capabilities and has memory and process limits.
 - Cloud on AWS: blueprints on OpenTofu with approval, templates, policy packs, removal, native image builds.
 - Agents: workflows, teams, schedules, missions, six model providers, MCP servers, export, traces, evals, runbooks with
   alarm intake, and the assistant as a sandboxed agent.
@@ -259,8 +259,8 @@ slices.
   them only where the repository's rule allows.
 - Slice 4, audit log: **done** (2026-11-25). Secret grants, the secrets-plus-network combination and refusals are
   recorded, and the log pages back with a cursor.
-- Slice 5: capability drop **done** (2026-11-26; `relaxed` by default, `strict` by setting, per-step grants audited, see
-  [the measurements](testing/2026-11-26-step-capabilities.md)). **Memory, PID and CPU limits are not started.**
+- Slice 5: **done.** Capability drop (2026-11-26, [measurements](testing/2026-11-26-step-capabilities.md)); memory, PID and CPU
+  limits (2026-12-23, [measurements](testing/2026-12-23-step-limits.md)).
 
 ## Web console (design note 006: built)
 
@@ -277,9 +277,8 @@ in [ROADMAP.md](ROADMAP.md), and add a command line (M8, [note 067](design/067-c
 Do these top to bottom. Items marked **needs a decision** wait for the maintainer; ask once, with a recommendation, and
 do something else meanwhile.
 
-1. **Finish M3: memory, PID and CPU limits for step containers** (slice 5). Defaults and how a step asks for more are a
-   compatibility question, so measure typical steps first, as for capabilities. Possible follow-up: run steps as the
-   workspace's owner, so `strict` needs no `DAC_OVERRIDE`.
+1. **M3 slice 5 is built** (memory, PID and CPU limits, 2026-12-23; note 005). Follow-ups: disk use, `build` steps, and
+   running steps as the workspace's owner, so `strict` needs no `DAC_OVERRIDE`.
 2. **Second user test with an administrator test user**, on an instance that can be reset: administrator-only pages,
    approval rules, policy packs and runbook runs were not covered. **Needs a decision**: which instance.
 2b. **MCP config file (note 063, built 2026-12-07):** servers as a Claude Code / VS Code style file, an editor on the MCP servers page, and the assistant (administrators) reads and writes it through `forgeline_api` with a test per server. Not built: a file the server loads at start, plain environment values.

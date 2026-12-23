@@ -98,6 +98,12 @@ type Options struct {
 	// OnCapabilitiesGranted, if set, is called for every step that lists capabilities, with the ones it listed that the mode
 	// did not already give, before its container starts.
 	OnCapabilitiesGranted func(stepID string, names []string)
+	// Limits are what every step container gets unless the step's resources say otherwise. Zero is no limit.
+	Limits executor.Limits
+	// LimitsAreMaximum stops a step raising a limit above Limits. Set it for a run of code nobody has reviewed.
+	LimitsAreMaximum bool
+	// OnLimitsRaised, if set, is called for a step that gets more than Limits, before its container starts.
+	OnLimitsRaised func(stepID string, got executor.Limits)
 	// OnSecretsRefused, if set, is called for a step that asked for secrets and did not get them, with the reason.
 	OnSecretsRefused func(stepID string, names []string, why string)
 	// OnStepStart, if set, is called just before a step is handed to the executor.
@@ -199,6 +205,14 @@ func runStep(ctx context.Context, s *pipeline.Step, ex executor.Executor, opts O
 		if extra := extraCapabilities(s, opts.CapabilityMode); len(extra) > 0 {
 			opts.OnCapabilitiesGranted(s.ID, extra)
 		}
+	}
+	limits, raised, held := limitsFor(s, opts.Limits, opts.LimitsAreMaximum)
+	run.Limits = limits
+	if len(held) > 0 && opts.Logs != nil {
+		fmt.Fprintf(opts.Logs(s.ID), "forgeline: this run is untrusted, so %s stays at the default\n", strings.Join(held, " and "))
+	}
+	if raised && opts.OnLimitsRaised != nil {
+		opts.OnLimitsRaised(s.ID, limits)
 	}
 	if run.Secrets, err = grantSecrets(s, opts); err != nil {
 		if opts.OnSecretsRefused != nil && len(s.Permissions.Secrets) > 0 {
@@ -347,6 +361,34 @@ func extraCapabilities(s *pipeline.Step, mode string) []string {
 		}
 	}
 	return extra
+}
+
+// limitsFor applies a step's resources over the defaults. raised says the step got more than a default; held names the
+// limits it asked to raise and could not.
+func limitsFor(s *pipeline.Step, def executor.Limits, maximum bool) (out executor.Limits, raised bool, held []string) {
+	out = def
+	r := s.Resources
+	if r == nil {
+		return out, false, nil
+	}
+	mem := 0
+	if r.Memory != "" {
+		mem, _ = pipeline.ParseMemory(r.Memory) // validated with the pipeline; a bad value leaves the default
+	}
+	set := func(name string, want, def int, to *int) {
+		switch {
+		case want <= 0:
+		case def > 0 && want > def && maximum:
+			held = append(held, name)
+		default:
+			*to = want
+			raised = raised || (def > 0 && want > def)
+		}
+	}
+	set("memory", mem, def.MemoryMB, &out.MemoryMB)
+	set("cpus", r.CPUs, def.CPUs, &out.CPUs)
+	set("pids", r.PIDs, def.PIDs, &out.PIDs)
+	return out, raised, held
 }
 
 func toStepRun(s *pipeline.Step, workspace, capMode string) (executor.StepRun, error) {

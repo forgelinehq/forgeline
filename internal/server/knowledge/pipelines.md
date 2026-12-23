@@ -84,6 +84,23 @@ steps:
 | `permissions.network` | `none` cuts the step off from every network; `egress` allows outbound access. Empty means `egress`. |
 | `permissions.secrets` | Names of secrets this step may read. A step gets nothing it does not list. A name cannot also be in `env`. |
 | `permissions.capabilities` | Linux capabilities this step needs, such as `CHOWN` or `DAC_OVERRIDE` (Docker's default set only). See below. |
+| `resources.memory`, `resources.cpus`, `resources.pids` | The step's limits, such as `8g`, `2` and `1000`. See below. |
+
+### Memory, process and CPU limits
+
+Each step container may use **4096 MB of memory** and **4096 processes**, with no CPU limit. An administrator changes these under
+**Settings → Step container limits** (0 is no limit); `forgeline run` has `--memory`, `--pids` and `--cpus`. A step sets its own
+with `resources`:
+
+```yaml
+resources:
+  memory: 8g
+  cpus: 2
+```
+
+A step that passes its memory limit is killed with exit code 137, and its log says so. A step may set a higher limit than the
+default, and the audit log records it (`run.limits.raised`), except in a pull-request run: there the default stays, and the log
+says so. A `build` step is not limited this way.
 
 ### Linux capabilities
 
@@ -195,6 +212,7 @@ forgeline submit --server URL --wait pipeline.yaml         # to a server (uses F
   administrator allowed it for that repository; a signed-in developer's or administrator's run is trusted.
 - **Capabilities dropped.** Every step container drops all Linux capabilities and gets back only the baseline. Each
   grant beyond the baseline is in the audit log as `run.capability.grant`.
+- **Limits.** Every step container has memory and process limits, and a pull-request run cannot raise them.
 - **Builds push only for pushes.** Only a run GitHub started for a push to a branch with a matching push rule may push an
   image, and only to that rule's repository. The Dockerfile's `RUN` lines get no secrets.
 - **No GitHub-started runs for workflow or eval steps.** The pipeline in a push or pull request is not trusted to
