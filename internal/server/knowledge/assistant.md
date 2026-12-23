@@ -111,6 +111,21 @@ the question goes on stdin when the CLI reads a piped prompt (1.0.107 does), and
 then shows in the process list. Each question uses Copilot premium requests (a free plan has only a few a month); leave the model
 empty to let Copilot choose, or name one. Sign in once as the user the server runs as, with `copilot login`.
 
+## Pick the harness and model
+
+Two lists under the message box set who does the work on your next message and with which model:
+
+| Harness | Offered when |
+| --- | --- |
+| Forgeline | An Anthropic API key or Claude Code token is stored, or a provider under **Settings › Models and providers** has a model turned on |
+| Claude Code | The administrator chose it; or the sandbox is on and a Claude Code token is stored; or, for administrators, `claude` is installed on the server |
+| Copilot | The administrator chose it; or the sandbox is on and `COPILOT_GITHUB_TOKEN` is in the vault; or, for administrators, `copilot` is installed on the server |
+| Codex, Antigravity | The administrator chose it; or the sandbox is on and its token is in the vault |
+
+The administrator's setting is what you get until you pick something else. Each chat remembers its choice. For Copilot you can
+also choose **Other model…** and type the name. When you switch harness in the middle of a chat, the new one is given the
+conversation as text.
+
 ## Ask it to write things
 
 The assistant can **write skills, agents and workflows** for a developer or administrator ("write an agent that explains failed

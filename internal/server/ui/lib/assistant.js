@@ -14,6 +14,7 @@ import { canvasItems, canvasOpens } from './runcanvas.js';
 import { stepLabel, stepsSummary, permissionWording, planItems, permissionChoices } from './steplabel.js';
 import { newQueue, queueView, decide, takeReply } from './cardqueue.js';
 import { MODES, modeFields, carryOutChoices, CARRY_OUT, modeOf, keepMode } from './modes.js';
+import { choiceOf, keepChoice, usable, choiceFields } from './harness.js';
 import { RUN_KINDS, followRun, outcomeWords } from './runfollow.js';
 import { runGraphView } from './rungraphview.js';
 import { askKey } from './runask.js';
@@ -54,6 +55,11 @@ const saveConversation = (who, id) => {
 const MODE_KEY = 'forgeline-chat-modes';
 const storedModes = () => { try { return localStorage.getItem(MODE_KEY) || ''; } catch { return ''; } };
 const storeModes = (raw) => { try { localStorage.setItem(MODE_KEY, raw); } catch { /* storage may be blocked */ } };
+// The harness and model each chat was left on, and the last one picked (lib/harness.js).
+const CHOICE_KEY = 'forgeline.assistant.harness';
+const storedChoices = () => { try { return localStorage.getItem(CHOICE_KEY) || ''; } catch { return ''; } };
+const storeChoices = (raw) => { try { localStorage.setItem(CHOICE_KEY, raw); } catch { /* storage may be blocked */ } };
+const OTHER = '__other__'; // the model list's "type a name" entry
 // Whether this person left the assistant open, so it is there again after a reload. Only where there is room beside the page.
 const OPEN_KEY = 'forgeline.assistant.open';
 const keptOpen = (who) => { try { return localStorage.getItem(OPEN_KEY) === who; } catch { return false; } };
@@ -579,14 +585,14 @@ function build(close, role, who) {
         applyEvent(run, ev);
         // The server names the conversation with its first event: the sidebar lists it and, on the Chat page, the address follows.
         if (run.conversation && run.conversation !== conversation && pageIsStillIn(conversation, askedIn)) {
-          conversation = run.conversation; saveConversation(who, conversation); rememberMode(); chatsChanged();
+          conversation = run.conversation; saveConversation(who, conversation); rememberMode(); if (offered) keep(); chatsChanged();
           if (chatMode && isChatPath(currentPath()) && location.hash !== '#' + chatPath(conversation)) window.history.replaceState(null, '', '#' + chatPath(conversation));
         } if (run.autopilot) { apLeft = run.autopilot; if (run.autopilot.state === 'off') apOn = false; drawAutopilot(); } draw(); };
       if (join) {
         await streamGet('/v1/assistant/runs/' + encodeURIComponent(join.conversation) + '/stream', onEvent, ctl.signal);
       } else {
         const body = { message: q, history: history.map(t => ({ role: t.role, content: t.content })), conversationId: conversation, context: { kind: c.kind, id: c.id, path: c.path, label: c.where } };
-        Object.assign(body, modeFields(workMode, apOn, limitsBody()));
+        Object.assign(body, modeFields(workMode, apOn, limitsBody()), choiceFields(choice, offered));
         await streamPost('/v1/assistant/runs', body, onEvent, ctl.signal);
       }
       if (run.status === 'running') { run.status = 'error'; run.error = 'The connection closed before the assistant finished.'; }
@@ -637,8 +643,36 @@ function build(close, role, who) {
     list.scrollTop = list.scrollHeight;
   }
 
+  // Which harness and model the next message runs on (design note 070), picked under the message box.
+  let offered = null, choice = {};
+  const harnessSel = h('select', { class: 'input h-7 w-auto max-w-[11rem] px-2 py-0 text-xs', id: 'assistant-harness', 'aria-label': 'Harness', onchange: () => { choice = usable({ harness: harnessSel.value }, offered); keep(); drawHarness(); } });
+  const modelSel = h('select', { class: 'input h-7 w-auto max-w-[16rem] px-2 py-0 text-xs', id: 'assistant-model', 'aria-label': 'Model', onchange: () => {
+    if (modelSel.value === OTHER) { modelText.classList.remove('hidden'); modelText.focus(); return; }
+    choice = { ...choice, model: modelSel.value }; keep(); drawHarness();
+  } });
+  const modelText = h('input', { class: 'input hidden h-7 w-40 px-2 text-xs', id: 'assistant-model-name', maxlength: '80', placeholder: 'model name', 'aria-label': 'Model name', onchange: () => { choice = { ...choice, model: modelText.value.trim() }; keep(); drawHarness(); } });
+  const harnessBar = h('div', { class: 'flex hidden flex-wrap items-center gap-2', id: 'assistant-harness-bar' }, harnessSel, modelSel, modelText);
+  const keep = () => storeChoices(keepChoice(storedChoices(), who, conversation, choice));
+  /** The choice this chat was left on, or the last one for a new chat. */
+  function loadChoice() { if (offered) { choice = usable(choiceOf(storedChoices(), who, conversation), offered); drawHarness(); } }
+  function drawHarness() {
+    const list = offered.harnesses;
+    // Nothing to choose between: nothing to show.
+    harnessBar.classList.toggle('hidden', !list.some(x => x.models.length > 1 || x.custom_model) && list.length < 2);
+    const cur = list.find(x => x.id === choice.harness);
+    if (!cur) return;
+    mount(harnessSel, list.map(x => h('option', { value: x.id, title: x.note }, x.label)));
+    harnessSel.value = cur.id; harnessSel.title = cur.note;
+    const models = [...cur.models];
+    if (choice.model && !models.some(m => m.id === choice.model)) models.push({ id: choice.model, label: choice.model });
+    mount(modelSel, models.map(m => h('option', { value: m.id }, m.label)), cur.custom_model ? h('option', { value: OTHER }, 'Other model…') : null);
+    modelSel.value = choice.model || '';
+    modelText.classList.add('hidden'); modelText.value = '';
+  }
+  const harnessKnown = get('/v1/assistant/harnesses').then(r => { offered = r; loadChoice(); }).catch(() => { /* the setting answers */ });
+
   /** Starts a conversation that is not saved yet; the server saves it with the first answer. */
-  function startNew() { canvasShut = false; drawCanvas(null); history.length = 0; conversation = ''; saveConversation(who, ''); apOn = apDefault; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); }
+  function startNew() { canvasShut = false; drawCanvas(null); history.length = 0; conversation = ''; saveConversation(who, ''); apOn = apDefault; apLeft = null; workMode = 'ask'; drawAutopilot(); loadChoice(); empty(); }
 
   async function openConversation(id, quiet) {
     let c;
@@ -646,7 +680,7 @@ function build(close, role, who) {
     canvasShut = false; drawCanvas(null);
     history.length = 0;
     for (const m of c.messages) history.push({ role: m.role, content: m.text, views: m.views || [] });
-    conversation = c.id; saveConversation(who, c.id); apOn = false; apLeft = null; workMode = modeOf(storedModes(), who, c.id); drawAutopilot();
+    conversation = c.id; saveConversation(who, c.id); apOn = false; apLeft = null; workMode = modeOf(storedModes(), who, c.id); drawAutopilot(); loadChoice();
     // Autopilot is still on if it was left on (and has not run out): the server says.
     get('/v1/assistant/autopilot?conversation=' + encodeURIComponent(c.id)).then(r => {
       if (r.on && conversation === c.id) { apOn = true; apLeft = { state: 'on', used: r.used || 0, steps: r.steps || 0, untilMs: r.untilMs || 0 }; drawAutopilot(); }
@@ -725,7 +759,7 @@ function build(close, role, who) {
   }).catch(() => drawAutopilot());
   const form = h('form', { class: 'shrink-0 border-t border-slate-200 p-3 dark:border-slate-800', onsubmit: (e) => { e.preventDefault(); ask(); } },
     h('div', { class: 'flex items-end gap-2 rounded-2xl border border-slate-300 bg-white p-1.5 pl-3 shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/25 dark:border-slate-700 dark:bg-slate-900' }, input, sendBtn),
-    h('div', { class: 'mt-1.5 flex flex-wrap items-center gap-2 px-1' }, modeBar, apBar),
+    h('div', { class: 'mt-1.5 flex flex-wrap items-center gap-2 px-1' }, harnessBar, modeBar, apBar),
     h('div', { class: 'muted mt-1.5 px-1 text-[11px]' }, 'Enter to send, Shift and Enter for a new line. Type / for agents, skills and MCP servers. Every answer is saved in your conversations.'));
   attachSlashMenu(input, form, role); // before the Enter handler below, so choosing from the menu is not sending
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
@@ -847,7 +881,7 @@ function build(close, role, who) {
   // Say so up front if it is not set up, instead of failing on the first question.
   // A question handed in from outside (Home's ask bar) waits for this check, and the welcome is drawn
   // only while nothing has been asked, so it never replaces a conversation that has started.
-  const checked = Promise.all([get('/v1/assistant'), apKnown]).then(([cfg]) => {
+  const checked = Promise.all([get('/v1/assistant'), apKnown, harnessKnown]).then(([cfg]) => {
     ready = cfg.ready;
     if (!cfg.ready) {
       form.classList.add('hidden');
