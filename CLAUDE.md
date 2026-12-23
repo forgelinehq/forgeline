@@ -108,7 +108,7 @@ what to do next**. The project is pre-alpha and maintained by one person.
 
 ## Working here
 
-- Go 1.27.3 may not be on `PATH`. If `go` is missing, install the release from go.dev into your
+- Go 1.27.5 may not be on `PATH`. If `go` is missing, install the release from go.dev into your
   home directory, verify its checksum, and put its `bin` on `PATH`.
 - Never `pkill -f 'forgeline server'` from a shell command containing that text; it kills the
   shell. Stop a dev server by its PID (`scripts/dev/demo.sh` keeps it in `<data-dir>/server.pid`):

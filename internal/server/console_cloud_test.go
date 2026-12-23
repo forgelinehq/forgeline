@@ -442,7 +442,7 @@ func TestDeployFlowPreviewFourEyesAndExecution(t *testing.T) {
 	for _, p := range params {
 		got[p["ParameterKey"]] = p["ParameterValue"]
 	}
-	if got["GitRef"] != strings.Repeat("a", 40) || got["InstanceType"] != "t4g.small" || got["GoVersion"] != "1.27.3" {
+	if got["GitRef"] != strings.Repeat("a", 40) || got["InstanceType"] != "t4g.small" || got["GoVersion"] != "1.27.5" {
 		t.Errorf("parameters sent = %v", got)
 	}
 	if len(c.cli.tagsSeen) != 2 || c.cli.tagsSeen[0] != "Key=forgeline:managed,Value=true" {

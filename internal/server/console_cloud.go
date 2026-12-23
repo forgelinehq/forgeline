@@ -178,7 +178,7 @@ var demoTemplate = CatalogTemplate{
 		{Name: "VpcId", Label: "VPC", Required: true, pattern: regexp.MustCompile(`^vpc-[0-9a-f]{8,17}$`)},
 		{Name: "SubnetId", Label: "Public subnet", Help: "A subnet in that VPC that assigns public IPv4 addresses.", Required: true, pattern: regexp.MustCompile(`^subnet-[0-9a-f]{8,17}$`)},
 		{Name: "InstanceType", Label: "Instance type", Default: "t4g.small", Options: []string{"t4g.small", "t4g.medium"}},
-		{Name: "GoVersion", Label: "Go version", Default: "1.27.3", pattern: regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?$`)},
+		{Name: "GoVersion", Label: "Go version", Default: "1.27.5", pattern: regexp.MustCompile(`^[0-9]+\.[0-9]+(\.[0-9]+)?$`)},
 		{Name: "TokenParameterName", Label: "SSM parameter holding the token", Help: "Create it first as a SecureString; the template never stores the token.", Default: "/forgeline-demo/token", pattern: regexp.MustCompile(`^/[A-Za-z0-9_./-]{1,256}$`)},
 	},
 	body:         awsdeploy.DemoTemplate,

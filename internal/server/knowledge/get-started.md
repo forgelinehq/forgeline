@@ -7,7 +7,7 @@ nav_order: 2
 
 ## What you need
 
-- Go 1.27.3 or newer, `git` and `make` (to build from source; the installer can download a release instead), and Docker, running (to run steps). Linux, macOS, or Windows with WSL2.
+- Go 1.27.5 or newer, `git` and `make` (to build from source; the installer can download a release instead), and Docker, running (to run steps). Linux, macOS, or Windows with WSL2.
 - A browser.
 
 No cloud account, database or other setup is needed for this page.
