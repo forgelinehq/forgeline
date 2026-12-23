@@ -30,7 +30,8 @@ approve it anyway. Every other account stays on the normal path: a proposal that
 | Change an **open** account with the assistant | Administrator, or a developer an administrator granted on that account | Only in the chat; an agent or a background run never does. Developers never run `iam`, `organizations`, `account`, `sso-admin`, `identitystore` or `sts` changes, or turn off CloudTrail or Config: those are proposals an administrator runs |
 | Add, see or remove your own rules | Developer | Up to 100 for you |
 | Add or remove an organisation rule | Administrator | Up to 100 for the organisation |
-| Switch autopilot on or off in a conversation | Developer | |
+| Switch autopilot on or off in a conversation | Developer | On in a new chat |
+| Choose whether new chats start on autopilot | Administrator | On |
 | Turn autopilot off for everyone | Administrator | Under **Settings → AI → Assistant permissions** |
 
 ## How it works
@@ -123,6 +124,9 @@ Rules let you decide ahead of time: allow, ask or deny a command pattern for you
 ![The assistant asks before it changes AWS]({{ '/console/assistant-allow-change.png' | relative_url }})
 
 ## Use autopilot
+
+**A new chat starts with autopilot on.** Switch it off under the message box, or choose Ask, Accept edits or Plan only, to
+be asked for that chat. An administrator can have new chats start on Ask (**Settings → AI → Assistant permissions**).
 
 1. Switch **Autopilot** on under the message box. You can do this at any time, also while the assistant is waiting for an
    answer: what it is waiting on is answered yes, and what it asks next runs. A question it was waiting on is answered for

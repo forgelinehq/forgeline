@@ -62,6 +62,8 @@ type permissionsDoc struct {
 	Open map[string][]string `json:"open,omitempty"`
 	// AutopilotOff is an administrator turning autopilot off for everyone (note 052).
 	AutopilotOff bool `json:"autopilot_off,omitempty"`
+	// AutopilotNewOff is an administrator having new chats start with autopilot off; they start with it on otherwise.
+	AutopilotNewOff bool `json:"autopilot_new_off,omitempty"`
 }
 
 // How long a change waits for the person; a variable so a test that fails early does not wait it out.

@@ -145,12 +145,16 @@ function sandboxCard(sb, admin, reload) {
     } }, icon('trash', 'size-4'), 'Reset my sandbox')));
 }
 
-/** Autopilot: an administrator can turn it off for everyone. It is on by default, per conversation, and limited. */
+/** Autopilot: an administrator can turn it off for everyone, or have new chats start without it. */
 function autopilotCard(ap, admin, reload) {
   const set = async (allowed) => { try { await put('/v1/assistant/autopilot', { allowed }); toast(allowed ? 'Autopilot is allowed.' : 'Autopilot is off for everyone.', 'ok'); } catch (e) { toast(e.message, 'error'); } reload(); };
+  const setDefault = async (on) => { try { await put('/v1/assistant/autopilot', { on_by_default: on }); toast(on ? 'New chats start on autopilot.' : 'New chats start on Ask.', 'ok'); } catch (e) { toast(e.message, 'error'); } reload(); };
   return h('section', { class: 'card card-pad mt-4', id: 'perm-autopilot' },
     h('div', { class: 'mb-1 flex flex-wrap items-center justify-between gap-2' }, h('h2', { class: 'h-section' }, 'Autopilot'),
       h('div', { class: 'flex items-center gap-2' }, pill(ap.allowed ? 'ok' : 'idle', ap.allowed ? 'allowed' : 'off'),
         admin ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'autopilot-toggle', onclick: () => set(!ap.allowed) }, ap.allowed ? 'Turn off for everyone' : 'Allow') : null)),
-    h('p', { class: 'muted text-sm' }, 'A person can switch autopilot on for one conversation: the assistant then keeps working without stopping to ask, until they stop it, with no limit unless they set one. A change that would only have asked runs without a card and is shown and audited. It never covers a protected account, IAM, Organizations, accounts, SSM or STS, a change a rule forbids or asks about, a secret given to the sandbox, or an agent. Stop ends it at once.'));
+    h('p', { class: 'muted text-sm' }, 'With autopilot on in a conversation, the assistant keeps working without stopping to ask, until they stop it, with no limit unless they set one. A change that would only have asked runs without a card and is shown and audited. It never covers a protected account, IAM, Organizations, accounts, SSM or STS, a change a rule forbids or asks about, a secret given to the sandbox, or an agent. Stop ends it at once.'),
+    ap.allowed ? h('div', { class: 'mt-3 flex flex-wrap items-center justify-between gap-2 text-sm' },
+      h('span', {}, ap.on_by_default ? 'New chats start on autopilot.' : 'New chats start on Ask; a person switches autopilot on.'),
+      admin ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'autopilot-default', onclick: () => setDefault(!ap.on_by_default) }, ap.on_by_default ? 'Start new chats on Ask' : 'Start new chats on autopilot') : null) : null);
 }

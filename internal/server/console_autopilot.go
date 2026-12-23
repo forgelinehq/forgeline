@@ -274,12 +274,22 @@ type autopilotJSON struct {
 	Used    int   `json:"used,omitempty"`
 	Steps   int   `json:"steps,omitempty"`
 	UntilMs int64 `json:"untilMs,omitempty"`
+	// OnByDefault says a new chat starts with autopilot on.
+	OnByDefault bool `json:"on_by_default"`
+}
+
+func (s *Server) autopilotSettings(ctx context.Context) autopilotJSON {
+	d, err := s.loadPermissions(ctx)
+	if err != nil {
+		return autopilotJSON{} // unreadable: neither allowed nor on
+	}
+	return autopilotJSON{Allowed: !d.AutopilotOff, OnByDefault: !d.AutopilotOff && !d.AutopilotNewOff}
 }
 
 // handleGetAutopilot says whether autopilot is allowed; with ?conversation= also whether it is on there now, so a chat you
 // come back to shows the way it is working.
 func (s *Server) handleGetAutopilot(w http.ResponseWriter, r *http.Request) {
-	out := autopilotJSON{Allowed: s.autopilotAllowed(r.Context())}
+	out := s.autopilotSettings(r.Context())
 	if conv := r.URL.Query().Get("conversation"); conv != "" && out.Allowed {
 		autopilotMu.Lock()
 		a := autopilots[autopilotKeyFor(principalFrom(r.Context()), conv)]
@@ -339,16 +349,18 @@ func describeLimits(a *autopilot) string {
 	return fmt.Sprintf("%d steps until %s", a.steps, a.until.UTC().Format(time.RFC3339))
 }
 
-// handlePutAutopilot lets an administrator turn autopilot off for everyone, or back on.
+// handlePutAutopilot lets an administrator turn autopilot off for everyone, or back on, and choose whether new chats start
+// with it on.
 func (s *Server) handlePutAutopilot(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Allowed *bool `json:"allowed"`
+		Allowed     *bool `json:"allowed"`
+		OnByDefault *bool `json:"on_by_default"`
 	}
 	if !readJSON(w, r, &q) {
 		return
 	}
-	if q.Allowed == nil {
-		writeError(w, http.StatusBadRequest, "say allowed: true or false")
+	if q.Allowed == nil && q.OnByDefault == nil {
+		writeError(w, http.StatusBadRequest, "say allowed or on_by_default: true or false")
 		return
 	}
 	permMu.Lock()
@@ -358,13 +370,18 @@ func (s *Server) handlePutAutopilot(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "reading the permissions", err)
 		return
 	}
-	d.AutopilotOff = !*q.Allowed
+	if q.Allowed != nil {
+		d.AutopilotOff = !*q.Allowed
+	}
+	if q.OnByDefault != nil {
+		d.AutopilotNewOff = !*q.OnByDefault
+	}
 	if err := s.docs.Put(r.Context(), kindSettings, idPermissions, d); err != nil {
 		s.internalError(w, "saving the autopilot setting", err)
 		return
 	}
-	s.auditReq(r, "assistant.autopilot.settings", "assistant", fmt.Sprintf("autopilot allowed: %v", *q.Allowed), true)
-	writeJSON(w, http.StatusOK, autopilotJSON{Allowed: *q.Allowed})
+	s.auditReq(r, "assistant.autopilot.settings", "assistant", fmt.Sprintf("autopilot allowed: %v, on in new chats: %v", !d.AutopilotOff, !d.AutopilotNewOff), true)
+	writeJSON(w, http.StatusOK, autopilotJSON{Allowed: !d.AutopilotOff, OnByDefault: !d.AutopilotOff && !d.AutopilotNewOff})
 }
 
 // handleStopAutopilot ends the person's autopilot at once, in a conversation that is running now or later.
