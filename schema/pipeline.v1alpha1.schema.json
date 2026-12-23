@@ -138,6 +138,29 @@
       },
       "type": "object"
     },
+    "Resources": {
+      "additionalProperties": false,
+      "properties": {
+        "cpus": {
+          "description": "Most CPUs the step may use. No more than the machine has.",
+          "maximum": 1024,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "memory": {
+          "description": "Most memory the step may use, such as 512m or 8g. A step that passes it is killed (exit code 137).",
+          "pattern": "^[1-9][0-9]{0,6}[mg]$",
+          "type": "string"
+        },
+        "pids": {
+          "description": "Most processes and threads the step may have at once.",
+          "maximum": 4194304,
+          "minimum": 16,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "Step": {
       "additionalProperties": false,
       "oneOf": [
@@ -208,6 +231,10 @@
         "permissions": {
           "$ref": "#/$defs/Permissions",
           "description": "What the step is allowed to do. See docs/design/005-threat-model.md."
+        },
+        "resources": {
+          "$ref": "#/$defs/Resources",
+          "description": "Memory, CPU and process limits for the step's container, in place of the server's defaults. A pull-request run cannot raise a limit above the default."
         },
         "run": {
           "description": "Shell script to run. Set this or command, not both.",

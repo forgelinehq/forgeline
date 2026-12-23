@@ -38,10 +38,23 @@ type StepRun struct {
 	// Capabilities are the Linux capabilities the container keeps. Every container drops all of them first and gets back
 	// only these.
 	Capabilities []string
+	// Limits bound what the container may use. A zero field is no limit.
+	Limits Limits
 	// Inputs are workspace-relative globs that make up the step's cache key. Real executors
 	// ignore them; the cache wrapper reads them.
 	Inputs []string
 }
+
+// Limits bound a step's container (design note 005, T11). A zero field is no limit.
+type Limits struct {
+	MemoryMB int `json:"memory_mb"`
+	CPUs     int `json:"cpus"`
+	PIDs     int `json:"pids"`
+}
+
+// DefaultLimits is what a step gets unless whoever runs it says otherwise. The heaviest of the measured steps used about
+// 1.6 GB and 214 processes (docs/testing/2026-12-23-step-limits.md), so these stop a runaway step, not an ordinary one.
+var DefaultLimits = Limits{MemoryMB: 4096, PIDs: 4096}
 
 // Result describes a step that ran to completion. A non-zero ExitCode is a failed step,
 // not an error.

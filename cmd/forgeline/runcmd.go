@@ -28,16 +28,33 @@ func runPipeline(args []string, stdout, stderr io.Writer, ex executor.Executor) 
 	parallel := fs.Int("parallel", 4, "maximum steps to run at once")
 	noCache := fs.Bool("no-cache", false, "run every step, ignoring and not updating the cache")
 	caps := fs.String("capabilities", executor.CapsRelaxed, "Linux capabilities every step keeps: relaxed (a small set that ordinary builds use) or strict (none); steps can list more in permissions.capabilities")
+	memory := fs.String("memory", fmt.Sprintf("%dm", executor.DefaultLimits.MemoryMB), "most memory each step may use, such as 8g; 0 for no limit")
+	cpus := fs.Int("cpus", executor.DefaultLimits.CPUs, "most CPUs each step may use; 0 for no limit")
+	pids := fs.Int("pids", executor.DefaultLimits.PIDs, "most processes each step may have; 0 for no limit")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: forgeline run [--parallel N] [--no-cache] [--capabilities relaxed|strict] <pipeline.yaml>")
+		fmt.Fprintln(stderr, "usage: forgeline run [--parallel N] [--no-cache] [--capabilities relaxed|strict] [--memory 4g] [--cpus N] [--pids N] <pipeline.yaml>")
 		return 2
 	}
 	file := fs.Arg(0)
 	if *caps != executor.CapsRelaxed && *caps != executor.CapsStrict {
 		fmt.Fprintf(stderr, "forgeline: --capabilities must be %s or %s, got %q\n", executor.CapsRelaxed, executor.CapsStrict, *caps)
+		return 2
+	}
+
+	limits := executor.Limits{CPUs: *cpus, PIDs: *pids}
+	if *memory != "0" {
+		mb, err := pipeline.ParseMemory(*memory)
+		if err != nil {
+			fmt.Fprintf(stderr, "forgeline: --memory %v\n", err)
+			return 2
+		}
+		limits.MemoryMB = mb
+	}
+	if limits.CPUs < 0 || limits.PIDs < 0 {
+		fmt.Fprintln(stderr, "forgeline: --cpus and --pids cannot be negative")
 		return 2
 	}
 
@@ -72,6 +89,7 @@ func runPipeline(args []string, stdout, stderr io.Writer, ex executor.Executor) 
 	report := scheduler.Run(ctx, g, ex, scheduler.Options{
 		Parallelism:    *parallel,
 		CapabilityMode: *caps,
+		Limits:         limits,
 		Workspace:      workspace,
 		Secrets:        stepSecrets,
 		Logs:           logs.writer,

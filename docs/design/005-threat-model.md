@@ -88,7 +88,7 @@ Status is one of **open** (nothing prevents it), **partly** (reduced, with the g
 | T8 | A step plants a symlink in the workspace that the server later follows | **open, unmeasured**: the server reads workspace files only for the step cache, which the server does not use; cleanup does not follow links | Confirm with a test before adding any server-side workspace reads | A step creates a link to `/etc/passwd`; the server must never read through it |
 | T9 | Script injection through step output in the UI | **handled** per an earlier session's browser test; not re-run here | Re-run the browser test in CI when a browser is available | `<img onerror>` in a log stays text |
 | T10 | Stealing or guessing the bearer token | **partly**: 16+ characters, constant-time compare, no cookie so no CSRF; plain HTTP, one shared token, no lockout | TLS in front (documented), per-user tokens later | Wrong tokens are rejected (handled) |
-| T11 | One run exhausts CPU, memory, disk or processes | **partly**: log and upload caps and run concurrency are limited (handled); per-step CPU, memory, PID and disk are not | Resource limits per step | A fork bomb and a memory hog must be stopped without hurting another run |
+| T11 | One run exhausts CPU, memory, disk or processes | **mostly mitigated** (2026-12-23): memory and process limits per step, log and upload caps and run concurrency; CPU is unlimited unless set, disk is not limited | Resource limits per step | A fork bomb and a memory hog must be stopped without hurting another run |
 | T12 | A tampered or swapped container image | **open**: images are pulled by mutable tag | Digest pinning and signature checks belong to M4 | Out of scope here |
 | T13 | An action nobody can reconstruct later | **mitigated** (slice 4, 2026-11-25): the console's audit log records who did what, including refusals; every secret given to a step, every refusal of one, and every step that has secrets and network access are in it (`run.secret.grant`, `run.secret.refused`, `run.secret.network`: names, never values); it can be exported, kept to a retention, paged back through any length, and never edited through the API | Append-only audit records for runs, grants and approvals | Every grant produces a record, and the record cannot be edited through the API |
 | T14 | Compromise of the server process is root on the host | **open by design**: it controls the Docker daemon | Run the server on a dedicated host or VM (the AWS demo does); rootless Docker or a stronger runtime later | Not testable in-process; recorded so it is not forgotten |
@@ -127,7 +127,10 @@ order of value for effort.
    set, and each grant beyond the baseline is audited (`run.capability.grant`). Measured on eleven common steps: relaxed broke
    none; strict broke three (root writes into the workspace, `chown`, `apt-get install`), each fixed by a grant
    (docs/testing/2026-11-26-step-capabilities.md). The default stays relaxed until a pipeline's steps are known to run as a
-   non-root user. Memory, PID and CPU limits are still to do.
+   non-root user. Memory, PID and CPU limits **built 2026-12-23**: every step container has 4096 MB (memory and swap together)
+   and 4096 processes by default, no CPU limit; an administrator changes them on the same page, a step sets its own under
+   `resources`, a raise is audited (`run.limits.raised`), and an untrusted run cannot raise one, so a pull request cannot lift
+   its own limits. Measured first (docs/testing/2026-12-23-step-limits.md). Disk use and `build` steps are not limited.
 
 ## Decisions needed from the maintainer
 
