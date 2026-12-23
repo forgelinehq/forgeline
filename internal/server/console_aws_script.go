@@ -40,7 +40,7 @@ var (
 	scriptService = regexp.MustCompile(`^[a-z][a-z0-9-]{0,49}$`)
 	scriptOpName  = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{1,99}$`)
 	scriptReadOp  = regexp.MustCompile(`^(Describe|List|Get)[A-Za-z0-9]+$`)
-	scriptNeverOp = regexp.MustCompile(`(?i)(SecretValue|Password|Credential|Token|Authorization|Session|Federation|Decrypt|GetObject|LogEvents|LogRecord|QueryResults|ConsoleOutput|ConsoleScreenshot|GetFunction|GetLayer|Download|Export|Presign|Generate|GetParameter|KeyMaterial|Login|Presigned)`)
+	scriptNeverOp = regexp.MustCompile(`(?i)(SecretValue|Password|Credential|Token|Authorization|Session|Federation|Decrypt|GetObject|LogEvents|LogRecord|QueryResults|ConsoleOutput|ConsoleScreenshot|GetFunction|GetLayer|Download|Export|Presign|Generate|GetParameter|KeyMaterial|Login|Presigned|AccessDetails|GetDataAccess|DescribeUserPoolClient|^(BatchGet|TransactGet|Get)Items?$|^Get(File|Blob)$|^ListApiKeys$)`)
 	// s3 objects and secrets are never read or written this way.
 	scriptNeverSvc = map[string]bool{"sso": true, "sso-oidc": true, "secretsmanager": true, "kms": true, "s3": true}
 	// For proposed changes only: services whose changes can hand out access or remove the guard rails.
@@ -170,12 +170,29 @@ func proposalScript(calls []scriptCall, code string) error {
 	return nil
 }
 
+// asksForKeyValues says whether a parameter makes an ordinary read return key values. The parameters are decoded first,
+// so an escaped spelling of the name is the same name.
+func asksForKeyValues(args string) bool {
+	var p map[string]any
+	if json.Unmarshal([]byte(args), &p) != nil {
+		return false // no parameters; anything malformed was refused before this
+	}
+	for k, v := range p {
+		if (strings.EqualFold(k, "includeValue") || strings.EqualFold(k, "includeValues")) && v != false {
+			return true
+		}
+	}
+	return false
+}
+
 func checkScriptOp(c scriptCall, write bool) error {
 	switch {
 	case scriptNeverSvc[c.Service]:
 		return fmt.Errorf("the %s service is not available to the assistant", c.Service)
 	case scriptNeverOp.MatchString(c.Operation):
 		return fmt.Errorf("%s %s can return secrets, credentials, code or data and is not available", c.Service, c.Operation)
+	case asksForKeyValues(c.Args):
+		return fmt.Errorf("%s %s with includeValue returns key values and is not available", c.Service, c.Operation)
 	case !write && !scriptReadOp.MatchString(c.Operation):
 		return fmt.Errorf("%s %s is not a read operation (Describe, List or Get). To change something, propose a change", c.Service, c.Operation)
 	case c.Service == "sts" && c.Operation != "GetCallerIdentity":
