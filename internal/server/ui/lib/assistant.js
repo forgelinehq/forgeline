@@ -157,9 +157,10 @@ function build(close, role, who) {
   let busy = false, ready = null;
   let liveCtl = null; // the stream being read now, dropped when the panel goes
   // Autopilot (design note 052, slice 4): on for this conversation only, with an envelope the server enforces.
-  let apOn = false, apAllowed = true, apLeft = null;
+  let apOn = false, apAllowed = true, apLeft = null, apDefault = false; // apDefault: a new chat starts with autopilot on
   // How to work on the next message (design note 053). Each chat keeps its own: coming back to a chat brings back its
-  // mode (kept in this browser) and its autopilot (kept by the server while it runs); a new chat starts on Ask.
+  // mode (kept in this browser) and its autopilot (kept by the server while it runs); a new chat starts on autopilot, or on
+  // Ask where an administrator has turned that off.
   let workMode = 'ask';
   const rememberMode = () => { if (conversation) storeModes(keepMode(storedModes(), who, conversation, workMode)); };
 
@@ -637,7 +638,7 @@ function build(close, role, who) {
   }
 
   /** Starts a conversation that is not saved yet; the server saves it with the first answer. */
-  function startNew() { canvasShut = false; drawCanvas(null); history.length = 0; conversation = ''; saveConversation(who, ''); apOn = false; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); }
+  function startNew() { canvasShut = false; drawCanvas(null); history.length = 0; conversation = ''; saveConversation(who, ''); apOn = apDefault; apLeft = null; workMode = 'ask'; drawAutopilot(); empty(); }
 
   async function openConversation(id, quiet) {
     let c;
@@ -717,7 +718,11 @@ function build(close, role, who) {
     mount(apBtn, icon('bolt', 'size-3.5'), text);
     apBtn.classList.toggle('text-amber-700', apOn); apBtn.classList.toggle('dark:text-amber-300', apOn);
   }
-  get('/v1/assistant/autopilot').then(r => { apAllowed = r.allowed !== false; drawAutopilot(); }).catch(() => drawAutopilot());
+  const apKnown = get('/v1/assistant/autopilot').then(r => {
+    apAllowed = r.allowed !== false; apDefault = !!r.on_by_default;
+    if (!conversation && !history.length && workMode === 'ask') apOn = apDefault;
+    drawAutopilot();
+  }).catch(() => drawAutopilot());
   const form = h('form', { class: 'shrink-0 border-t border-slate-200 p-3 dark:border-slate-800', onsubmit: (e) => { e.preventDefault(); ask(); } },
     h('div', { class: 'flex items-end gap-2 rounded-2xl border border-slate-300 bg-white p-1.5 pl-3 shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/25 dark:border-slate-700 dark:bg-slate-900' }, input, sendBtn),
     h('div', { class: 'mt-1.5 flex flex-wrap items-center gap-2 px-1' }, modeBar, apBar),
@@ -842,7 +847,7 @@ function build(close, role, who) {
   // Say so up front if it is not set up, instead of failing on the first question.
   // A question handed in from outside (Home's ask bar) waits for this check, and the welcome is drawn
   // only while nothing has been asked, so it never replaces a conversation that has started.
-  const checked = get('/v1/assistant').then(cfg => {
+  const checked = Promise.all([get('/v1/assistant'), apKnown]).then(([cfg]) => {
     ready = cfg.ready;
     if (!cfg.ready) {
       form.classList.add('hidden');
