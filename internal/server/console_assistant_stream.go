@@ -89,7 +89,7 @@ func (s *Server) handleAssistantRun(w http.ResponseWriter, r *http.Request) {
 	}
 	// The run belongs to the server: the page may go away and come back (a reload, a lost connection) without ending it.
 	// Only the server stopping, or the person asking it to stop, does.
-	runCtx, cancel := context.WithCancel(withPersonalAllowed(context.WithoutCancel(r.Context())))
+	runCtx, cancel := context.WithCancel(withPersonalAllowed(context.WithoutCancel(job.choice)))
 	out, started := s.feeds.start(job.p.Name, thread, job.message, cancel)
 	if !started {
 		cancel()
@@ -269,6 +269,8 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 		err     error
 	)
 	asked := time.Now()
+	picked := s.loadAssistant(ctx)
+	s.noteHarness(ctx, conv, harnessOf(picked))
 	if be := s.loadAssistant(ctx).Backend; be == assistACP {
 		reply, err = s.askACP(ctx, job.p, conv, job.message, job.ctxText, s.lookupLines(ctx, job.p.Role), obs)
 	} else if be == assistEngine {
@@ -293,7 +295,7 @@ func (s *Server) runAssistant(base context.Context, job chatJob, thread, conv, i
 		})
 	}
 	turn.end() // nothing asked during the work can be answered now
-	audit("assistant.chat", fmt.Sprintf("%s, %d chars asked, %d lookups, %v", job.ctxNote, job.asked, len(lookups), err == nil), err == nil)
+	audit("assistant.chat", fmt.Sprintf("%s, %d chars asked, %d lookups, %v, %s %s", job.ctxNote, job.asked, len(lookups), err == nil, harnessOf(picked), picked.Model), err == nil)
 	if err != nil {
 		if streaming {
 			out.send("TEXT_MESSAGE_END", map[string]any{"messageId": msgID}) // close what was already shown

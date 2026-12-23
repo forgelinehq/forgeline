@@ -181,7 +181,7 @@ func TestConsoleModes(t *testing.T) {
 		t.Errorf("%s", out)
 	}
 	page, _ := uiFiles.ReadFile("ui/lib/assistant.js")
-	for _, want := range []string{"Object.assign(body, modeFields(workMode, apOn, limitsBody()))", "carryOutChoices(sentMode, run.status)", "workMode = 'ask'; drawAutopilot(); empty()"} {
+	for _, want := range []string{"Object.assign(body, modeFields(workMode, apOn, limitsBody()), ", "carryOutChoices(sentMode, run.status)", "workMode = 'ask'; drawAutopilot(); loadChoice(); empty()"} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("the panel lacks %q", want)
 		}

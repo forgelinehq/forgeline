@@ -177,6 +177,9 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 		st.Harness = "copilot" // the "copilot" backend, run as an agent (note 066)
 	}
 	command := s.harnessCommand(st)
+	if st.Harness == "copilot" && command != "" && st.agentModel != "" && chatModelRE.MatchString(st.agentModel) {
+		command += " --model " + st.agentModel // the name has no character a shell reads
+	}
 	if command == "" {
 		return "", errors.New("no agent is chosen: pick one under Settings › Assistant model")
 	}
@@ -425,6 +428,10 @@ func (s *Server) askACP(ctx context.Context, p Principal, conv, message, pageCon
 		if err != nil {
 			return "", &agentUnavailable{s.acpFail("starting a session", err, errb.b.String())}
 		}
+	}
+	// A new session has seen nothing of a conversation that is already going, so it is given as text.
+	if sessionID != sid {
+		message = s.priorTranscript(ctx, p, conv) + message
 	}
 	s.saveACPSession(ctx, conv, st.Harness, sessionID, place)
 
