@@ -285,6 +285,10 @@ func (s *Server) gateToolCall(ctx context.Context, p Principal, u usableTool, sh
 		return errors.New(u.name + " is given network or a secret, so a person approves each call; its approval does not let it run without one")
 	}
 	secret := len(u.approval.Secrets) > 0
+	if s.fullControl(ctx, p) && !destructiveRE.MatchString(u.name+" "+shown) {
+		_ = s.audit(ctx, p, "", "ai.tool.call", "tool/"+u.tool.ID, "full control: "+shown, true)
+		return nil
+	}
 	rule := "tool:" + u.name + ":" + u.approval.Hash
 	key := chatKey(ctx, p)
 	if !secret {

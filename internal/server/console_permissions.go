@@ -64,6 +64,8 @@ type permissionsDoc struct {
 	AutopilotOff bool `json:"autopilot_off,omitempty"`
 	// AutopilotNewOff is an administrator having new chats start with autopilot off; they start with it on otherwise.
 	AutopilotNewOff bool `json:"autopilot_new_off,omitempty"`
+	// FullControl is an administrator letting the assistant act in administrators' chats without approval (note 071).
+	FullControl bool `json:"full_control,omitempty"`
 }
 
 // How long a change waits for the person; a variable so a test that fails early does not wait it out.

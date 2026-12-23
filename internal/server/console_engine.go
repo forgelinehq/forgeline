@@ -205,7 +205,7 @@ func (s *Server) enginePermission(run *engineRun, raw json.RawMessage) string {
 		_ = s.audit(run.ctx, run.p, "", "assistant.mode.refused", "assistant", "plan only: "+truncate(describeEngineTool(in.ToolName, in.Input), 300), false)
 		return deny(errPlanOnly.Error())
 	}
-	if s.hostNoAsk(run.ctx, run.p) {
+	if s.hostNoAsk(run.ctx, run.p) && !s.asksAnyway(run.ctx, run.p, describeEngineTool(in.ToolName, in.Input)) {
 		_ = s.audit(run.ctx, run.p, "", "assistant.engine.tool", in.ToolName, "on the server, no approval needed (host chosen without asking): "+truncate(describeEngineTool(in.ToolName, in.Input), 300), true)
 		b, _ := json.Marshal(map[string]any{"behavior": "allow", "updatedInput": in.Input})
 		return string(b)

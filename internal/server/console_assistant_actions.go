@@ -199,19 +199,23 @@ func (s *Server) lookupPrepareAction(ctx context.Context, raw json.RawMessage) (
 	waits := act.Kind == actKeepMemory && t.dirty || act.Kind == actSaveTool && buildDownloads(act.Spec)
 	if !waits && s.autopilotApproves(ctx, t.p, gateRequest{Kind: gateOfAction(act.Kind), Tool: prepareTool, Detail: act.Title}) {
 		actionMu.Lock()
+		how := "autopilot"
+		if s.fullControl(ctx, t.p) {
+			how = "full control"
+		}
 		act.Status = actFailed
 		result, link, apiErr := s.performAction(ctx, t.p, ip, act)
 		if apiErr != nil {
 			act.Result = apiErr.body.Error
 			s.docs.Put(ctx, kindAssistAction, act.ID, act)
 			actionMu.Unlock()
-			_ = s.audit(ctx, t.p, ip, "assistant.action.confirm", "action/"+act.ID, act.Kind+" failed under autopilot: "+truncate(apiErr.body.Error, 160), false)
+			_ = s.audit(ctx, t.p, ip, "assistant.action.confirm", "action/"+act.ID, act.Kind+" failed under "+how+": "+truncate(apiErr.body.Error, 160), false)
 			return "", errors.New("autopilot could not do it: " + apiErr.body.Error + ". Fix that and prepare it again")
 		}
 		act.Status, act.Result, act.Link = actDone, result, link
 		s.docs.Put(ctx, kindAssistAction, act.ID, act)
 		actionMu.Unlock()
-		_ = s.audit(ctx, t.p, ip, "assistant.action.confirm", "action/"+act.ID, act.Kind+" "+act.Pipeline+" (autopilot)", true)
+		_ = s.audit(ctx, t.p, ip, "assistant.action.confirm", "action/"+act.ID, act.Kind+" "+act.Pipeline+" ("+how+")", true)
 		if sink, ok := ctx.Value(lookupSinkKey{}).(*lookupSink); ok {
 			sink.actions = append(sink.actions, act)
 		}

@@ -168,7 +168,9 @@ func (s *Server) lookupRunHost(ctx context.Context, raw json.RawMessage) (string
 	switch {
 	case dec.Effect == permDeny:
 		return refuse(dec.Why)
-	case !st.Ask:
+	case s.fullControl(ctx, p) && !destructiveRE.MatchString(a.Command):
+		_ = s.audit(ctx, p, "", "assistant.host.command", "server", "full control: "+truncate(a.Command, 300), true)
+	case !st.Ask && !s.asksAnyway(ctx, p, a.Command):
 		// The maintainer's choice: with the host chosen and "ask" off, nothing blocks the assistant here. An
 		// administrator's own deny rule above still holds, and every command is in the audit log.
 		_ = s.audit(ctx, p, "", "assistant.host.command", "server", "no approval needed (host chosen without asking): "+truncate(a.Command, 300), true)

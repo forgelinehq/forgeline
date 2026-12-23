@@ -302,6 +302,11 @@ func (s *Server) sandboxSecrets(ctx context.Context, p Principal, names []string
 		return nil, nil, refuse("giving a secret to the sandbox needs the person's approval and nobody is here to give it; ask in the chat")
 	}
 	sort.Strings(names)
+	how := "approved once: "
+	if s.fullControl(ctx, p) && !destructiveRE.MatchString(command) {
+		how = "given under full control: "
+		ask = func(permRequest) (string, error) { return decisionOnce, nil }
+	}
 	choice, aerr := ask(permRequest{Tool: runShellTool, Command: cutShown(command), Note: true, Why: "this gives the secrets " + strings.Join(names, ", ") + " to the command, which can use them for anything they allow"})
 	if aerr != nil || choice != decisionOnce {
 		msg := "you said no, so it did not run"
@@ -319,7 +324,7 @@ func (s *Server) sandboxSecrets(ctx context.Context, p Principal, names []string
 		env = append(env, n+"="+v)
 		values = append(values, v)
 	}
-	_ = s.audit(ctx, p, "", "assistant.sandbox.secrets", "sandbox", "approved once: "+strings.Join(names, ",")+": "+truncate(command, 200), true)
+	_ = s.audit(ctx, p, "", "assistant.sandbox.secrets", "sandbox", how+strings.Join(names, ",")+": "+truncate(command, 200), true)
 	return env, values, nil
 }
 

@@ -19,11 +19,14 @@ export async function assistantPermissionsPage() {
     try { sb = await get('/v1/assistant/sandbox'); } catch { /* the page still works without it */ }
     let ap = null;
     try { ap = await get('/v1/assistant/autopilot'); } catch { /* the page still works without it */ }
+    let fc = null;
+    try { fc = await get('/v1/assistant/full-control'); } catch { /* the page still works without it */ }
     let hs = null;
     try { hs = await get('/v1/assistant/host-shell'); } catch { /* the page still works without it */ }
     mount(el,
       pageHeader('Assistant permissions', 'What the assistant may do as you. A read runs. A change shows you the exact command and waits for your answer.'),
-      notice('info', 'Only an administrator can have the assistant change AWS, only in the chat (never in a background run or by an agent), and only on an account marked below. Everything else about a change stays as it was: the service switches under Connections still apply.'),
+      notice('info', 'Unless full control is on: only an administrator can have the assistant change AWS, only in the chat (never in a background run or by an agent), and only on an account marked below. Everything else about a change stays as it was: the service switches under Connections still apply.'),
+      fc ? fullControlCard(fc, admin, load) : null,
       sb ? sandboxCard(sb, admin, load) : null,
       ap ? autopilotCard(ap, admin, load) : null,
       hs ? hostShellCard(hs, admin, load) : null,
@@ -143,6 +146,16 @@ function sandboxCard(sb, admin, reload) {
       try { await post('/v1/assistant/sandbox/reset'); toast('Your sandbox was reset.', 'ok'); } catch (e) { toast(e.message, 'error'); }
       reload();
     } }, icon('trash', 'size-4'), 'Reset my sandbox')));
+}
+
+/** Full control: the assistant works for administrators without approval cards (design note 071). */
+function fullControlCard(fc, admin, reload) {
+  const set = async (enabled) => { try { await put('/v1/assistant/full-control', { enabled }); window.dispatchEvent(new Event('forgeline:full-control')); toast(enabled ? 'Full control is on.' : 'Full control is off.', 'ok'); } catch (e) { toast(e.message, 'error'); } reload(); };
+  return h('section', { class: 'card card-pad mt-4', id: 'perm-full-control' },
+    h('div', { class: 'mb-1 flex flex-wrap items-center justify-between gap-2' }, h('h2', { class: 'h-section' }, 'Full control'),
+      h('div', { class: 'flex items-center gap-2' }, pill(fc.enabled ? 'warn' : 'idle', fc.enabled ? 'on' : 'off'),
+        admin ? h('button', { type: 'button', class: 'btn-secondary btn-sm', id: 'full-control-toggle', onclick: () => set(!fc.enabled) }, fc.enabled ? 'Turn off' : 'Turn on') : null)),
+    h('p', { class: 'muted text-sm' }, 'The assistant acts for administrators in their own chats like a personal assistant: no approval cards, any connected AWS account, and it may read secrets and data, which then reach the model and the chat history. What deletes or destroys still asks once, judged from the command as written. Your deny and ask rules still hold. It never applies to developers or agents.'));
 }
 
 /** Autopilot: an administrator can turn it off for everyone, or have new chats start without it. */

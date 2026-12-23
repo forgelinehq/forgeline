@@ -155,6 +155,23 @@ reload, signing in again, the server restarting for an update) and it is still o
 An administrator can turn it
 off for everyone under Settings → Assistant permissions.
 
+## Full control
+
+For someone who wants a personal assistant rather than a careful colleague. An administrator turns it on under **Settings ›
+AI › Assistant permissions**, or with **Allow all** under the message box (click twice). It is off unless you do.
+
+While it is on, in an administrator's own chat:
+
+- nothing shows an approval card: commands, secrets given to a command, saving and running, changes to Forgeline, and AWS
+  changes on any connected account;
+- reads that return secrets or data are allowed;
+- **deleting or destroying still asks once**. This is judged from the command as written, so a script that deletes from inside
+  a file is not recognised.
+
+Developers, agents, workflows and schedules are unaffected. Your deny and ask rules, access policies and plan mode still hold,
+and everything is in the audit log. Secrets the assistant reads go to the model and stay in the chat history, and text it reads
+from elsewhere can try to instruct it with no card in between.
+
 ## Security model
 
 - **You approve the exact command**, as yourself, or a rule you wrote did.
