@@ -85,6 +85,11 @@ func TestWorkflowCronScheduleAndPause(t *testing.T) {
 	if len(runs()) != 2 {
 		t.Errorf("resumed, it did not run at its next time: %d runs", len(runs()))
 	}
+	// Let that run and its report finish: a workflow takes no second run while one is in progress.
+	for _, r := range runs() {
+		m.waitRun(r.ID, wfSucceeded)
+	}
+	waitReports(t, m.admin, 2)
 	if au := string(m.admin.expect(200, "GET", "/v1/audit?action=ai.schedule.pause", nil)); !strings.Contains(au, "workflow/"+w.ID) {
 		t.Errorf("audit: %s", au)
 	}
