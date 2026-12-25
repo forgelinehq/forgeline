@@ -15,6 +15,7 @@ import { stepLabel, stepsSummary, permissionWording, planItems, permissionChoice
 import { newQueue, queueView, decide, takeReply } from './cardqueue.js';
 import { MODES, modeFields, carryOutChoices, CARRY_OUT, modeOf, keepMode } from './modes.js';
 import { choiceOf, keepChoice, usable, choiceFields } from './harness.js';
+import { welcome } from './welcome.js';
 import { RUN_KINDS, followRun, outcomeWords } from './runfollow.js';
 import { runGraphView } from './rungraphview.js';
 import { askKey } from './runask.js';
@@ -537,18 +538,19 @@ function build(close, role, who) {
     const can = (ic, title, text) => h('li', { class: 'flex gap-3' },
       h('span', { class: 'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' }, icon(ic, 'size-4')),
       h('div', {}, h('div', { class: 'font-medium' }, title), h('div', { class: 'muted text-xs' }, text)));
+    const says = welcome({ label: c.label, full: !!allowAll?.yours, autopilot: apOn, plan: !apOn && workMode === 'plan' });
     mount(list, h('div', { class: 'space-y-5 text-sm', id: 'assistant-welcome' },
       h('div', {}, h('h3', { class: 'font-display text-lg font-bold' }, 'How can I help?'),
-        h('p', { class: 'muted text-xs' }, 'I can see ' + c.label + ' and what your role can see. I never see secret values.')),
-      h('ul', { class: 'space-y-3' },
-        can('search', 'Explain', 'Why a run failed, what is running in your cloud, what needs attention.'),
-        can('flow', 'Prepare', 'Pipelines, runs and environments. Nothing happens until you press Confirm.'),
-        can('shield', 'Change', 'On an account you marked for it, I show you the exact command and wait for your yes. On every other account a change is a proposal that an administrator approves.')),
+        h('p', { class: 'muted text-xs' }, says.note)),
+      h('ul', { class: 'space-y-3' }, says.rows.map(r => can(...r))),
       h('div', {}, h('div', { class: 'h-section mb-2' }, 'Try asking'),
         h('div', { class: 'flex flex-col gap-2' }, (SUGGESTIONS[c.kind] || SUGGESTIONS.none).map(q =>
           h('button', { class: 'flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm transition-colors hover:border-brand-300 hover:bg-brand-50/50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-brand-500/50', type: 'button', onclick: () => ask(q) },
             icon('sparkle', 'size-3.5 shrink-0 text-brand-600 dark:text-brand-300'), h('span', {}, q)))))));
   }
+
+  /** The welcome panel says what happens without asking, so it is drawn again when that changes. */
+  function redrawWelcome() { if (list.querySelector('#assistant-welcome')) empty(); }
 
   let queued = '';
   /** Sends your answers to cards as your next message, now or when the assistant has finished what it is saying. */
@@ -684,6 +686,7 @@ function build(close, role, who) {
     allowBtn.title = 'Full control: no approval cards in administrators\u2019 chats; it may read secrets and data; deleting still asks';
     allowBtn.textContent = allowAll.enabled ? 'Allow all: on' : allowSure ? 'Click again to allow all' : 'Allow all: off';
     allowBtn.classList.toggle('text-amber-700', allowAll.enabled || allowSure);
+    redrawWelcome();
   }
   // It is shown as it is now: read again after each message, and when the settings page changes it.
   const readAllow = () => get('/v1/assistant/full-control').then(r => { allowAll = r; drawAllow(); }).catch(() => { /* not shown */ });
@@ -751,6 +754,7 @@ function build(close, role, who) {
   const modeBar = h('div', { class: 'flex rounded-lg border border-slate-200 p-0.5 dark:border-slate-700', role: 'radiogroup', 'aria-label': 'How the assistant works' }, modeBtns);
   /** The switch, and while it is on, what is left of a limit if one was set. */
   function drawAutopilot() {
+    redrawWelcome();
     for (const b of modeBtns) {
       const on = !apOn && b.getAttribute('data-work-mode') === workMode;
       b.setAttribute('aria-checked', String(on));
